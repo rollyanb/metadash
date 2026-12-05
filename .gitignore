@@ -15,3 +15,7 @@ gh_push.php
 Thumbs.db
 *.log
 *.tmp
+# Cache das fontes do PDF (gerado no servidor)
+lib/pdf/font/unifont/*.mtx.php
+lib/pdf/font/unifont/*.cw.dat
+lib/pdf/font/unifont/*.cw127.php

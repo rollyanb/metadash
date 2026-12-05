@@ -218,29 +218,31 @@ require __DIR__ . '/includes/sidebar.php';
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px;position:relative" id="reportBtns">
       <div style="position:relative">
         <button class="btn btn-o btn-sm" onclick="toggleReportPeriodMenu()" title="Relatório parcial — escolha o período">
-          📊 Relatório Parcial ▾
+          📊 Relatório parcial ▾
         </button>
-        <div id="reportPeriodMenu" style="display:none;position:absolute;top:calc(100% + 6px);right:0;background:var(--sf,var(--surface));border:1px solid var(--bd,var(--border));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);min-width:200px;z-index:50;overflow:hidden">
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('all')">Total até agora</button>
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('today')">Hoje</button>
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('yesterday')">Ontem</button>
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('3')">Últimos 3 dias</button>
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('7')">Últimos 7 dias</button>
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('15')">Últimos 15 dias</button>
-          <button class="rp-menu-item" onclick="gerarRelatorioPeriodo('30')">Últimos 30 dias</button>
+        <div id="reportPeriodMenu" style="display:none;position:absolute;top:calc(100% + 6px);right:0;background:var(--sf,var(--surface));border:1px solid var(--bd,var(--border));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);min-width:270px;z-index:50;overflow:hidden">
+          <div class="rp-row"><span>Total até agora</span><button onclick="gerarRelatorioPeriodo('all','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('all','html')">Tela</button></div>
+          <div class="rp-row"><span>Hoje</span><button onclick="gerarRelatorioPeriodo('today','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('today','html')">Tela</button></div>
+          <div class="rp-row"><span>Ontem</span><button onclick="gerarRelatorioPeriodo('yesterday','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('yesterday','html')">Tela</button></div>
+          <div class="rp-row"><span>Últimos 3 dias</span><button onclick="gerarRelatorioPeriodo('3','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('3','html')">Tela</button></div>
+          <div class="rp-row"><span>Últimos 7 dias</span><button onclick="gerarRelatorioPeriodo('7','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('7','html')">Tela</button></div>
+          <div class="rp-row"><span>Últimos 15 dias</span><button onclick="gerarRelatorioPeriodo('15','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('15','html')">Tela</button></div>
+          <div class="rp-row"><span>Últimos 30 dias</span><button onclick="gerarRelatorioPeriodo('30','pdf')">PDF</button><button onclick="gerarRelatorioPeriodo('30','html')">Tela</button></div>
         </div>
       </div>
-      <button class="btn btn-p btn-sm" id="btnRelatorioFinal" style="display:none" onclick="gerarRelatorio('final')" title="Relatório final do evento encerrado">
-        🏁 Relatório Final
+      <button class="btn btn-p btn-sm" id="btnRelatorioFinal" style="display:none" onclick="gerarRelatorio('final')" title="PDF do relatório final do evento encerrado">
+        🏁 Relatório final (PDF)
       </button>
     </div>
     <div id="perfContent" style="color:var(--mt2);text-align:center;padding:40px">Carregando...</div>
   </div>
 
   <style>
-  .rp-menu-item{display:block;width:100%;text-align:left;padding:10px 14px;background:transparent;border:none;border-bottom:1px solid var(--bd,var(--border));color:var(--tx,var(--text));font-size:13px;font-family:'Inter',sans-serif;cursor:pointer;transition:background .15s}
-  .rp-menu-item:last-child{border-bottom:none}
-  .rp-menu-item:hover{background:rgba(23,128,122,.1);color:var(--ac,var(--accent))}
+  .rp-row{display:flex;align-items:center;gap:6px;padding:8px 10px 8px 14px;border-bottom:1px solid var(--bd,var(--border));font-size:13px}
+  .rp-row:last-child{border-bottom:none}
+  .rp-row span{flex:1;text-align:left;color:var(--tx,var(--text))}
+  .rp-row button{padding:7px 12px;border-radius:999px;border:1px solid var(--ac,var(--accent));background:transparent;color:var(--tx,var(--text));font:600 12px 'Inter',sans-serif;cursor:pointer}
+  .rp-row button:first-of-type{background:var(--ac,var(--accent));color:#fff}
   </style>
 
   <!-- RESUMO -->
@@ -3368,14 +3370,13 @@ async function removeCampaign(campId) {
   perfLoaded = false;
 }
 
-function gerarRelatorioFinanceiro() {
-  var url = 'api/generate_financial_report.php?event_id=' + EVENT_ID + '&autoprint=1';
-  window.open(url, '_blank');
+function gerarRelatorioFinanceiro(formato) {
+  window.open('api/generate_financial_report.php?event_id=' + EVENT_ID + '&format=' + (formato || 'pdf'), '_blank');
 }
 
 // ── RELATÓRIO PDF ─────────────────────────────────────────────
 function gerarRelatorio(type) {
-  var url = 'api/generate_report.php?event_id=' + EVENT_ID + '&type=' + type + '&autoprint=1';
+  var url = 'api/generate_report.php?event_id=' + EVENT_ID + '&type=' + type + '&format=pdf';
   window.open(url, '_blank');
 }
 
@@ -3391,11 +3392,11 @@ document.addEventListener('click', function(e) {
   if (menu && wrap && !wrap.contains(e.target)) menu.style.display = 'none';
 });
 
-function gerarRelatorioPeriodo(period) {
+function gerarRelatorioPeriodo(period, formato) {
   document.getElementById('reportPeriodMenu').style.display = 'none';
 
   var range = getResumoDateRange(period); // reaproveita a mesma lógica da aba Resumo
-  var url = 'api/generate_report.php?event_id=' + EVENT_ID + '&type=parcial&autoprint=1';
+  var url = 'api/generate_report.php?event_id=' + EVENT_ID + '&type=parcial&format=' + (formato || 'pdf');
 
   if (range.start && range.end) {
     url += '&date_start=' + range.start + '&date_end=' + range.end;
@@ -3489,7 +3490,8 @@ function renderFinancial() {
 
   // ── Botão PDF ──
   html += '<div style="display:flex;justify-content:flex-end;margin-bottom:16px">'
-    +'<button onclick="gerarRelatorioFinanceiro()" class="btn btn-o btn-sm">📄 Gerar PDF Financeiro</button>'
+    +'<button onclick="gerarRelatorioFinanceiro(\'html\')" class="btn btn-o btn-sm" style="margin-right:8px">Ver na tela</button>'
+    +'<button onclick="gerarRelatorioFinanceiro(\'pdf\')" class="btn btn-p btn-sm">📄 PDF financeiro</button>'
     +'</div>';
 
   // ── Resumo ──
