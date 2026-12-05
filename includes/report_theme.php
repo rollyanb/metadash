@@ -18,9 +18,9 @@ const REPORT_COLORS = [
 ];
 
 const REPORT_COLOR_LEGEND = [
-    ['ink',     'Grafite',  'Investimento e números neutros'],
+    ['spend',   'Grafite',  'Investimento (barras de gasto) e números neutros'],
     ['revenue', 'Verde',    'Faturamento e saldo positivo'],
     ['alert',   'Vermelho', 'Apenas saldo negativo ou orçamento no limite'],
-    ['accent',  'Petróleo', 'Títulos e identificação das seções'],
+    ['accent',  'Petróleo', 'Títulos, orçamento dentro do limite e leads por dia'],
     ['gold',    'Dourado',  'Acabamento; não indica resultado'],
 ];

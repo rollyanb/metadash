@@ -323,7 +323,7 @@ function renderEventReportPdf(array $d) {
         $pdf->section('Conversões', 'O que o público fez depois do anúncio: compras e cadastros atribuídos pela Meta.', 30);
         if ($m['purchases'] > 0) $pdf->cards([
             ['Compras', rInt($m['purchases']), 'Compras atribuídas', 'ink'],
-            ['Faturamento', rMoney($m['revenue']), 'Valor das compras', 'revenue'],
+            ['Faturamento', rMoney($m['revenue']), 'Valor das compras', $m['revenue'] > 0 ? 'revenue' : 'ink'],
             ['Custo por compra', rMoney($m['cpa']), 'Tráfego ÷ compras', 'ink'],
             ['Ticket médio', rMoney($m['ticket']), 'Faturamento ÷ compras', 'ink'],
             ['ROI', number_format($m['roi'], 1, ',', '.') . '%', 'Sobre o tráfego, sem imposto', $m['roi'] >= 0 ? 'revenue' : 'alert'],

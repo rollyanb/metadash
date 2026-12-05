@@ -173,7 +173,7 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
         $x = '';
         if ($m['purchases'] > 0) $x .= rhCards([
             ['Compras', rInt($m['purchases']), 'Compras atribuídas', 'ink'],
-            ['Faturamento', rMoney($m['revenue']), 'Valor das compras', 'revenue'],
+            ['Faturamento', rMoney($m['revenue']), 'Valor das compras', $m['revenue'] > 0 ? 'revenue' : 'ink'],
             ['Custo por compra', rMoney($m['cpa']), 'Tráfego ÷ compras', 'ink'],
             ['Ticket médio', rMoney($m['ticket']), 'Faturamento ÷ compras', 'ink'],
             ['ROI', number_format($m['roi'], 1, ',', '.') . '%', 'Sobre o tráfego, sem imposto', $m['roi'] >= 0 ? 'revenue' : 'alert'],

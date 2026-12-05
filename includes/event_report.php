@@ -119,7 +119,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     // Números principais: cada um é [rótulo, valor, explicação, cor]
     $h = [['Investimento total', rMoney($tax['total_geral']), 'Tráfego pago + impostos da Meta', 'ink']];
     if ($hasRevenue) {
-        $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];
+        $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];  // só entra com faturamento > 0
         $h[] = ['ROAS', rX($m['roas']), 'Faturamento ÷ gasto em tráfego, sem imposto', 'ink'];
         $h[] = [$balance >= 0 ? 'Saldo positivo' : 'Saldo negativo', rMoney($balance), 'Faturamento menos o investimento total', $balance >= 0 ? 'revenue' : 'alert'];
     } elseif ($m['leads'] > 0) {
@@ -188,7 +188,7 @@ function eventFinancialData($db, array $event) {
         'period'=>'Todo o período', 'generated'=>date('d/m/Y \à\s H:i'), 'typeLabel'=>'Relatório financeiro',
         'in'=>$in, 'out'=>$out, 'totalIn'=>$ti, 'totalOut'=>$to, 'result'=>$res, 'cats'=>$cats,
         'headline'=>[
-            ['Entradas', rMoney($ti), count($in) . ' lançamento(s) de receita', 'revenue'],
+            ['Entradas', rMoney($ti), count($in) . ' lançamento(s) de receita', $ti > 0 ? 'revenue' : 'ink'],
             ['Despesas', rMoney($to), count($out) . ' lançamento(s), incluindo Meta Ads', 'ink'],
             $in ? [$res >= 0 ? 'Lucro' : 'Prejuízo', rMoney($res), 'Entradas menos despesas', $res >= 0 ? 'revenue' : 'alert']
                 : ['Resultado parcial', rMoney($res), 'Nenhuma entrada lançada ainda', 'ink'],
