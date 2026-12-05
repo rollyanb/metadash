@@ -242,7 +242,7 @@ $mesesDesc = array_reverse($meses);
     .badge{font-size:10px;font-weight:700;border-radius:99px;padding:3px 8px;display:inline-block}
     .active-badge{background:rgba(62,207,142,.12);color:var(--gn)}.finished-badge{background:var(--s2);color:var(--mt2)}
     .empty{text-align:center;color:var(--mt2);padding:38px}
-    .notice{background:rgba(84,112,255,.10);border:1px solid rgba(84,112,255,.2);border-radius:10px;color:var(--mt2);
+    .notice{background:rgba(23,128,122,.10);border:1px solid rgba(23,128,122,.2);border-radius:10px;color:var(--mt2);
             padding:12px 14px;font-size:12px;line-height:1.5;margin-bottom:18px}
     .toggle{background:var(--s2);border:1px solid var(--bd);color:var(--tx);border-radius:9px;padding:8px 14px;
             font-size:12px;font-weight:600;cursor:pointer;margin-top:14px}

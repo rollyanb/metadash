@@ -31,46 +31,53 @@ body.privado .sensivel:hover { filter: blur(3px); }
   background:none;color:var(--mt2);cursor:pointer;font-size:15px;transition:all .15s;
 }
 .btn-privado:hover { background:var(--s2);color:var(--tx); }
-body.privado .btn-privado { background:rgba(130,110,255,.12);border-color:rgba(130,110,255,.4);color:#826eff; }
+body.privado .btn-privado { background:rgba(232,114,90,.12);border-color:rgba(232,114,90,.4);color:#e8725a; }
 
 .page-title{font-size:22px;font-weight:700;margin-bottom:4px}
 .page-sub{font-size:13px;color:var(--mt2);margin-bottom:22px}
 .hrow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
 
-/* FILTER TABS */
-.filter-tabs{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap}
-.ftab{padding:7px 16px;border-radius:7px;border:1px solid var(--bd);background:var(--s2);color:var(--mt2);font-family:'Inter',sans-serif;font-size:12px;font-weight:500;cursor:pointer;transition:all .15s}
-.ftab:hover{border-color:var(--ac);color:var(--tx)}
-.ftab.active{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+/* FILTROS */
+.ev-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.filter-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.ftab{padding:9px 16px;min-height:40px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-family:'Inter',sans-serif;font-size:13px;font-weight:600;cursor:pointer}
+.ftab.active{background:var(--ac);border-color:var(--ac);color:#fff}
+.ev-search{flex:1;min-width:180px;max-width:340px;margin-left:auto}
+.ev-search input{width:100%;min-height:42px;border-radius:99px !important;background:var(--sf) !important;padding:8px 16px !important}
 
-/* EVENTS GRID */
-.events-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;margin-bottom:24px}
-.ev-card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;display:block;transition:border-color .15s,transform .15s}
-.ev-card:hover{border-color:var(--ac);transform:translateY(-1px)}
-.ev-banner{height:6px;background:linear-gradient(90deg,var(--ac),#826eff)}
-.ev-banner.finished{background:var(--mt)}
-.ev-body{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
-.ev-name{font-size:15px;font-weight:700;color:var(--tx)}
-.ev-date{font-size:12px;color:var(--mt2)}
-.ev-timeline{display:flex;flex-direction:column;gap:4px}
-.ev-timeline-bar{height:4px;background:var(--s2);border-radius:2px;overflow:hidden}
-.ev-timeline-fill{height:100%;background:var(--ac);border-radius:2px;transition:width .3s}
-.ev-timeline-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--mt)}
-.ev-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.ev-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:11px;font-weight:600}
-.badge-active{background:rgba(62,207,142,.1);color:var(--gn)}
-.badge-finished{background:rgba(148,148,163,.1);color:var(--mt2)}
-.badge-pending{background:rgba(245,166,35,.1);color:var(--yw)}
-.ev-lot{background:var(--s2);border-radius:9px;padding:9px 12px}
-.ev-lot-label{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--mt);margin-bottom:3px}
-.ev-lot-name{font-size:12px;font-weight:600;color:var(--tx)}
-.ev-perf{background:var(--s2);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:7px}
-.ev-perf-row{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mt2)}
-.ev-perf-row strong{color:var(--tx)}
-.ev-budget{display:flex;flex-direction:column;gap:4px}
-.ev-budget-bar{height:4px;background:var(--bd);border-radius:2px;overflow:hidden}
-.ev-budget-fill{height:100%;border-radius:2px}
-.ev-budget-lbl{font-size:11px;color:var(--mt2)}
+/* CARTÕES */
+.events-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-bottom:24px}
+.ev-card{background:var(--sf);border:1px solid var(--bd);border-radius:20px;color:inherit;text-decoration:none;display:flex;flex-direction:column;gap:14px;padding:18px;min-width:0}
+.ev-card:hover{border-color:var(--ac)}
+.ev-top{display:flex;gap:12px;align-items:flex-start}
+.ev-id{flex:1;min-width:0}
+.ev-name{font-size:15.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.ev-date{font-size:12.5px;color:var(--mt2);margin-top:3px}
+.ev-days{flex:none;text-align:center;border-radius:14px;background:var(--s2);padding:7px 10px;min-width:58px;line-height:1.1}
+.ev-days b{display:block;font-size:18px}.ev-days span{font-size:10.5px;color:var(--mt2)}
+.ev-days.perto{background:rgba(232,114,90,.16)}.ev-days.perto b{color:var(--rd)}
+.ev-meta{display:flex;gap:6px;flex-wrap:wrap}
+.ev-meta:empty{display:none}
+.ev-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;background:var(--s2);color:var(--mt2)}
+.badge-active{color:var(--gn)}
+.badge-pending{background:rgba(230,169,63,.16);color:var(--yw)}
+.badge-up{background:rgba(23,117,79,.12);color:var(--gn)}
+.badge-down{background:rgba(232,114,90,.16);color:var(--rd)}
+.ev-spent{font-size:25px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums;line-height:1.15}
+.ev-lbl{font-size:12px;color:var(--mt2)}
+.ev-budget-bar{height:9px;background:var(--s2);border-radius:9px;overflow:hidden;margin:9px 0 7px}
+.ev-budget-fill{height:100%;border-radius:9px}
+.ev-between{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ev-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid var(--bd);padding-top:12px}
+.ev-stats b{display:block;font-size:14.5px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-lot{background:var(--s2);border-radius:14px;padding:10px 13px}
+.ev-lot-label{font-size:11px;color:var(--mt2)}
+.ev-lot-name{font-size:13px;font-weight:600}
+.ev-foot{display:flex;align-items:center;gap:8px;margin-top:auto}
+.ev-open{flex:1;font-size:13px;font-weight:700;color:var(--ac)}
+html.theme-dark .ev-open{color:#4fc2b6}
+.ev-act{min-width:42px;height:42px;border-radius:12px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);cursor:pointer;font-size:15px}
+.ev-act:hover{background:var(--s2)}
 
 /* EMPTY */
 .empty{text-align:center;padding:60px;color:var(--mt)}
@@ -106,22 +113,25 @@ body.privado .btn-privado { background:rgba(130,110,255,.12);border-color:rgba(1
 <main class="main">
   <div class="hrow">
     <div>
-      <h1 class="page-title">📅 Eventos</h1>
+      <h1 class="page-title">Eventos</h1>
       <p class="page-sub">Planejamento e gestão de eventos <span id="activeEventsSummary" style="margin-left:6px;color:var(--ac);font-weight:600"></span></p>
     </div>
     <div style="display:flex;align-items:center;gap:9px">
       <button type="button" class="btn-privado" id="btnPrivado" onclick="togglePrivado()"
               title="Ocultar valores (para gravar story ou compartilhar tela)">👁️</button>
       <?php if ($isAdmin): ?>
-      <button type="button" class="btn btn-p" onclick="openCreateModal()">➕ Novo Evento</button>
+      <button type="button" class="btn btn-p" onclick="openCreateModal()">+ Novo Evento</button>
       <?php endif; ?>
     </div>
   </div>
 
+  <div class="ev-tools">
   <div class="filter-tabs">
     <button type="button" class="ftab" onclick="filterEvents('all',this)">Todos</button>
     <button type="button" class="ftab active" onclick="filterEvents('active',this)">Ativos</button>
     <button type="button" class="ftab" onclick="filterEvents('finished',this)">Encerrados</button>
+  </div>
+    <div class="ev-search"><input type="text" id="evBusca" placeholder="Buscar evento..." aria-label="Buscar evento" oninput="renderEvents()"></div>
   </div>
 
   <div id="eventsGrid" class="events-grid">
@@ -229,28 +239,42 @@ async function loadAllProjections() {
     var d = await r.json();
     if (!d.success) throw new Error(d.error || 'falhou');
 
+    var mapa = (d && d.projections) ? d.projections : {};
     events.forEach(function(e) {
-      var p = d.projections[e.id];
-      if (p) {
-        e.projection = p;
-        try { updateCardOverflowBadge(e); }
-        catch (err) { e.projFalhou = 'erro ao exibir: ' + err.message; marcarProjFalha(e); }
-      } else {
-        e.projFalhou = 'ainda não calculada (o cron roda a cada 20 min)';
+      try {
+        var p = mapa[e.id];
+        if (p) { e.projection = p; updateCardOverflowBadge(e); }
+        else { e.projFalhou = 'ainda não calculada (o cron roda a cada 20 min)'; marcarProjFalha(e); }
+      } catch (err) {
+        e.projFalhou = 'erro ao exibir: ' + ((err && err.message) ? err.message : String(err));
+        reportProjError(e.projFalhou, err && err.stack);
         marcarProjFalha(e);
       }
     });
   } catch (err) {
-    events.forEach(function(e) { e.projFalhou = err.message; marcarProjFalha(e); });
+    var m = (err && err.message) ? err.message : String(err);
+    reportProjError(m, err && err.stack);
+    events.forEach(function(e) { e.projFalhou = m; marcarProjFalha(e); });
   }
 }
 
+function reportProjError(msg, stack) {
+  try {
+    fetch('api/events.php?action=client_error', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({action:'client_error', where:'loadAllProjections',
+        message: String(msg), stack: String(stack || ''), ua: navigator.userAgent})
+    });
+  } catch (x) {}
+}
+
 function marcarProjFalha(e) {
+  var msg = (e.projFalhou || 'erro').toString();
+  console.warn('[projeção] evento '+e.id+' ('+e.name+'):', msg);
   var card = document.querySelector('[data-event-id="'+e.id+'"]');
   var slot = card ? card.querySelector('.ev-overflow-slot') : null;
-  if (slot) var msg = (e.projFalhou || 'erro').toString();
-  slot.innerHTML = '<span style="font-size:10px;color:#f87171;cursor:help" title="'+msg.replace(/"/g,'')+'">⚠ projeção: '+msg.slice(0,28)+'</span>';
-  console.warn('[projeção] evento '+e.id+' ('+e.name+'):', msg);
+  if (!slot) return;
+  slot.innerHTML = '<span style="font-size:10px;color:#f87171;cursor:help" title="'+msg.replace(/"/g,'')+'">⚠ projeção indisponível</span>';
 }
 
 function buildOverflowBadgeHtml(p) {
@@ -329,7 +353,10 @@ async function loadUsers() {
 
 function renderEvents() {
   var grid = document.getElementById('eventsGrid');
+  var campo = document.getElementById('evBusca');
+  var q = campo ? campo.value.trim().toLowerCase() : '';
   var filtered = ALL_EVENTS.filter(function(e){
+    if (q && String(e.name||'').toLowerCase().indexOf(q) < 0) return false;
     if (currentFilter==='active')   return e.status==='active';
     if (currentFilter==='finished') return e.status==='finished';
     return true;
@@ -337,58 +364,59 @@ function renderEvents() {
   if (!filtered.length) { grid.innerHTML='<div class="empty"><div class="empty-icon">📭</div><div>Nenhum evento encontrado</div></div>'; return; }
 
   grid.innerHTML = filtered.map(function(e){
-    var pct=0;
-    if (e.date_campaign_start && e.date_event) {
-      var s=new Date(e.date_campaign_start).getTime(), en=new Date(e.date_event).getTime(), now=Date.now();
-      pct=Math.min(100,Math.max(0,Math.round((now-s)/(en-s)*100)));
-    }
+    var fim = e.status==='finished';
     var evDate=e.date_event?new Date(e.date_event+'T00:00:00').toLocaleDateString('pt-BR'):'—';
-    var daysLeft='';
-    if (e.date_event){var diff=Math.ceil((new Date(e.date_event+'T00:00:00')-Date.now())/86400000);daysLeft=diff>0?diff+' dias':(diff===0?'Hoje!':'Encerrado');}
-    var lotHtml='';
-    if (e.next_lot){var lDate=new Date(e.next_lot.lot_date+'T00:00:00').toLocaleDateString('pt-BR');var lPrice=e.next_lot.price?' — <span class="sensivel">R$'+parseFloat(e.next_lot.price).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</span>':'';lotHtml='<div class="ev-lot"><div class="ev-lot-label">Próxima virada</div><div class="ev-lot-name">'+esc(e.next_lot.name)+lPrice+' · '+lDate+'</div></div>';}
-    var statusBadge=e.status==='finished'?'<span class="ev-badge badge-finished">● Encerrado</span>':'<span class="ev-badge badge-active">● Ativo</span>';
-    var taskBadge=e.pending_tasks>0?'<span class="ev-badge badge-pending">'+e.pending_tasks+' pendentes</span>':'';
-    var projBadge=e.projection?buildOverflowBadgeHtml(e.projection):'<span style="font-size:10px;color:var(--mt2)">⏳ projeção…</span>';
-    var op = e.oportunidades || {escalar:0, pausar:0};
-    var opHtml = '';
-    var moedasEv = (e.moedas || []).filter(function(m){ return m && m !== 'BRL'; });
-    if (moedasEv.length) {
-      opHtml += '<span title="Conta em ' + moedasEv.join(', ') + ' — valores convertidos para reais" '
-        + 'style="display:inline-flex;align-items:center;gap:3px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);'
-        + 'color:#fbbf24;border-radius:20px;padding:1px 8px;font-size:10.5px;font-weight:700;margin-right:4px">💱 ' + moedasEv.join('/') + '</span>';
+    var dias='';
+    if (e.date_event){
+      var diff=Math.ceil((new Date(e.date_event+'T00:00:00')-Date.now())/86400000);
+      if (fim || diff<0) dias='<div class="ev-days"><b>✓</b><span>encerrado</span></div>';
+      else if (diff===0) dias='<div class="ev-days perto"><b>Hoje</b><span>é o dia</span></div>';
+      else dias='<div class="ev-days'+(diff<=7?' perto':'')+'"><b>'+diff+'</b><span>'+(diff===1?'dia':'dias')+'</span></div>';
     }
-    if (op.escalar > 0) opHtml += '<span title="'+op.escalar+' campanha(s) com desempenho acima da média — dá pra escalar" style="display:inline-flex;align-items:center;gap:3px;background:rgba(52,211,153,.13);border:1px solid rgba(52,211,153,.35);color:#34d399;border-radius:20px;padding:1px 8px;font-size:10.5px;font-weight:700">🚀 '+op.escalar+'</span>';
-    if (op.pausar > 0)  opHtml += '<span title="'+op.pausar+' campanha(s) gastando mal — vale pausar" style="display:inline-flex;align-items:center;gap:3px;background:rgba(248,113,113,.13);border:1px solid rgba(248,113,113,.35);color:#f87171;border-radius:20px;padding:1px 8px;font-size:10.5px;font-weight:700;margin-left:4px">🛑 '+op.pausar+'</span>';
-    var perfHtml='';
+    var chips = '';
+    if (e.pending_tasks>0) chips+='<span class="ev-badge badge-pending">'+e.pending_tasks+' pendente'+(e.pending_tasks>1?'s':'')+'</span>';
+    var moedas=(e.moedas||[]).filter(function(m){ return m && m!=='BRL'; });
+    if (moedas.length) chips+='<span class="ev-badge badge-pending" title="Valores convertidos para reais">💱 '+esc(moedas.join('/'))+'</span>';
+    var op=e.oportunidades||{escalar:0,pausar:0};
+    if (op.escalar>0) chips+='<span class="ev-badge badge-up" title="Campanhas acima da média, dá para escalar">🚀 '+op.escalar+' para escalar</span>';
+    if (op.pausar>0)  chips+='<span class="ev-badge badge-down" title="Campanhas gastando mal, vale pausar">🛑 '+op.pausar+' para pausar</span>';
+
+    var corpo='';
     if (e.perf){
-      var sp=parseFloat(e.perf.spend)||0,pu=parseInt(e.perf.purchases)||0,le=parseInt(e.perf.leads)||0,rv=parseFloat(e.perf.revenue)||0;
-      var roas=sp>0?(rv/sp).toFixed(1):0,budget=parseFloat(e.budget)||0,bPct=e.budget_pct,bLeft=e.budget_left;
-      perfHtml='<div class="ev-perf"><div class="ev-perf-row">';
-      if(pu>0)perfHtml+='<span>🛒 <strong class="sensivel">'+pu+'</strong></span>';
-      if(le>0)perfHtml+='<span>📋 <strong class="sensivel">'+le+'</strong></span>';
-      if(rv>0)perfHtml+='<span>💰 <strong class="sensivel">R$'+fmtN(rv)+'</strong></span>';
-      if(roas>0)perfHtml+='<span>📈 <strong class="sensivel">'+roas+'x</strong></span>';
-      if(sp>0)perfHtml+='<span>💸 <strong class="sensivel">R$'+fmtN(sp)+'</strong></span>';
-      perfHtml+='</div>';
-      if(budget>0&&bPct!==null){var fc=bPct>=90?'var(--rd)':bPct>=70?'var(--yw)':'var(--gn)';perfHtml+='<div class="ev-budget"><div class="ev-budget-bar"><div class="ev-budget-fill" style="width:'+Math.min(100,bPct)+'%;background:'+fc+'"></div></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><div class="ev-budget-lbl"><span class="sensivel">'+bPct+'% gasto · R$'+fmtN(bLeft)+' restante</span></div><span class="ev-overflow-slot">'+projBadge+'</span></div></div>';}
-      perfHtml+='</div>';
+      var sp=parseFloat(e.perf.spend)||0, pu=parseInt(e.perf.purchases)||0, le=parseInt(e.perf.leads)||0, rv=parseFloat(e.perf.revenue)||0;
+      var budget=parseFloat(e.budget)||0, bPct=e.budget_pct, bLeft=parseFloat(e.budget_left)||0;
+      var temVerba = budget>0 && bPct!==null && bPct!==undefined;
+      corpo+='<div><div class="ev-lbl">Investido</div><div class="ev-spent sensivel">R$ '+fmtN(sp)+'</div>';
+      if (temVerba){
+        var cor=bPct>=90?'var(--rd)':bPct>=70?'var(--yw)':'var(--ac)';
+        var proj=fim?'':(e.projection?buildOverflowBadgeHtml(e.projection):'<span class="ev-lbl">⏳ projeção…</span>');
+        corpo+='<div class="ev-budget-bar"><div class="ev-budget-fill" style="width:'+Math.min(100,bPct)+'%;background:'+cor+'"></div></div>'
+          +'<div class="ev-between"><span class="ev-lbl sensivel">'+bPct+'% da verba · '+(bLeft<0?'excedeu R$ '+fmtN(-bLeft):'restam R$ '+fmtN(bLeft))+'</span><span class="ev-overflow-slot">'+proj+'</span></div>';
+      }
+      corpo+='</div>';
+      var st=[];
+      if (pu>0) st.push(['Vendas', pu.toLocaleString('pt-BR')]);
+      if (rv>0) st.push(['Faturado','R$ '+Math.round(rv).toLocaleString('pt-BR')]);
+      if (rv>0 && sp>0) st.push(['ROAS',(rv/sp).toFixed(1).replace('.',',')+'x']);
+      if (le>0 && st.length<3) st.push(['Leads', le.toLocaleString('pt-BR')]);
+      if (st.length) corpo+='<div class="ev-stats">'+st.map(function(x){return '<div><span class="ev-lbl">'+x[0]+'</span><b class="sensivel">'+x[1]+'</b></div>';}).join('')+'</div>';
     }
-    return '<a class="ev-card" data-event-id="'+e.id+'" href="event.php?id='+e.id+'">'+
-      '<div class="ev-banner'+(e.status==='finished'?' finished':'')+'"></div>'+
-      '<div class="ev-body">'+
-        '<div class="ev-name">'+esc(e.name)+'</div>'+
-        '<div class="ev-date">📅 '+evDate+(daysLeft?' · <strong>'+daysLeft+'</strong>':'')+'</div>'+
-        (e.date_campaign_start?'<div class="ev-timeline"><div class="ev-timeline-bar"><div class="ev-timeline-fill" style="width:'+pct+'%"></div></div><div class="ev-timeline-labels"><span>Campanhas</span><span>'+pct+'%</span><span>Evento</span></div></div>':'')+
-        '<div class="ev-meta">'+
-          '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+statusBadge+taskBadge+opHtml+'</div>'+
-          (IS_ADMIN?'<div style="display:flex;gap:5px;margin-left:auto"><button type="button" class="btn btn-o btn-sm" title="Duplicar" onclick="event.preventDefault();duplicateEvent('+e.id+',\''+esc(e.name)+'\')" style="padding:5px 8px">📋</button><button type="button" class="btn btn-d btn-sm" onclick="event.preventDefault();deleteEvent('+e.id+',\''+esc(e.name)+'\')">🗑️</button></div>':'')+
-        '</div>'+
-        perfHtml+lotHtml+
-      '</div>'+
-    '</a>';
+    if (e.next_lot){
+      var lDate=new Date(e.next_lot.lot_date+'T00:00:00').toLocaleDateString('pt-BR');
+      var lPrice=e.next_lot.price?' — <span class="sensivel">R$ '+fmtN(e.next_lot.price)+'</span>':'';
+      corpo+='<div class="ev-lot"><div class="ev-lot-label">Próxima virada · '+lDate+'</div><div class="ev-lot-name">'+esc(e.next_lot.name)+lPrice+'</div></div>';
+    }
+    var acoes = IS_ADMIN ? '<button type="button" class="ev-act" title="Duplicar" aria-label="Duplicar evento" onclick="event.preventDefault();duplicateEvent('+Number(e.id)+',nomeEvento('+Number(e.id)+'))">📋</button>'
+      +'<button type="button" class="ev-act" title="Excluir" aria-label="Excluir evento" onclick="event.preventDefault();deleteEvent('+Number(e.id)+',nomeEvento('+Number(e.id)+'))">🗑️</button>' : '';
+    return '<a class="ev-card" data-event-id="'+e.id+'" href="event.php?id='+e.id+'">'
+      +'<div class="ev-top"><div class="ev-id"><div class="ev-name">'+esc(e.name)+'</div><div class="ev-date">'+evDate+'</div></div>'+dias+'</div>'
+      +(chips?'<div class="ev-meta">'+chips+'</div>':'')
+      +corpo
+      +'<div class="ev-foot"><span class="ev-open">Abrir evento →</span>'+acoes+'</div>'
+    +'</a>';
   }).join('');
 }
+function nomeEvento(id){ var e=ALL_EVENTS.filter(function(x){return x.id==id;})[0]; return e?e.name:''; }
 
 function filterEvents(f,btn){ currentFilter=f; document.querySelectorAll('.ftab').forEach(function(b){b.classList.remove('active');}); btn.classList.add('active'); renderEvents(); }
 
@@ -429,6 +457,13 @@ async function deleteEvent(id,name){
   ALL_EVENTS=ALL_EVENTS.filter(function(e){return e.id!=id;});renderEvents();
 }
 
+async function duplicateEvent(id,name){
+  if(!confirm('Duplicar o evento "'+name+'"?\n\nA cópia leva as mesmas datas, orçamento, contas de anúncio e acessos. Tarefas, materiais e lotes NÃO são copiados.'))return;
+  var d=await api('duplicate_event',{id:id});
+  if(d&&d.error){alert(d.error);return;}
+  await loadEvents();
+  if(d&&d.id){window.location.href='event.php?id='+d.id;}
+}
 function closeModal(id){document.getElementById(id).classList.remove('open');}
 function fmtN(n){return parseFloat(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}

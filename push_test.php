@@ -121,7 +121,7 @@ $history = $db->fetchAll("
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-:root { --accent:#4f6ef7; --accent2:#a78bfa; --green:#34d399; --red:#f87171; --yellow:#fbbf24; }
+:root { --accent:#17807a; --accent2:#a78bfa; --green:#34d399; --red:#f87171; --yellow:#fbbf24; }
 body { font-family:'DM Sans',sans-serif; background:var(--bg,#07070f); color:var(--tx,#ededf5); min-height:100vh; display:flex; }
 .sidebar { width:240px; min-height:100vh; background:var(--sf,#0f0f1a); border-right:1px solid var(--bd,rgba(255,255,255,.07)); display:flex; flex-direction:column; padding:24px 16px; position:fixed; top:0; left:0; bottom:0; }
 .logo { display:flex; align-items:center; gap:10px; padding:8px 12px 28px; border-bottom:1px solid var(--bd,rgba(255,255,255,.07)); margin-bottom:20px; }
@@ -130,7 +130,7 @@ body { font-family:'DM Sans',sans-serif; background:var(--bg,#07070f); color:var
 .logo-text span { color:var(--accent); }
 .nav-label { font-size:10px; text-transform:uppercase; letter-spacing:1.5px; color:var(--mt,#5c5c78); padding:0 12px; margin-bottom:8px; margin-top:16px; }
 .nav-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; color:var(--mt2,#8888a0); text-decoration:none; font-size:14px; font-weight:500; transition:all .15s; margin-bottom:2px; }
-.nav-item:hover,.nav-item.active { background:rgba(79,110,247,.12); color:var(--tx,#ededf5); }
+.nav-item:hover,.nav-item.active { background:rgba(23,128,122,.12); color:var(--tx,#ededf5); }
 .sidebar-footer { margin-top:auto; padding-top:20px; border-top:1px solid var(--bd,rgba(255,255,255,.07)); }
 .logout-link { display:block; text-align:center; color:var(--mt,#5c5c78); font-size:12px; text-decoration:none; padding:6px; }
 .main { margin-left:240px; flex:1; padding:32px; }
@@ -179,7 +179,7 @@ textarea { resize:vertical; min-height:80px; }
 .stat-badge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:600; }
 .badge-has { background:rgba(52,211,153,.1); color:var(--green); }
 .badge-no  { background:rgba(248,113,113,.1); color:var(--red); }
-.badge-role { background:rgba(79,110,247,.1); color:var(--accent); font-size:10px; padding:2px 6px; border-radius:4px; }
+.badge-role { background:rgba(23,128,122,.1); color:var(--accent); font-size:10px; padding:2px 6px; border-radius:4px; }
 
 /* History table */
 table { width:100%; border-collapse:collapse; font-size:12px; }

@@ -11,6 +11,7 @@ date_default_timezone_set('America/Sao_Paulo');
 
 $base = dirname(__DIR__);
 require_once $base . '/config/database.php';
+require_once $base . '/includes/logger.php';
 require_once $base . '/includes/fx.php';
 require_once $base . '/includes/meta_api.php';
 
@@ -78,22 +79,32 @@ foreach ($moedas as $m) {
                          WHERE f.rate IS NULL", [$m]);
     if ((int)($falta['c'] ?? 0) === 0) continue;
 
+    // Frankfurter (BCE): intervalo inteiro num pedido, histórico, sem chave.
+    // A AwesomeAPI que estava aqui devolve 429 (cota esgotada) desde agosto, e
+    // como nada checava o retorno a tabela fx_rates ficou vazia o tempo todo.
+    $de  = date('Y-m-d', strtotime('-120 days'));
+    $ate = date('Y-m-d');
     $ch = curl_init();
     curl_setopt_array($ch, [
-        CURLOPT_URL => "https://economia.awesomeapi.com.br/json/daily/{$m}-BRL/120",
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+        CURLOPT_URL => "https://api.frankfurter.app/{$de}..{$ate}?base={$m}&symbols=BRL",
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
     ]);
-    $raw = curl_exec($ch);
+    $raw  = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $erroCurl = curl_error($ch);
     curl_close($ch);
-    $lista = $raw !== false ? json_decode($raw, true) : null;
 
-    if (is_array($lista)) {
-        foreach ($lista as $item) {
-            if (empty($item['timestamp']) || empty($item['bid'])) continue;
+    $resp = ($raw !== false && $code >= 200 && $code < 300) ? json_decode($raw, true) : null;
+    if (!is_array($resp) || empty($resp['rates'])) {
+        $log[] = "  {$m}: fonte de cotação não respondeu (http {$code}" . ($erroCurl ? ", {$erroCurl}" : '') . ')';
+    } else {
+        foreach ($resp['rates'] as $dia => $par) {
+            if (empty($par['BRL']) || (float)$par['BRL'] <= 0) continue;
             try {
                 $db->execute("INSERT INTO fx_rates (currency, rate_date, rate, source) VALUES (?,?,?,'api')
-                              ON DUPLICATE KEY UPDATE rate=VALUES(rate)",
-                    [$m, date('Y-m-d', (int)$item['timestamp']), (float)$item['bid']]);
+                              ON DUPLICATE KEY UPDATE rate=VALUES(rate), source='api'",
+                    [$m, $dia, (float)$par['BRL']]);
                 $novasCotacoes++;
             } catch (Exception $e) {}
         }
@@ -162,6 +173,13 @@ $msg = "{$moedasAtualizadas} moeda(s) de conta · {$novasCotacoes} cotação(õe
 
 echo "FX: {$msg}\n" . implode("\n", $log) . "\n";
 try {
-    $db->execute("INSERT INTO sync_log (sync_type, status, message) VALUES ('fx', ?, ?)",
-        [($faltaConverter > 0 || $estourou) ? 'partial' : 'ok', $msg]);
+    // Antes isto gravava 'ok' mesmo com zero cotação salva e a tabela vazia —
+    // foi assim que o câmbio parado passou meses sem ninguém notar.
+    $semCotacao = ((int)$db->fetch("SELECT COUNT(*) c FROM fx_rates")['c'] === 0);
+    $status = $semCotacao ? 'error'
+            : (($faltaConverter > 0 || $estourou || $novasCotacoes === 0) ? 'partial' : 'ok');
+    $db->execute("INSERT INTO sync_log (sync_type, status, message) VALUES ('fx', ?, ?)", [$status, $msg]);
+    if ($semCotacao && function_exists('app_log')) {
+        app_log('error', 'sync_fx: nenhuma cotação na tabela fx_rates — conversão de moeda está usando valor fixo', ['msg' => $msg]);
+    }
 } catch (Exception $e) {}

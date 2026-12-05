@@ -17,7 +17,7 @@ Auth::requireAdmin();
 .page-sub{font-size:13px;color:var(--mt2);margin-bottom:22px}
 
 /* TIP */
-.tip{background:rgba(84,112,255,.05);border:1px solid rgba(84,112,255,.15);border-radius:10px;padding:14px 18px;font-size:13px;color:var(--mt2);line-height:1.75;margin-bottom:20px}
+.tip{background:rgba(23,128,122,.05);border:1px solid rgba(23,128,122,.15);border-radius:10px;padding:14px 18px;font-size:13px;color:var(--mt2);line-height:1.75;margin-bottom:20px}
 .tip strong{color:var(--tx)}
 code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:12px}
 
@@ -26,8 +26,8 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 .card-title{font-size:14px;font-weight:700;color:var(--tx);margin-bottom:16px}
 
 /* DROPZONE */
-.dz{border:2px dashed rgba(84,112,255,.3);border-radius:12px;padding:36px 20px;text-align:center;cursor:pointer;transition:all .2s;background:rgba(84,112,255,.03)}
-.dz:hover,.dz.over{border-color:var(--ac);background:rgba(84,112,255,.07)}
+.dz{border:2px dashed rgba(23,128,122,.3);border-radius:12px;padding:36px 20px;text-align:center;cursor:pointer;transition:all .2s;background:rgba(23,128,122,.03)}
+.dz:hover,.dz.over{border-color:var(--ac);background:rgba(23,128,122,.07)}
 .dz-icon{font-size:36px;margin-bottom:10px}
 .dz-title{font-size:15px;font-weight:700;color:var(--tx);margin-bottom:4px}
 .dz-sub{font-size:13px;color:var(--mt2);margin-bottom:14px}
@@ -38,7 +38,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 /* QUEUE */
 .queue{display:flex;flex-direction:column;gap:8px;margin-top:18px}
 .qi{background:var(--s2);border:1px solid var(--bd);border-radius:11px;padding:13px 15px;display:flex;align-items:center;gap:12px;position:relative;overflow:hidden}
-.qbar{position:absolute;left:0;top:0;bottom:0;background:rgba(84,112,255,.1);transition:width .4s;pointer-events:none}
+.qbar{position:absolute;left:0;top:0;bottom:0;background:rgba(23,128,122,.1);transition:width .4s;pointer-events:none}
 .qi-ico{font-size:20px;flex-shrink:0;position:relative;z-index:1}
 .qi-info{flex:1;min-width:0;position:relative;z-index:1}
 .qi-name{font-size:13px;font-weight:500;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -61,7 +61,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 .rc{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:14px;text-align:center}
 .rl{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--mt2);margin-bottom:6px;font-weight:600}
 .rv{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--tx)}
-.rv.gn{color:var(--gn)}.rv.yw{color:var(--yw)}.rv.rd{color:var(--rd)}.rv.pu{color:#826eff}
+.rv.gn{color:var(--gn)}.rv.yw{color:var(--yw)}.rv.rd{color:var(--rd)}.rv.pu{color:#e8725a}
 
 /* LOG */
 .log{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px 16px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--mt2);max-height:180px;overflow-y:auto;margin-top:12px;display:none}

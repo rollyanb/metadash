@@ -116,7 +116,7 @@ $loginUrl = $api->getLoginUrl((isset($_SERVER['HTTPS'])?'https':'http').'://'.$_
 .alert{border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:13px;display:flex;align-items:center;gap:9px}
 .alert-success{background:rgba(62,207,142,.08);border:1px solid rgba(62,207,142,.2);color:var(--gn)}
 .alert-error{background:rgba(240,100,90,.08);border:1px solid rgba(240,100,90,.2);color:var(--rd)}
-.alert-info{background:rgba(84,112,255,.08);border:1px solid rgba(84,112,255,.2);color:var(--ac)}
+.alert-info{background:rgba(23,128,122,.08);border:1px solid rgba(23,128,122,.2);color:var(--ac)}
 
 /* CARDS */
 .card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:22px;margin-bottom:18px}
@@ -135,7 +135,7 @@ $loginUrl = $api->getLoginUrl((isset($_SERVER['HTTPS'])?'https':'http').'://'.$_
 .step{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--bd)}
 .step:last-child{border-bottom:none}
 .step-num{width:27px;height:27px;border-radius:50%;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;margin-top:1px}
-.step-num.alpha{background:rgba(84,112,255,.15);color:var(--ac);border:1px solid rgba(84,112,255,.3)}
+.step-num.alpha{background:rgba(23,128,122,.15);color:var(--ac);border:1px solid rgba(23,128,122,.3)}
 .step-title{font-size:14px;font-weight:600;color:var(--tx);margin-bottom:4px}
 .step-desc{font-size:13px;color:var(--mt2);line-height:1.65}
 code{background:var(--s2);border:1px solid var(--bd);padding:2px 7px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:12px}
@@ -156,8 +156,8 @@ code{background:var(--s2);border:1px solid var(--bd);padding:2px 7px;border-radi
 /* CHECKBOXES */
 .check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:7px;margin-bottom:14px}
 .check-item{display:flex;align-items:center;gap:10px;padding:9px 13px;background:var(--s2);border:1px solid var(--bd);border-radius:9px;cursor:pointer;transition:border-color .15s}
-.check-item:hover{border-color:rgba(84,112,255,.3)}
-.check-item.checked{border-color:rgba(84,112,255,.4);background:rgba(84,112,255,.05)}
+.check-item:hover{border-color:rgba(23,128,122,.3)}
+.check-item.checked{border-color:rgba(23,128,122,.4);background:rgba(23,128,122,.05)}
 .check-item input{width:15px;height:15px;accent-color:var(--ac);cursor:pointer;flex-shrink:0}
 .check-item span{font-size:13px;font-weight:500;color:var(--tx)}
 .count-note{font-size:12px;color:var(--mt2)}

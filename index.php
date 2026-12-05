@@ -362,6 +362,8 @@ require __DIR__ . '/includes/sidebar.php';
   </div>
   <?php endforeach; ?>
 
+  <?php require __DIR__ . '/includes/overview.php'; ?>
+
   <?php if ($view === 'eventos'): ?>
   <?php if (empty($eventCards)): ?>
   <div style="text-align:center;padding:60px 20px;color:var(--mt2);">

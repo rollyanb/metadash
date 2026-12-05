@@ -58,7 +58,7 @@ $accounts = $db->fetchAll("
   transition: border-color .15s, transform .15s;
 }
 .account-card:hover {
-  border-color: rgba(84,112,255,.3);
+  border-color: rgba(23,128,122,.3);
   transform: translateY(-1px);
 }
 
@@ -114,12 +114,12 @@ $accounts = $db->fetchAll("
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(130,110,255,.08);
-  border: 1px solid rgba(130,110,255,.18);
+  background: rgba(232,114,90,.08);
+  border: 1px solid rgba(232,114,90,.18);
   border-radius: 7px;
   padding: 5px 10px;
   font-size: 12px;
-  color: #826eff;
+  color: #e8725a;
   margin-bottom: 14px;
   font-weight: 500;
 }

@@ -53,18 +53,18 @@ if ($allowedAccounts === null) {
 .fs-inner{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:16px 12px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;height:100%;position:relative;overflow:hidden}
 .fs-inner::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:0 0 10px 10px}
 .fs-views    .fs-inner::after{background:var(--ac)}
-.fs-cart     .fs-inner::after{background:#826eff}
+.fs-cart     .fs-inner::after{background:#e8725a}
 .fs-checkout .fs-inner::after{background:var(--yw)}
 .fs-purchase .fs-inner::after{background:var(--gn)}
 .fs-revenue  .fs-inner::after{background:#f59e0b}
 .fs-leads    .fs-inner::after{background:#fb923c}
 .fs-inner:hover{border-color:var(--ac)}
-.fs-inner.active{border-color:var(--ac);background:rgba(84,112,255,.08)}
+.fs-inner.active{border-color:var(--ac);background:rgba(23,128,122,.08)}
 .fs-icon{font-size:20px;margin-bottom:6px}
 .fs-label{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--mt2);margin-bottom:5px;font-weight:600}
 .fs-value{font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;line-height:1.1}
 .fs-views    .fs-value{color:var(--ac)}
-.fs-cart     .fs-value{color:#826eff}
+.fs-cart     .fs-value{color:#e8725a}
 .fs-checkout .fs-value{color:var(--yw)}
 .fs-purchase .fs-value{color:var(--gn)}
 .fs-revenue  .fs-value{color:#f59e0b}
@@ -77,13 +77,13 @@ if ($allowedAccounts === null) {
 .metric-btns{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
 .mbtn{padding:5px 13px;border-radius:20px;border:1px solid var(--bd);background:transparent;color:var(--mt2);font-family:'Inter',sans-serif;font-size:12px;cursor:pointer;transition:all .15s}
 .mbtn:hover{border-color:var(--ac);color:var(--ac)}
-.mbtn.active{border-color:var(--ac);background:rgba(84,112,255,.12);color:var(--tx);font-weight:600}
+.mbtn.active{border-color:var(--ac);background:rgba(23,128,122,.12);color:var(--tx);font-weight:600}
 
 /* CARDS POR CONTA */
 .section-title{font-size:15px;font-weight:700;color:var(--tx);margin-bottom:14px;margin-top:4px}
 .accounts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:22px}
 .acc-card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:18px;transition:border-color .15s}
-.acc-card:hover{border-color:rgba(84,112,255,.3)}
+.acc-card:hover{border-color:rgba(23,128,122,.3)}
 .acc-name{font-size:13px;font-weight:700;color:var(--tx);margin-bottom:12px}
 .acc-funnel{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:12px}
 .af-step{text-align:center}
@@ -163,7 +163,7 @@ var chartInstance = null;
 var dailyData = [], dailyByAccount = [];
 var activeMetric = 'purchases';
 
-var COLORS = ['#5470ff','#34d399','#f59e0b','#f87171','#826eff','#fb923c','#38bdf8','#4ade80','#e879f9','#fbbf24','#6366f1','#14b8a6','#ef4444','#8b5cf6','#0ea5e9'];
+var COLORS = ['#17807a','#34d399','#f59e0b','#f87171','#e8725a','#fb923c','#38bdf8','#4ade80','#e879f9','#fbbf24','#6366f1','#14b8a6','#ef4444','#8b5cf6','#0ea5e9'];
 
 async function loadData() {
   showState();
@@ -269,7 +269,7 @@ function renderChart(metric) {
   };
   if (!activeAccts.length) {
     if (!dailyData.length) return;
-    chartInstance=new Chart(document.getElementById('convChart'),{type:'line',data:{labels:dailyData.map(function(d){return formatDate(d.snapshot_date);}),datasets:[{label:'Total',data:dailyData.map(function(d){return parseFloat(d[metric]||0);}),borderColor:'#5470ff',backgroundColor:'rgba(84,112,255,0.08)',borderWidth:2.5,fill:true,tension:0.4,pointRadius:3}]},options:opts});
+    chartInstance=new Chart(document.getElementById('convChart'),{type:'line',data:{labels:dailyData.map(function(d){return formatDate(d.snapshot_date);}),datasets:[{label:'Total',data:dailyData.map(function(d){return parseFloat(d[metric]||0);}),borderColor:'#17807a',backgroundColor:'rgba(23,128,122,0.08)',borderWidth:2.5,fill:true,tension:0.4,pointRadius:3}]},options:opts});
     return;
   }
   var datasets = activeAccts.map(function(k,i){
@@ -296,7 +296,7 @@ function renderByAccount(accounts) {
   visible.forEach(function(a){
     var steps=[];
     if((a.views||0)>0)       steps.push({l:'Visitas', v:fmtN(a.views),       c:'var(--ac)'});
-    if((a.add_to_cart||0)>0) steps.push({l:'Carrinho',v:fmtN(a.add_to_cart), c:'#826eff'});
+    if((a.add_to_cart||0)>0) steps.push({l:'Carrinho',v:fmtN(a.add_to_cart), c:'#e8725a'});
     if((a.checkout||0)>0)    steps.push({l:'Checkout',v:fmtN(a.checkout),     c:'var(--yw)'});
     if((a.purchases||0)>0)   steps.push({l:'Compras', v:fmtN(a.purchases),    c:'var(--gn)'});
     if((a.leads||0)>0)       steps.push({l:'Leads',   v:fmtN(a.leads),        c:'#fb923c'});

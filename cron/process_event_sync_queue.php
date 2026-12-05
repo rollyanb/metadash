@@ -1,7 +1,13 @@
 <?php
 // cron/process_event_sync_queue.php
-// Worker para fila de sincronização de gasto de campanhas de eventos
-// Protegido por MySQL GET_LOCK — apenas uma instância por vez
+// Worker da fila de sincronização de gasto de campanhas de eventos.
+//
+// Consome event_sync_runs (status 'queued') — a mesma tabela em que o botão da tela
+// (api/sync_event_campaigns.php) e o agendador (cron/sync_campaigns.php) enfileiram —
+// e executa runEventCampaignSpendSync(), que é quem de fato grava em
+// campaign_snapshots e recalcula a projeção do evento.
+//
+// Protegido por MySQL GET_LOCK: apenas uma instância por vez.
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
@@ -12,118 +18,110 @@ define('ROOT_PATH', dirname(__DIR__));
 require_once ROOT_PATH . '/config/config.php';
 require_once ROOT_PATH . '/config/database.php';
 require_once ROOT_PATH . '/includes/logger.php';
-require_once ROOT_PATH . '/includes/meta_api.php';
+require_once ROOT_PATH . '/includes/event_campaign_sync.php';
 
-// CORREÇÃO: limite de tempo — antes era set_time_limit(0), que podia travar o lock indefinidamente
-// 20 minutos é suficiente para qualquer lote razoável
-define('MAX_RUNTIME', 1200);
+date_default_timezone_set('America/Sao_Paulo');
+
+define('MAX_RUNTIME', 1200);   // 20 min — o cron dispara a cada minuto, o lock evita sobreposição
+define('MAX_ATTEMPTS', 3);
 set_time_limit(MAX_RUNTIME);
 $startedAt = time();
 
 $db  = Database::getInstance();
-$api = new MetaAPI();
+$pdo = $db->getConnection();
 
-// Tenta obter o lock exclusivo (timeout = 0 → não bloqueia, desiste imediatamente)
 $locked = $db->fetch("SELECT GET_LOCK('metadash_event_sync_worker', 0) AS got");
-if (!$locked || !$locked['got']) {
+if (!$locked || empty($locked['got'])) {
     echo "Outro worker em execução — saindo.\n";
     exit(0);
 }
 
-// Libera o lock ao finalizar, independente do motivo (timeout, exceção, exit)
-register_shutdown_function(function() use ($db) {
-    try {
-        $db->execute("SELECT RELEASE_LOCK('metadash_event_sync_worker')");
-    } catch (Throwable $e) {
-        // conexão pode já ter fechado
-    }
+register_shutdown_function(function () use ($db) {
+    try { $db->execute("SELECT RELEASE_LOCK('metadash_event_sync_worker')"); }
+    catch (Throwable $e) { /* conexão pode já ter fechado */ }
 });
 
-// Recupera runs abandonados (atualizados há mais de 30 min e ainda em andamento)
+// Execuções abandonadas (worker morto no meio) voltam para a fila.
 $db->execute(
-    "UPDATE event_sync_queue SET status = 'pending', worker_pid = NULL
-     WHERE status = 'running' AND updated_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)"
+    "UPDATE event_sync_runs SET status='queued', updated_at=NOW()
+     WHERE status='running' AND updated_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE)"
 );
 
-$pid = getmypid();
+// Execuções que já esgotaram as tentativas não podem ficar presas em 'queued':
+// o agendador não enfileira um evento que tenha run em 'queued'/'running'.
+$db->execute(
+    "UPDATE event_sync_runs
+     SET status='failed', finished_at=NOW(), updated_at=NOW(),
+         message=COALESCE(message,'Falhou após o número máximo de tentativas.')
+     WHERE status='queued' AND attempts >= ?",
+    [MAX_ATTEMPTS]
+);
+
+$processados = 0;
+$ok = 0;
+$falhas = 0;
 
 try {
     while (true) {
-        // Verifica tempo máximo a cada iteração
-        if ((time() - $startedAt) >= MAX_RUNTIME - 30) {
-            app_log('info', 'process_event_sync_queue: limite de tempo atingido, encerrando graciosamente');
+        if ((time() - $startedAt) >= MAX_RUNTIME - 60) {
+            app_log('info', 'process_event_sync_queue: limite de tempo atingido, encerrando');
             break;
         }
 
-        // Pega próximo item da fila com FOR UPDATE
-        $db->execute("BEGIN");
-        $item = $db->fetch(
-            "SELECT id, event_id, ad_account_id, date_start, date_end
-             FROM event_sync_queue
-             WHERE status = 'pending'
-             ORDER BY id ASC
+        $pdo->beginTransaction();
+        $run = $db->fetch(
+            "SELECT id, event_id, date_start, date_end, attempts
+             FROM event_sync_runs
+             WHERE status='queued' AND attempts < ?
+             ORDER BY created_at ASC, id ASC
              LIMIT 1
-             FOR UPDATE SKIP LOCKED"
+             FOR UPDATE SKIP LOCKED",
+            [MAX_ATTEMPTS]
         );
 
-        if (!$item) {
-            $db->execute("ROLLBACK");
-            break; // fila vazia
-        }
+        if (!$run) { $pdo->rollBack(); break; }
 
         $db->execute(
-            "UPDATE event_sync_queue SET status = 'running', worker_pid = ?, updated_at = NOW() WHERE id = ?",
-            [$pid, $item['id']]
+            "UPDATE event_sync_runs
+             SET status='running', attempts=attempts+1, started_at=NOW(), updated_at=NOW()
+             WHERE id=?",
+            [$run['id']]
         );
-        $db->execute("COMMIT");
+        $pdo->commit();
 
-        // Processa o item
         try {
-            $result = syncEventSpend($api, $db, $item);
-            $db->execute(
-                "UPDATE event_sync_queue SET status = 'done', result = ?, updated_at = NOW() WHERE id = ?",
-                [json_encode($result), $item['id']]
-            );
-            app_log('info', 'event_sync done', ['id' => $item['id'], 'event_id' => $item['event_id']]);
+            // O motor grava status, mensagem e progresso finais por conta própria.
+            $r = runEventCampaignSpendSync($db, $run);
+            $ok++;
+            app_log('info', "event_sync run #{$run['id']}: " . ($r['status'] ?? '?'),
+                    ['event_id' => $run['event_id'], 'message' => $r['message'] ?? null]);
+            echo "run #{$run['id']} (evento {$run['event_id']}): " . ($r['status'] ?? '?') . "\n";
         } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $falhas++;
+            $tentativas = (int)$run['attempts'] + 1;
+            $esgotou    = $tentativas >= MAX_ATTEMPTS;
+
             $db->execute(
-                "UPDATE event_sync_queue SET status = 'error', result = ?, updated_at = NOW() WHERE id = ?",
-                [json_encode(['error' => $e->getMessage()]), $item['id']]
+                $esgotou
+                    ? "UPDATE event_sync_runs SET status='failed', message=?, finished_at=NOW(), updated_at=NOW() WHERE id=?"
+                    : "UPDATE event_sync_runs SET status='queued', message=?, updated_at=NOW() WHERE id=?",
+                [mb_substr('Erro: ' . $e->getMessage(), 0, 1000), $run['id']]
             );
-            app_log('error', 'event_sync falhou: ' . $e->getMessage(), ['id' => $item['id']]);
+            app_log('error', "event_sync run #{$run['id']} falhou: " . $e->getMessage(),
+                    ['event_id' => $run['event_id'], 'tentativa' => $tentativas]);
+            echo "run #{$run['id']} (evento {$run['event_id']}): ERRO — {$e->getMessage()}\n";
         }
 
-        // Pausa mínima para não saturar a API
-        usleep(300000); // 300ms
+        $processados++;
+        usleep(300000); // 300ms entre execuções para não saturar a Meta
     }
 } catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
     app_log('error', 'process_event_sync_queue: erro fatal: ' . $e->getMessage());
+    echo "Erro fatal: {$e->getMessage()}\n";
     exit(1);
 }
 
-echo "Worker finalizado.\n";
+echo "Worker finalizado — {$processados} execução(ões): {$ok} ok, {$falhas} com erro.\n";
 exit(0);
-
-function syncEventSpend(MetaAPI $api, $db, $item) {
-    $spend = $api->getAccountSpend(
-        $item['ad_account_id'],
-        $item['date_start'],
-        $item['date_end']
-    );
-
-    if (isset($spend['error'])) {
-        throw new RuntimeException('Meta API: ' . ($spend['error']['message'] ?? 'erro desconhecido'));
-    }
-
-    $totalSpend = 0;
-    foreach ($spend['data'] ?? [] as $row) {
-        $totalSpend += (float)($row['spend'] ?? 0);
-    }
-
-    $db->execute(
-        "UPDATE events SET meta_spend = ?, spend_synced_at = NOW() WHERE id = ?",
-        [$totalSpend, $item['event_id']]
-    );
-
-    return ['spend' => $totalSpend, 'rows' => count($spend['data'] ?? [])];
-}

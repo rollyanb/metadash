@@ -123,14 +123,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ── Filtros ──
-$fEvent  = isset($_GET['event'])  ? (int)$_GET['event'] : 0;
+$fEventRaw = isset($_GET['event']) ? (string)$_GET['event'] : '';
+// "sem" é a fila de trabalho: só o que ainda não tem evento.
+$semEvento = ($fEventRaw === 'sem');
+$fEvent    = $semEvento ? 0 : (int)$fEventRaw;
+
+// Um item conta como sem evento quando event_id é nulo OU aponta para um
+// evento que não existe mais — apagar um evento não limpa esta tabela.
+$SEM_EVENTO_SQL = '(i.event_id IS NULL OR e.id IS NULL)';
 $fStatus = isset($_GET['status']) ? $_GET['status'] : 'Pago'; // padrão: só pagas
 $fMonth  = isset($_GET['month'])  ? $_GET['month'] : '';
 
 $where = []; $params = [];
 if ($fStatus !== '' && $fStatus !== 'todos') { $where[] = "t.status = ?"; $params[] = $fStatus; }
 if ($fMonth !== '' && preg_match('/^\d{4}-\d{2}$/', $fMonth)) { $where[] = "DATE_FORMAT(t.paid_at, '%Y-%m') = ?"; $params[] = $fMonth; }
-if ($fEvent) { $where[] = "t.transaction_id IN (SELECT transaction_id FROM paid_transaction_items WHERE event_id = ?)"; $params[] = $fEvent; }
+if ($semEvento) {
+    $where[] = "t.transaction_id IN (SELECT i.transaction_id FROM paid_transaction_items i
+                                     LEFT JOIN events e ON e.id = i.event_id
+                                     WHERE $SEM_EVENTO_SQL)";
+} elseif ($fEvent) {
+    $where[] = "t.transaction_id IN (SELECT transaction_id FROM paid_transaction_items WHERE event_id = ?)"; $params[] = $fEvent;
+}
 $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 $txs = $db->fetchAll("SELECT t.* FROM paid_transactions t $whereSql ORDER BY t.paid_at DESC LIMIT 300", $params);
@@ -144,7 +157,7 @@ if ($txs) {
                            WHERE i.transaction_id IN ($ph) ORDER BY i.value DESC", $tids);
     foreach ($rows as $r) {
         $itemsByTx[$r['transaction_id']][] = $r;
-        if ($r['event_id']) {
+        if ($r['event_id'] && $r['event_name']) {
             $eventsByTx[$r['transaction_id']][$r['event_id']]['name'] = $r['event_name'];
             $eventsByTx[$r['transaction_id']][$r['event_id']]['value'] =
                 ($eventsByTx[$r['transaction_id']][$r['event_id']]['value'] ?? 0) + $r['value'];
@@ -156,18 +169,28 @@ if ($txs) {
 $sumWhere = "t.status = 'Pago'"; $sumParams = [];
 if ($fMonth !== '' && preg_match('/^\d{4}-\d{2}$/', $fMonth)) { $sumWhere .= " AND DATE_FORMAT(t.paid_at, '%Y-%m') = ?"; $sumParams[] = $fMonth; }
 $porEvento = $db->fetchAll("
-    SELECT COALESCE(e.name, '(sem evento)') AS ev, i.event_id, SUM(i.value) AS pago
+    SELECT COALESCE(e.name, '(sem evento)') AS ev, e.id AS event_id, SUM(i.value) AS pago
     FROM paid_transaction_items i
     JOIN paid_transactions t ON t.transaction_id = i.transaction_id
     LEFT JOIN events e ON e.id = i.event_id
     WHERE $sumWhere
-    GROUP BY i.event_id, e.name ORDER BY pago DESC", $sumParams);
+    GROUP BY e.id, e.name ORDER BY pago DESC", $sumParams);
 
 $eventos = $db->fetchAll("SELECT id, name FROM events ORDER BY name");
 $tags    = $db->fetchAll("SELECT et.*, e.name AS event_name FROM event_tags et JOIN events e ON e.id = et.event_id ORDER BY et.tag");
-$pendentes = $db->fetch("SELECT COUNT(*) c, COALESCE(SUM(i.value),0) v FROM paid_transaction_items i
+// Mesmo recorte de $porEvento, senão o contador e a lista discordam.
+$pendentes = $db->fetch("SELECT COUNT(*) c, COALESCE(SUM(i.value),0) v
+                         FROM paid_transaction_items i
                          JOIN paid_transactions t ON t.transaction_id = i.transaction_id
-                         WHERE i.event_id IS NULL AND t.status = 'Pago'");
+                         LEFT JOIN events e ON e.id = i.event_id
+                         WHERE $SEM_EVENTO_SQL AND $sumWhere", $sumParams);
+
+// Link da fila de trabalho, preservando o mês escolhido.
+$urlSemEvento = '?' . http_build_query(array_filter([
+    'event'  => 'sem',
+    'status' => 'Pago',
+    'month'  => $fMonth,
+]));
 // Sugestão automática pela tag do nome da campanha (usa a tabela event_tags)
 $tagMapAll = [];
 foreach ($db->fetchAll("SELECT et.tag, et.event_id FROM event_tags et") as $tg) {
@@ -256,13 +279,19 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
     <table class="sum-table">
       <?php foreach ($porEvento as $pe): ?>
       <tr>
-        <td><?= $pe['event_id'] ? '<span style="color:var(--ac);font-weight:600">' . htmlspecialchars($pe['ev']) . '</span>' : '<span style="color:var(--mt)">(sem evento)</span>' ?></td>
+        <td><?php if ($pe['event_id']): ?>
+            <span style="color:var(--ac);font-weight:600"><?= htmlspecialchars($pe['ev']) ?></span>
+          <?php else: ?>
+            <a href="<?= htmlspecialchars($urlSemEvento) ?>" style="color:var(--mt);text-decoration:underline" title="Mostrar só estas linhas para atribuir">(sem evento) →</a>
+          <?php endif; ?></td>
         <td style="text-align:right;font-weight:700"><?= $fmt($pe['pago']) ?></td>
       </tr>
       <?php endforeach; ?>
     </table>
     <?php if ($pendentes && $pendentes['c'] > 0): ?>
-    <div style="margin-top:8px;font-size:12px;color:var(--mt)">⚠️ <?= $pendentes['c'] ?> linhas pagas sem evento (<?= $fmt($pendentes['v']) ?>) — vincule campanhas nos eventos, crie tags ou atribua manualmente abaixo.</div>
+    <div style="margin-top:8px;font-size:12px;color:var(--mt)">⚠️ <?= $pendentes['c'] ?> linhas pagas sem evento (<?= $fmt($pendentes['v']) ?>) —
+      <a href="<?= htmlspecialchars($urlSemEvento) ?>" style="color:var(--ac);font-weight:600">mostrar só elas para atribuir →</a>
+    </div>
     <?php endif; ?>
   </div>
   <?php endif; ?>
@@ -271,6 +300,7 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
     <div><label style="font-size:11px;color:var(--mt);display:block">Evento</label>
       <select name="event" onchange="this.form.submit()">
         <option value="">Todos</option>
+        <option value="sem" <?= $semEvento ? 'selected' : '' ?>>⚠️ Só os sem evento<?= $pendentes && $pendentes['c'] ? ' (' . $pendentes['c'] . ')' : '' ?></option>
         <?php foreach ($eventos as $ev): ?><option value="<?= $ev['id'] ?>" <?= $fEvent == $ev['id'] ? 'selected' : '' ?>><?= htmlspecialchars($ev['name']) ?></option><?php endforeach; ?>
       </select></div>
     <div><label style="font-size:11px;color:var(--mt);display:block">Status</label>
@@ -283,14 +313,32 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
   </form>
 
   <?php if (!$txs): ?>
-    <div style="color:var(--mt);text-align:center;padding:40px 0">Nenhuma transação<?= $fEvent || $fStatus || $fMonth ? ' com esses filtros' : ' importada ainda' ?>.</div>
+    <?php if ($semEvento): ?>
+      <div style="color:var(--mt);text-align:center;padding:40px 0">✅ Nada pendente<?= $fMonth ? ' em ' . htmlspecialchars($fMonth) : '' ?> — todas as linhas já têm evento.</div>
+    <?php else: ?>
+      <div style="color:var(--mt);text-align:center;padding:40px 0">Nenhuma transação<?= $fEvent || $fStatus || $fMonth ? ' com esses filtros' : ' importada ainda' ?>.</div>
+    <?php endif; ?>
   <?php endif; ?>
 
   <?php foreach ($txs as $t): ?>
+  <?php
+      // Sem event_name = sem evento, cobrindo também o id que aponta para evento apagado.
+      $semEventoItem = function($i) { return empty($i['event_id']) || empty($i['event_name']); };
+      $itensDoCard   = $itemsByTx[$t['transaction_id']] ?? [];
+      $itensAbertos  = array_filter($itensDoCard, $semEventoItem);
+      // Na fila de trabalho o card mostra só o que falta atribuir.
+      $itensVisiveis = $semEvento ? $itensAbertos : $itensDoCard;
+      $totalAberto   = 0; foreach ($itensAbertos as $ia) { $totalAberto += (float)$ia['value']; }
+      $temSugestao = false;
+      foreach ($itensAbertos as $ia) { if (sugerirEvento($ia['campaign_name'], $tagMapAll)) { $temSugestao = true; break; } }
+    ?>
   <div class="tx-card">
     <div class="tx-head">
       <div>
         <div style="font-weight:700;font-size:14px"><?= $fmt($t['total']) ?> <?= $statusBadge($t['status']) ?>
+          <?php if ($semEvento && $totalAberto > 0): ?>
+            <span style="display:inline-block;background:var(--s2);border:1px solid var(--bd);color:var(--yw,#fbbf24);border-radius:20px;padding:2px 10px;font-size:11px;font-weight:600;margin-left:4px"><?= $fmt($totalAberto) ?> sem evento</span>
+          <?php endif; ?>
           <?php foreach ($eventsByTx[$t['transaction_id']] ?? [] as $evx): ?>
             <span style="display:inline-block;background:var(--s2);border:1px solid var(--bd);color:var(--ac);border-radius:20px;padding:2px 10px;font-size:11px;font-weight:600;margin-left:4px">🎪 <?= htmlspecialchars($evx['name']) ?> · <?= $fmt($evx['value']) ?></span>
           <?php endforeach; ?>
@@ -311,11 +359,6 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
       </div>
     </div>
 
-    <?php
-      $itensAbertos = array_filter($itemsByTx[$t['transaction_id']] ?? [], function($i) { return empty($i['event_id']); });
-      $temSugestao = false;
-      foreach ($itensAbertos as $ia) { if (sugerirEvento($ia['campaign_name'], $tagMapAll)) { $temSugestao = true; break; } }
-    ?>
     <?php if ($canAssign && $itensAbertos): ?>
     <div class="tx-bulk" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;background:var(--s2);border-radius:9px">
       <span style="font-size:11.5px;color:var(--mt)"><?= count($itensAbertos) ?> sem evento:</span>
@@ -336,12 +379,12 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
     </div>
     <?php endif; ?>
     <div class="tx-items">
-      <?php foreach ($itemsByTx[$t['transaction_id']] ?? [] as $it): ?>
+      <?php foreach ($itensVisiveis as $it): ?>
       <div class="tx-item">
         <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="<?= htmlspecialchars($it['campaign_name']) ?>"><?= htmlspecialchars($it['campaign_name']) ?></div>
         <div style="min-width:90px;text-align:right;font-weight:600"><?= $fmt($it['value']) ?></div>
         <div style="min-width:220px;text-align:right">
-          <?php if ($it['event_id']): ?>
+          <?php if ($it['event_id'] && $it['event_name']): ?>
             <span class="ev">→ <?= htmlspecialchars($it['event_name']) ?></span>
             <span style="font-size:10px;color:var(--mt)">(<?= $it['match_source'] ?>)</span>
           <?php elseif ($canAssign): $sug = sugerirEvento($it['campaign_name'], $tagMapAll); ?>
@@ -360,6 +403,8 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
 </main>
 
 <script>
+var SEM_MODE = <?= $semEvento ? 'true' : 'false' ?>;
+
 function bloco(el) { return el.closest('.tx-card'); }
 
 function marcarAlterado(sel) {
@@ -414,7 +459,12 @@ async function salvarBloco(btn) {
       }
     });
     var bulk = b.querySelector('.tx-bulk');
-    if (!b.querySelector('.item-event')) setTimeout(function(){ bulk.style.display = 'none'; }, 1200);
+    if (!b.querySelector('.item-event')) setTimeout(function(){
+      bulk.style.display = 'none';
+      // Na fila de trabalho o card já não tem o que atribuir: sai da tela.
+      if (SEM_MODE) { b.style.transition='opacity .4s'; b.style.opacity='0';
+                      setTimeout(function(){ b.remove(); }, 400); }
+    }, 1200);
   } catch (e) {
     msg.textContent = '❌ erro ao salvar'; msg.style.color = '#f87171';
   }

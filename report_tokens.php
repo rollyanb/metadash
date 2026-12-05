@@ -43,7 +43,7 @@ if ($isAdmin) {
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{max-width:100%;overflow-x:hidden}
-:root{--ac:#4f6ef7;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
+:root{--ac:#17807a;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
 
 /* sidebar desktop */
@@ -53,7 +53,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-h
 .logo-text{font-family:'Syne',sans-serif;font-weight:800;font-size:16px}.logo-text span{color:var(--ac)}
 .nav-label{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--mt);padding:0 12px;margin-bottom:8px;margin-top:16px}
 .nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--mt2);text-decoration:none;font-size:14px;font-weight:500;transition:all .15s;margin-bottom:2px}
-.nav-item:hover,.nav-item.active{background:rgba(79,110,247,.12);color:var(--tx)}.nav-item.active{color:var(--ac)}
+.nav-item:hover,.nav-item.active{background:rgba(23,128,122,.12);color:var(--tx)}.nav-item.active{color:var(--ac)}
 .sidebar-footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--bd)}
 .logout-link{display:block;text-align:center;color:var(--mt);font-size:12px;text-decoration:none;padding:6px}
 .logout-link:hover{color:var(--rd)}
@@ -81,8 +81,8 @@ td{padding:14px 16px;font-size:13px;vertical-align:middle}
 .status-on{color:var(--gn);font-size:11px;font-weight:600}
 .status-off{color:var(--mt2);font-size:11px;font-weight:600}
 .url-cell{font-family:monospace;font-size:11px;color:var(--mt2);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.copy-btn{background:rgba(79,110,247,.1);border:1px solid rgba(79,110,247,.2);color:var(--ac);padding:4px 10px;border-radius:6px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif}
-.copy-btn:hover{background:rgba(79,110,247,.2)}
+.copy-btn{background:rgba(23,128,122,.1);border:1px solid rgba(23,128,122,.2);color:var(--ac);padding:4px 10px;border-radius:6px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.copy-btn:hover{background:rgba(23,128,122,.2)}
 .alert{padding:10px 16px;border-radius:8px;margin-bottom:16px;font-size:13px;display:none}
 .alert.show{display:block}
 .alert-ok{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);color:var(--gn)}

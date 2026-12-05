@@ -528,6 +528,12 @@ require __DIR__ . '/includes/sidebar.php';
 </div>
 
 <script>
+// Data local (America/Sao_Paulo) em YYYY-MM-DD.
+// toISOString() devolve UTC: depois das 21h no Brasil ele pula para o dia seguinte
+// e tudo que e "hoje" passava a ser comparado contra amanha.
+function isoLocal(d){ d = d || new Date(); var m = d.getMonth()+1, dd = d.getDate();
+  return d.getFullYear() + '-' + (m<10?'0':'') + m + '-' + (dd<10?'0':'') + dd; }
+
 var EVENT_ID = <?= $eventId ?>;
 var IS_ADMIN  = <?= $isAdmin ? 'true' : 'false' ?>;
 var USER_ROLE = <?= json_encode($role) ?>;
@@ -695,7 +701,7 @@ function renderLots() {
     container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--mt2)">🎟️ Nenhuma virada de lote cadastrada.</div>';
     return;
   }
-  var today = new Date().toISOString().split('T')[0];
+  var today = isoLocal();
   container.innerHTML = '<div class="lot-timeline">'+lots.map(function(l) {
     var isPast = l.lot_date < today;
     var isToday = l.lot_date === today;
@@ -1176,7 +1182,7 @@ function setResumoPeriod(p, btn) {
 function getResumoDateRange(period) {
   var today = new Date();
   today.setHours(0,0,0,0);
-  var fmt = function(d){ return d.toISOString().split('T')[0]; };
+  var fmt = isoLocal;
 
   if (period === 'all') {
     return { start: null, end: null, label: 'Todo o período' };
@@ -1833,7 +1839,7 @@ function openAddEntry(type) {
   document.getElementById('addEntryTitle').textContent = type === 'entrada' ? '💚 Nova Entrada' : '🔴 Nova Despesa';
 
   // Seta data de hoje
-  var today = new Date().toISOString().split('T')[0];
+  var today = isoLocal();
   var dateInput = document.getElementById('addEntryDate');
   if (dateInput) dateInput.value = today;
 

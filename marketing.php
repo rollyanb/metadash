@@ -49,7 +49,7 @@ if ($allowedAccounts === null) {
 .card-thumb:hover img{transform:scale(1.03)}
 .no-thumb{display:flex;align-items:center;justify-content:center;height:100%;font-size:40px;color:var(--mt)}
 .type-badge{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700}
-.type-image{background:rgba(84,112,255,.9);color:#fff}
+.type-image{background:rgba(23,128,122,.9);color:#fff}
 .type-video{background:rgba(240,100,90,.9);color:#fff}
 .type-dynamic{background:rgba(62,207,142,.9);color:#fff}
 .rank-badge{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;background:rgba(0,0,0,.5)}
@@ -127,6 +127,12 @@ if ($allowedAccounts === null) {
 </main>
 
 <script>
+// Data local (America/Sao_Paulo) em YYYY-MM-DD.
+// toISOString() devolve UTC: depois das 21h no Brasil ele pula para o dia seguinte
+// e tudo que e "hoje" passava a ser comparado contra amanha.
+function isoLocal(d){ d = d || new Date(); var m = d.getMonth()+1, dd = d.getDate();
+  return d.getFullYear() + '-' + (m<10?'0':'') + m + '-' + (dd<10?'0':'') + dd; }
+
 var currentPeriod=7,currentSort='purchases',currentData=[];
 
 function setPeriod(days,btn){currentPeriod=days;document.querySelectorAll('.period-btn').forEach(function(b){b.classList.remove('active');});btn.classList.add('active');loadCreatives();}
@@ -139,7 +145,7 @@ async function loadCreatives(){
   grid.innerHTML='<div class="loading">⏳ Carregando criativos...</div>';
   var dateEnd=new Date(),dateStart=new Date();
   dateStart.setDate(dateEnd.getDate()-currentPeriod);
-  var fmt=function(d){return d.toISOString().split('T')[0];};
+  var fmt=isoLocal;
   try{
     var r=await fetch('api/creatives.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',account_id:accId,date_start:fmt(dateStart),date_end:fmt(dateEnd)})});
     var d=await r.json();currentData=d.creatives||[];renderCreatives();

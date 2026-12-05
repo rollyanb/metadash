@@ -14,14 +14,18 @@ require_once ROOT_PATH . '/includes/logger.php';
 require_once ROOT_PATH . '/includes/meta_api.php';
 require_once ROOT_PATH . '/includes/sync_service.php';
 
-// SyncService cria suas próprias instâncias de Database e MetaAPI internamente
-// NÃO passar $db ou $api — o construtor não aceita parâmetros
 $sync = new SyncService();
 
 try {
-    $result = $sync->run();
-    app_log('info', 'Sync concluído', $result);
+    $r1 = $sync->syncAccounts();
+    app_log('info', 'Sync contas: ' . ($r1['message'] ?? 'ok'), $r1);
+
+    $r2 = $sync->syncSpend(30);
+    app_log('info', 'Sync gastos: ' . ($r2['message'] ?? 'ok'), $r2);
+
     echo "Sync OK\n";
+    echo "Contas: " . ($r1['message'] ?? '') . "\n";
+    echo "Gastos: " . ($r2['message'] ?? '') . "\n";
 } catch (Throwable $e) {
     app_log('error', 'Sync falhou: ' . $e->getMessage(), [
         'file' => $e->getFile(),

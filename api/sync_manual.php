@@ -116,6 +116,12 @@ $hasToken = $api->hasToken();
 </main>
 
 <script>
+// Data local (America/Sao_Paulo) em YYYY-MM-DD.
+// toISOString() devolve UTC: depois das 21h no Brasil ele pula para o dia seguinte
+// e tudo que e "hoje" passava a ser comparado contra amanha.
+function isoLocal(d){ d = d || new Date(); var m = d.getMonth()+1, dd = d.getDate();
+  return d.getFullYear() + '-' + (m<10?'0':'') + m + '-' + (dd<10?'0':'') + dd; }
+
 var running={},syncAllRunning=false;
 function isRunning(t){return running[t]||syncAllRunning;}
 
@@ -185,7 +191,7 @@ async function syncOneAccount(accountId,accountName,idx,total){
   }while(snapCursor);
   log('  📈 '+snapTotal+' snapshots','info');
   if(dynTotal>0){
-    var dynAds=await callApi('api/creatives.php',{account_id:accountId,date_start:'2020-01-01',date_end:new Date().toISOString().split('T')[0]});
+    var dynAds=await callApi('api/creatives.php',{account_id:accountId,date_start:'2020-01-01',date_end:isoLocal()});
     var dynamicList=(dynAds.creatives||[]).filter(function(c){return c.is_dynamic;});
     if(dynamicList.length>0){
       log('  ⚡ Buscando assets de '+dynamicList.length+' anúncios dinâmicos...','info');

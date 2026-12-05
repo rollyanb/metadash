@@ -141,6 +141,17 @@ class Auth {
     }
 
     /**
+     * Validação explícita do CSRF, para endpoints que querem deixar a checagem à vista.
+     * enforceCsrf() já roda sozinha em startSession(), e tem guarda de execução única,
+     * então chamar isto depois não revalida nada — é só documentação executável.
+     * Existe porque api/process_invoice.php e api/tiktok_import.php chamam este nome.
+     */
+    public static function verifyCsrf() {
+        self::startSession();
+        self::enforceCsrf();
+    }
+
+    /**
      * Valida o token em toda requisição que altera estado (POST/PUT/DELETE/PATCH).
      * Aceita via campo _csrf (forms) ou header X-CSRF-Token (fetch).
      * Chamado automaticamente na primeira interação com a sessão.

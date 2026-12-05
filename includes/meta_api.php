@@ -239,7 +239,7 @@ class MetaAPI {
     // Códigos da Meta que indicam rate limit / instabilidade (vale tentar de novo)
     private static $retryCodes = [1, 2, 4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014];
 
-    private function curlGet($url, $maxTries = 3) {
+    private function curlGet($url, $maxTries = 2) {
         // --- SEGURANÇA: move o user access_token da URL para o header Authorization ---
         // Tokens de app (APP_ID|APP_SECRET, contêm '|') ficam na URL como estão.
         $tok = $this->token ?? '';
@@ -260,7 +260,7 @@ class MetaAPI {
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_CONNECTTIMEOUT => 8,
-                CURLOPT_TIMEOUT        => 30,
+                CURLOPT_TIMEOUT        => 20,
                 CURLOPT_HTTPHEADER     => $headers,
             ]);
             $response = curl_exec($ch);
@@ -359,8 +359,8 @@ function metaGet($url, $timeout = 30) {
         CURLOPT_URL            => $url,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_TIMEOUT        => $timeout,
-        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => min($timeout, 20),
+        CURLOPT_CONNECTTIMEOUT => 8,
     ]);
     if ($curlHeaders) curl_setopt($ch, CURLOPT_HTTPHEADER, $curlHeaders);
 

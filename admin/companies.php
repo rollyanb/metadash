@@ -51,7 +51,7 @@ $users          = $db->fetchAll("SELECT id, username, role FROM users WHERE role
 .tag{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:600}
 .tag-meta{background:rgba(24,119,242,.12);color:#1877f2}
 .tag-tiktok{background:rgba(0,196,204,.12);color:#00c4cc}
-.tag-user{background:rgba(84,112,255,.1);color:var(--ac)}
+.tag-user{background:rgba(23,128,122,.1);color:var(--ac)}
 .tag-empty{background:var(--s2);color:var(--mt)}
 
 /* EMPTY */
@@ -125,7 +125,7 @@ $users          = $db->fetchAll("SELECT id, username, role FROM users WHERE role
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
-          <button type="button" class="btn btn-sm" style="background:rgba(84,112,255,.1);border:1px solid rgba(84,112,255,.2);color:var(--ac)"
+          <button type="button" class="btn btn-sm" style="background:rgba(23,128,122,.1);border:1px solid rgba(23,128,122,.2);color:var(--ac)"
             onclick="editCompany(this)"
             data-company="<?= htmlspecialchars(json_encode($company), ENT_QUOTES) ?>"
             data-accounts="<?= htmlspecialchars(json_encode($accts), ENT_QUOTES) ?>"

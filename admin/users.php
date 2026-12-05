@@ -132,8 +132,8 @@ td{padding:13px 18px;font-size:13px;vertical-align:middle}
 .role-admin{background:rgba(245,166,35,.1);color:var(--yw)}
 .role-chefe{background:rgba(251,146,60,.1);color:#fb923c}
 .role-financeiro{background:rgba(62,207,142,.1);color:var(--gn)}
-.role-marketing{background:rgba(130,110,255,.1);color:#826eff}
-.role-user{background:rgba(84,112,255,.1);color:var(--ac)}
+.role-marketing{background:rgba(232,114,90,.1);color:#e8725a}
+.role-user{background:rgba(23,128,122,.1);color:var(--ac)}
 /* MODAL */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1000;align-items:center;justify-content:center}
 .modal-overlay.open{display:flex}
@@ -147,13 +147,13 @@ td{padding:13px 18px;font-size:13px;vertical-align:middle}
 .search-wrap input:focus{border-color:var(--ac)}
 .search-wrap .ico{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--mt2);font-size:13px;pointer-events:none}
 .search-count{font-size:11px;color:var(--mt2);margin-bottom:7px}
-.select-all-row{display:flex;align-items:center;gap:8px;margin-bottom:7px;padding:7px 13px;background:rgba(84,112,255,.05);border-radius:7px;cursor:pointer}
+.select-all-row{display:flex;align-items:center;gap:8px;margin-bottom:7px;padding:7px 13px;background:rgba(23,128,122,.05);border-radius:7px;cursor:pointer}
 .select-all-row input{width:15px;height:15px;accent-color:var(--ac);margin:0;cursor:pointer}
 .select-all-row span{font-size:12px;color:var(--mt2)}
 .accounts-scroll{overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:5px}
 .acc-item{display:flex;align-items:center;gap:11px;padding:9px 13px;background:var(--s2);border:1px solid var(--bd);border-radius:9px;cursor:pointer;transition:border-color .15s}
 .acc-item:hover{border-color:var(--ac)}
-.acc-item.checked{border-color:rgba(84,112,255,.4);background:rgba(84,112,255,.05)}
+.acc-item.checked{border-color:rgba(23,128,122,.4);background:rgba(23,128,122,.05)}
 .acc-item input{width:15px;height:15px;accent-color:var(--ac);cursor:pointer;flex-shrink:0;margin:0}
 .acc-item-name{font-size:12px;font-weight:500;flex:1}
 .acc-item-card{font-size:11px;color:var(--ac)}
@@ -257,7 +257,7 @@ require __DIR__ . '/../includes/sidebar.php';
               <button type="button" class="btn btn-sm" style="background:var(--s2);color:var(--mt2);border:1px solid var(--bd)"
                 onclick="openPassword(<?= $u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>')">🔑 Senha</button>
               <?php if (!$isMe): ?>
-              <button type="button" class="btn btn-sm" style="background:rgba(130,110,255,.08);color:#826eff;border:1px solid rgba(130,110,255,.2)"
+              <button type="button" class="btn btn-sm" style="background:rgba(232,114,90,.08);color:#e8725a;border:1px solid rgba(232,114,90,.2)"
                 onclick="openRole(<?= $u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= $u['role'] ?>')">🏷️ Cargo</button>
               <form method="POST" action="" onsubmit="return confirm('Remover <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>?')" style="display:inline">
                 <?= Auth::csrfField() ?>

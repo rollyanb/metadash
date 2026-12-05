@@ -18,12 +18,19 @@ class FX {
 
     const FALLBACK = ['USD' => 5.40, 'EUR' => 5.90, 'GBP' => 6.90, 'ARS' => 0.0055];
 
+    /** Memória da requisição: evita repetir a mesma busca (e o mesmo timeout) linha a linha. */
+    private static $cache = [];
+    private static $avisouFallback = [];
+
     /** Cotação de 1 unidade da moeda em BRL, na data informada. */
     public static function rate($db, $currency, $date = null) {
         $currency = strtoupper(trim((string)$currency));
         if ($currency === '' || $currency === 'BRL') return 1.0;
         $date = $date ?: date('Y-m-d');
         if ($date > date('Y-m-d')) $date = date('Y-m-d');
+
+        $ck = $currency . '|' . $date;
+        if (isset(self::$cache[$ck])) return self::$cache[$ck];
 
         // 1) cotação fixa configurada
         try {
@@ -32,35 +39,57 @@ class FX {
                 $chave = 'fx_fixed_' . strtolower($currency);
                 $fix = $db->fetch("SELECT `value` v FROM system_settings WHERE `key`=?", [$chave]);
                 $val = $fix ? (float)str_replace(',', '.', $fix['v']) : 0;
-                if ($val > 0) return $val;
+                if ($val > 0) return self::$cache[$ck] = $val;
             }
         } catch (Exception $e) {}
 
         // 2) já temos a cotação do dia
         try {
             $r = $db->fetch("SELECT rate FROM fx_rates WHERE currency=? AND rate_date=?", [$currency, $date]);
-            if ($r && (float)$r['rate'] > 0) return (float)$r['rate'];
+            if ($r && (float)$r['rate'] > 0) return self::$cache[$ck] = (float)$r['rate'];
         } catch (Exception $e) {}
 
         // 3) busca na API e salva
-        $novo = self::buscarApi($currency, $date);
+        //
+        // Só gravamos sob a data pedida quando a resposta é daquela data, ou
+        // quando a data pedida já passou (fim de semana e feriado resolvem no
+        // último dia útil, e isso é definitivo). Para HOJE antes das ~12h o BCE
+        // ainda não publicou e a resposta vem de ontem: usar o número serve,
+        // gravá-lo sob hoje cravaria um atraso de um dia para sempre.
+        list($novo, $dataResposta) = self::buscarApi($currency, $date);
         if ($novo > 0) {
-            try {
-                $db->execute("INSERT INTO fx_rates (currency, rate_date, rate, source) VALUES (?,?,?,'api')
-                              ON DUPLICATE KEY UPDATE rate=VALUES(rate), source='api'",
-                    [$currency, $date, $novo]);
-            } catch (Exception $e) {}
-            return $novo;
+            $hoje = date('Y-m-d');
+            $podeGravar = ($dataResposta === $date) || ($date < $hoje);
+            if ($podeGravar) {
+                try {
+                    $db->execute("INSERT INTO fx_rates (currency, rate_date, rate, source) VALUES (?,?,?,'api')
+                                  ON DUPLICATE KEY UPDATE rate=VALUES(rate), source='api'",
+                        [$currency, $date, $novo]);
+                } catch (Exception $e) {}
+            }
+            return self::$cache[$ck] = $novo;
         }
 
         // 4) última cotação conhecida
         try {
-            $u = $db->fetch("SELECT rate FROM fx_rates WHERE currency=? ORDER BY rate_date DESC LIMIT 1", [$currency]);
-            if ($u && (float)$u['rate'] > 0) return (float)$u['rate'];
+            // "<= data": sem isso, um buraco em setembro receberia a cotação de dezembro.
+            $u = $db->fetch("SELECT rate FROM fx_rates WHERE currency=? AND rate_date <= ?
+                             ORDER BY rate_date DESC LIMIT 1", [$currency, $date]);
+            if ($u && (float)$u['rate'] > 0) return self::$cache[$ck] = (float)$u['rate'];
         } catch (Exception $e) {}
 
-        // 5) valor de segurança
-        return self::FALLBACK[$currency] ?? 1.0;
+        // 5) valor de segurança — nunca deveria ser alcançado em produção.
+        // Entre agosto e dezembro de 2026 TODO valor em USD foi convertido aqui,
+        // a 5,40 fixo, porque as duas APIs usadas morreram (429 e 401) e nada
+        // reclamava. Agora reclama.
+        $fb = self::FALLBACK[$currency] ?? 1.0;
+        if (empty(self::$avisouFallback[$currency]) && function_exists('app_log')) {
+            self::$avisouFallback[$currency] = true;
+            app_log('error', "Câmbio {$currency}: nenhuma fonte respondeu, usando valor fixo {$fb}", [
+                'moeda' => $currency, 'data' => $date, 'taxa_fixa' => $fb,
+            ]);
+        }
+        return self::$cache[$ck] = $fb;
     }
 
     /** Converte para BRL. Devolve [valorBRL, cotação]. */
@@ -125,25 +154,47 @@ class FX {
         return $cache[$k] = [$m, $t];
     }
 
-    /** Busca a cotação de fechamento do dia (AwesomeAPI, com fallback). */
+    /**
+     * Cotação de fechamento do dia. Devolve [taxa, dataDaResposta].
+     *
+     * A data de volta importa: fora de dia útil (e hoje antes da publicação do
+     * BCE, ~12h BRT) a resposta é do último dia útil. Quem chama decide se
+     * grava aquilo sob a data pedida.
+     *
+     * Fontes, nesta ordem — todas gratuitas e sem chave:
+     *   1. Frankfurter (BCE): tem histórico e resolve dia não útil sozinha
+     *   2. open.er-api.com: só "hoje", usada apenas quando a data pedida é hoje
+     *   3. AwesomeAPI: era a principal; hoje devolve 429 (cota). Fica por último
+     *      caso volte a funcionar.
+     *
+     * A exchangerate.host saiu: passou a exigir chave e responde 401.
+     */
     private static function buscarApi($currency, $date) {
+        $hoje = date('Y-m-d');
+
+        // 1) Frankfurter — histórico, segue redirecionamento
+        $j = self::http("https://api.frankfurter.app/{$date}?base={$currency}&symbols=BRL");
+        if ($j && isset($j['rates']['BRL']) && (float)$j['rates']['BRL'] > 0) {
+            return [(float)$j['rates']['BRL'], (string)($j['date'] ?? $date)];
+        }
+
+        // 2) open.er-api — só serve para hoje; gravá-la sob data passada seria errado
+        if ($date === $hoje) {
+            $j2 = self::http("https://open.er-api.com/v6/latest/{$currency}");
+            if ($j2 && isset($j2['rates']['BRL']) && (float)$j2['rates']['BRL'] > 0) {
+                return [(float)$j2['rates']['BRL'], $hoje];
+            }
+        }
+
+        // 3) AwesomeAPI, se um dia voltar
         $ymd = str_replace('-', '', $date);
+        $j3 = self::http("https://economia.awesomeapi.com.br/json/daily/{$currency}-BRL/1?start_date={$ymd}&end_date={$ymd}");
+        if ($j3 && isset($j3[0]['bid']) && (float)$j3[0]['bid'] > 0) {
+            $d = !empty($j3[0]['timestamp']) ? date('Y-m-d', (int)$j3[0]['timestamp']) : $date;
+            return [(float)$j3[0]['bid'], $d];
+        }
 
-        // AwesomeAPI — histórico diário, sem chave
-        $url = "https://economia.awesomeapi.com.br/json/daily/{$currency}-BRL/1?start_date={$ymd}&end_date={$ymd}";
-        $j = self::http($url);
-        if ($j && isset($j[0]['bid']) && (float)$j[0]['bid'] > 0) return (float)$j[0]['bid'];
-
-        // cotação atual, se o histórico não vier
-        $j2 = self::http("https://economia.awesomeapi.com.br/last/{$currency}-BRL");
-        $k  = $currency . 'BRL';
-        if ($j2 && isset($j2[$k]['bid']) && (float)$j2[$k]['bid'] > 0) return (float)$j2[$k]['bid'];
-
-        // segunda fonte
-        $j3 = self::http("https://api.exchangerate.host/{$date}?base={$currency}&symbols=BRL");
-        if ($j3 && isset($j3['rates']['BRL']) && (float)$j3['rates']['BRL'] > 0) return (float)$j3['rates']['BRL'];
-
-        return 0.0;
+        return [0.0, ''];
     }
 
     private static function http($url) {
@@ -151,9 +202,14 @@ class FX {
         curl_setopt_array($ch, [
             CURLOPT_URL => $url, CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_SSL_VERIFYPEER => true,
+            // Sem isto a Frankfurter morre num 301 e o sistema cai no valor fixo.
+            CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
         ]);
         $raw = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-        return $raw !== false ? json_decode($raw, true) : null;
+        if ($raw === false || $code < 200 || $code >= 300) return null;
+        $j = json_decode($raw, true);
+        return is_array($j) ? $j : null;
     }
 }

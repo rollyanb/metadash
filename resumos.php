@@ -55,8 +55,8 @@ if ($allowedAccounts === null) {
 .result-card.show{display:block}
 .result-header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--bd)}
 .result-title{font-size:14px;font-weight:600;color:var(--tx)}
-.btn-copy-all{padding:7px 14px;background:rgba(84,112,255,.1);border:1px solid rgba(84,112,255,.25);border-radius:7px;color:var(--ac);font-family:'Inter',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
-.btn-copy-all:hover{background:rgba(84,112,255,.18)}
+.btn-copy-all{padding:7px 14px;background:rgba(23,128,122,.1);border:1px solid rgba(23,128,122,.25);border-radius:7px;color:var(--ac);font-family:'Inter',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+.btn-copy-all:hover{background:rgba(23,128,122,.18)}
 .btn-copy-all.copied{background:rgba(62,207,142,.1);border-color:rgba(62,207,142,.25);color:var(--gn)}
 
 /* BLOCKS */
@@ -125,6 +125,12 @@ if ($allowedAccounts === null) {
 </main>
 
 <script>
+// Data local (America/Sao_Paulo) em YYYY-MM-DD.
+// toISOString() devolve UTC: depois das 21h no Brasil ele pula para o dia seguinte
+// e tudo que e "hoje" passava a ser comparado contra amanha.
+function isoLocal(d){ d = d || new Date(); var m = d.getMonth()+1, dd = d.getDate();
+  return d.getFullYear() + '-' + (m<10?'0':'') + m + '-' + (dd<10?'0':'') + dd; }
+
 var currentPeriod = 'today';
 
 function setPeriod(p, btn) {
@@ -136,7 +142,7 @@ function setPeriod(p, btn) {
 function getDateRange(period) {
   var today = new Date();
   today.setHours(0,0,0,0);
-  var fmt = function(d){ return d.toISOString().split('T')[0]; };
+  var fmt = isoLocal;
   if (period === 'today') {
     return { start: fmt(today), end: fmt(today), label: 'Hoje (' + today.toLocaleDateString('pt-BR') + ')' };
   }

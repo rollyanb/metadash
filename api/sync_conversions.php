@@ -1,8 +1,8 @@
 <?php
-// api/sync_conversions.php — sync de conversões via AJAX
+// api/sync_conversions.php — sync de conversões via AJAX, paginado por contas
 header('Content-Type: application/json; charset=utf-8');
 ini_set('display_errors', 0);
-set_time_limit(300);
+set_time_limit(55); // abaixo do timeout do proxy (60s)
 
 function j($d){ echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; }
 
@@ -17,14 +17,26 @@ $db  = Database::getInstance();
 $api = new MetaAPI();
 if (!$api->hasToken()) j(['success'=>false,'message'=>'Token não configurado']);
 
+$input     = json_decode(file_get_contents('php://input'), true) ?: [];
+$offset    = max(0, (int)($input['offset'] ?? 0));
+$batchSize = 5; // contas por request — mantém bem abaixo do timeout de 60s
+
 $token     = $api->getTokenValue();
 $ver       = metaApiVersion();
 $dateStart = date('Y-m-d', strtotime('-32 days'));
 $dateEnd   = date('Y-m-d');
-$accounts  = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status = 'ACTIVE'");
+
+$allAccounts = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status = 'ACTIVE'");
+$total   = count($allAccounts);
+$slice   = array_slice($allAccounts, $offset, $batchSize);
+
+if (empty($slice)) {
+    j(['success'=>true,'message'=>'Nenhuma conta para processar','synced'=>0,'has_more'=>false,'next_offset'=>$offset,'total'=>$total]);
+}
+
 $synced = 0; $errors = 0;
 
-foreach ($accounts as $account) {
+foreach ($slice as $account) {
     $accountId = $account['account_id'];
     try {
         $url = "https://graph.facebook.com/{$ver}/{$accountId}/insights"
@@ -33,7 +45,7 @@ foreach ($accounts as $account) {
              . "&time_increment=1&level=account&limit=50"
              . "&access_token={$token}";
 
-        $r = metaGet($url);
+        $r = metaGet($url, 20); // timeout 20s
         if (!$r || isset($r['error'])) { $errors++; continue; }
 
         foreach ($r['data'] ?? [] as $day) {
@@ -54,7 +66,6 @@ foreach ($accounts as $account) {
                 if ($a['action_type'] === 'offsite_conversion.fb_pixel_purchase') $revenue += floatval($a['value']);
             }
 
-            // conversão de moeda (conta USD/EUR) — grava sempre em BRL
             $moedaV = FX::moedaDaConta($db, $accountId);
             $spendOrigV = $spend; $revOrigV = $revenue; $taxaV = 1.0;
             if ($moedaV !== 'BRL') {
@@ -77,8 +88,20 @@ foreach ($accounts as $account) {
             [$accountId,$date,$views,$cart,$checkout,$purchases,$leads,$revenue,$spend,$cpv,$cpaCart,$cpaCheck,$cpa,$cpl,$roas,$spendOrigV,$revOrigV,$moedaV,$taxaV]);
             $synced++;
         }
-        usleep(200000);
+        usleep(150000); // 150ms entre contas
     } catch (Exception $e) { $errors++; }
 }
 
-j(['success'=>true,'message'=>count($accounts)." contas | {$synced} registros | {$errors} erros"]);
+$nextOffset = $offset + $batchSize;
+$hasMore    = $nextOffset < $total;
+$processed  = $offset + count($slice);
+
+j([
+    'success'     => true,
+    'message'     => "{$processed}/{$total} contas | {$synced} registros | {$errors} erros",
+    'synced'      => $synced,
+    'errors'      => $errors,
+    'has_more'    => $hasMore,
+    'next_offset' => $nextOffset,
+    'total'       => $total,
+]);

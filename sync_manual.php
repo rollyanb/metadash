@@ -37,9 +37,9 @@ $hasToken = $api->hasToken();
 .sync-card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .sc-header{display:flex;align-items:center;gap:10px}
 .sc-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
-.sc-icon.blue{background:rgba(84,112,255,.15)}
+.sc-icon.blue{background:rgba(23,128,122,.15)}
 .sc-icon.green{background:rgba(62,207,142,.15)}
-.sc-icon.purple{background:rgba(130,110,255,.15)}
+.sc-icon.purple{background:rgba(232,114,90,.15)}
 .sc-title{font-size:14px;font-weight:700;color:var(--tx)}
 .sc-desc{font-size:12px;color:var(--mt2);line-height:1.6}
 .sc-status{font-size:12px;color:var(--mt2);min-height:18px}
@@ -52,9 +52,9 @@ $hasToken = $api->hasToken();
 .sc-actions .btn-main{flex:1 1 auto}
 .sc-actions .btn-icon{flex:0 0 42px;width:42px;padding:9px 0;text-align:center}
 .btn-sync:hover{border-color:var(--ac);color:var(--tx)}
-.btn-sync.blue{background:rgba(84,112,255,.1);border-color:rgba(84,112,255,.3);color:var(--ac)}
+.btn-sync.blue{background:rgba(23,128,122,.1);border-color:rgba(23,128,122,.3);color:var(--ac)}
 .btn-sync.green{background:rgba(62,207,142,.1);border-color:rgba(62,207,142,.3);color:var(--gn)}
-.btn-sync.purple{background:rgba(130,110,255,.1);border-color:rgba(130,110,255,.3);color:#826eff}
+.btn-sync.purple{background:rgba(232,114,90,.1);border-color:rgba(232,114,90,.3);color:#e8725a}
 .btn-sync:disabled{opacity:.45;cursor:not-allowed}
 
 /* LOG */
@@ -116,6 +116,12 @@ $hasToken = $api->hasToken();
 </main>
 
 <script>
+// Data local (America/Sao_Paulo) em YYYY-MM-DD.
+// toISOString() devolve UTC: depois das 21h no Brasil ele pula para o dia seguinte
+// e tudo que e "hoje" passava a ser comparado contra amanha.
+function isoLocal(d){ d = d || new Date(); var m = d.getMonth()+1, dd = d.getDate();
+  return d.getFullYear() + '-' + (m<10?'0':'') + m + '-' + (dd<10?'0':'') + dd; }
+
 var running={},syncAllRunning=false;
 function isRunning(t){return running[t]||syncAllRunning;}
 
@@ -136,7 +142,8 @@ async function callApi(url,body){
 }
 
 async function doSync(type){
-  var map={accounts:'api/sync.php',conversions:'api/sync_conversions.php'};
+  if(type==='conversions'){return await syncConversions();}
+  var map={accounts:'api/sync.php'};
   setStatus(type,'⏳ Sincronizando...','running');log('Iniciando: '+type,'info');
   try{
     var data=await callApi(map[type],{type:type});
@@ -144,6 +151,26 @@ async function doSync(type){
     var message=data.message||data.error||'Erro';
     setStatus(type,'❌ '+message,'err');log('❌ '+type+': '+message,'err');return false;
   }catch(e){setStatus(type,'❌ '+e.message,'err');log('❌ '+e.message,'err');return false;}
+}
+
+async function syncConversions(){
+  setStatus('conversions','⏳ Sincronizando...','running');log('Iniciando: conversions','info');
+  var offset=0,totalSynced=0;
+  try{
+    while(true){
+      var data=await callApi('api/sync_conversions.php',{offset:offset});
+      if(!data.success){var msg=data.message||data.error||'Erro';setStatus('conversions','❌ '+msg,'err');log('❌ conversions: '+msg,'err');return false;}
+      totalSynced+=(data.synced||0);
+      setStatus('conversions','⏳ '+data.message,'running');
+      log('⏳ conversions: '+data.message,'info');
+      if(!data.has_more){break;}
+      offset=data.next_offset;
+      await new Promise(function(res){setTimeout(res,200);});
+    }
+    setStatus('conversions','✅ '+totalSynced+' registros sincronizados','ok');
+    log('✅ conversions: '+totalSynced+' registros','ok');
+    return true;
+  }catch(e){setStatus('conversions','❌ '+e.message,'err');log('❌ '+e.message,'err');return false;}
 }
 
 async function runSync(type){
@@ -186,7 +213,7 @@ async function syncOneAccount(accountId,accountName,idx,total){
   }while(snapCursor);
   log('  📈 '+snapTotal+' snapshots','info');
   if(dynTotal>0){
-    var dynAds=await callApi('api/creatives.php',{account_id:accountId,date_start:'2020-01-01',date_end:new Date().toISOString().split('T')[0]});
+    var dynAds=await callApi('api/creatives.php',{account_id:accountId,date_start:'2020-01-01',date_end:isoLocal()});
     var dynamicList=(dynAds.creatives||[]).filter(function(c){return c.is_dynamic;});
     if(dynamicList.length>0){
       log('  ⚡ Buscando assets de '+dynamicList.length+' anúncios dinâmicos...','info');

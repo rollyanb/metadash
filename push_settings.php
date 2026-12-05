@@ -25,7 +25,7 @@ if (!in_array($role, ['admin','chefe'])) { header('Location: index.php'); exit; 
 .user-row{padding:13px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:12px;transition:background .12s}
 .user-row:last-child{border-bottom:none}
 .user-row:hover{background:rgba(255,255,255,.02)}
-.user-avatar{width:34px;height:34px;border-radius:9px;background:rgba(84,112,255,.15);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.user-avatar{width:34px;height:34px;border-radius:9px;background:rgba(23,128,122,.15);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
 .user-name{font-size:13px;font-weight:600;color:var(--tx)}
 .user-role{font-size:11px;color:var(--mt2)}
 .push-badge{font-size:11px;padding:2px 8px;border-radius:5px;font-weight:600}
@@ -43,7 +43,7 @@ if (!in_array($role, ['admin','chefe'])) { header('Location: index.php'); exit; 
 .modal-sub{font-size:12px;color:var(--mt2);margin-bottom:14px}
 .acc-list{display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto;margin-bottom:14px}
 .acc-item{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--s2);border-radius:8px;border:1px solid var(--bd);cursor:pointer;transition:border-color .15s}
-.acc-item.selected{border-color:rgba(84,112,255,.4);background:rgba(84,112,255,.06)}
+.acc-item.selected{border-color:rgba(23,128,122,.4);background:rgba(23,128,122,.06)}
 .acc-item input{width:15px;height:15px;accent-color:var(--ac);cursor:pointer;flex-shrink:0}
 .acc-name{font-size:13px;font-weight:500;color:var(--tx)}
 .modal-footer{display:flex;gap:8px;justify-content:flex-end;padding-top:12px;border-top:1px solid var(--bd)}

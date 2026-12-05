@@ -16,6 +16,19 @@ $canViewEvents = in_array($role, ['admin','chefe','financeiro','marketing','user
 $body = json_decode(file_get_contents('php://input'), true) ?: [];
 $action = $_GET['action'] ?? $body['action'] ?? '';
 
+// Recebe erros de JavaScript do painel para ficarem em app_errors.
+if ($action === 'client_error') {
+    if (function_exists('app_log')) {
+        app_log('error', 'Front: ' . mb_substr((string)($body['message'] ?? ''), 0, 300), [
+            'where' => mb_substr((string)($body['where'] ?? ''), 0, 60),
+            'stack' => mb_substr((string)($body['stack'] ?? ''), 0, 1500),
+            'ua'    => mb_substr((string)($body['ua'] ?? ''), 0, 200),
+        ]);
+    }
+    echo json_encode(['success' => true]);
+    exit;
+}
+
 // ── HELPER: notificar usuários ────────────────────────────────
 function notify($db, $userIds, $title, $message, $link) {
     // agora também dispara push na hora (antes só acendia o sino)

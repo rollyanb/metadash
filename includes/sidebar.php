@@ -50,13 +50,6 @@ function navItem($label, $href, $icon, $active) {
 
 <!-- MOBILE TOPBAR -->
 <div class="mob-topbar">
-  <button type="button" onclick="document.querySelector('.sidebar').classList.toggle('open')"
-          style="background:none;border:none;color:var(--tx);cursor:pointer;padding:8px;border-radius:8px;">
-    <svg width="18" height="18" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
-      <line x1="1.5" y1="4" x2="13.5" y2="4"/><line x1="1.5" y1="7.5" x2="13.5" y2="7.5"/>
-      <line x1="1.5" y1="11" x2="13.5" y2="11"/>
-    </svg>
-  </button>
   <div class="mob-topbar-logo">
     <div class="sidebar-logo-icon">M</div>
     <span>Meta<span style="color:var(--ac)">Dash</span></span>
@@ -142,6 +135,29 @@ function navItem($label, $href, $icon, $active) {
   </div>
 </aside>
 
+<!-- BARRA INFERIOR (celular) -->
+<nav class="mob-bottom" aria-label="Navegação principal">
+  <?php
+  $bt = [];
+  if (!$isFinanc) $bt[] = ['index','index.php','Início',$icDash];
+  $bt[] = ['events','events.php','Eventos',$icEvent];
+  if ($isAdmin || $isChefe || $isFinanc) $bt[] = ['transactions','transactions.php','Transações',$icTrans];
+  foreach ($bt as $b): ?>
+  <a href="<?= htmlspecialchars($sidebarBase.$b[1]) ?>" class="<?= $currentPage===$b[0]?'on':'' ?>"><?= $b[3] ?><span><?= $b[2] ?></span></a>
+  <?php endforeach; ?>
+  <button type="button" id="mobMore" class="<?= in_array($currentPage, array_column($bt,0)) ? '' : 'on' ?>"><?= $icResume ?><span>Mais</span></button>
+</nav>
+<div class="mob-veil" id="mobVeil"></div>
+<script>
+(function(){
+  var sb=document.querySelector('.sidebar'), v=document.getElementById('mobVeil'), m=document.getElementById('mobMore');
+  function set(o){ sb.classList.toggle('open',o); v.classList.toggle('open',o); m.setAttribute('aria-expanded',o); }
+  m.addEventListener('click',function(e){ e.stopPropagation(); set(!sb.classList.contains('open')); });
+  v.addEventListener('click',function(){ set(false); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') set(false); });
+})();
+</script>
+
 <!-- PAINEL DE NOTIFICAÇÕES -->
 <div id="notifPanel" style="display:none;position:fixed;top:0;right:0;width:340px;max-width:100vw;height:100vh;background:var(--sf);border-left:1px solid var(--bd);z-index:900;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s">
   <div style="padding:16px 18px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
@@ -160,7 +176,8 @@ function navItem($label, $href, $icon, $active) {
 document.addEventListener('click', function(e) {
   var sb = document.querySelector('.sidebar');
   if (!sb) return;
-  if (sb.classList.contains('open') && !sb.contains(e.target) && !e.target.closest('.mob-topbar')) {
+  if (sb.classList.contains('open') && !sb.contains(e.target) && !e.target.closest('.mob-topbar,.mob-bottom')) {
+    var veil=document.getElementById('mobVeil'); if(veil) veil.classList.remove('open');
     sb.classList.remove('open');
   }
 });
@@ -280,7 +297,7 @@ async function loadNotifs() {
     list.innerHTML = notifs.map(function(n) {
       var isUnread = !n.read_at;
       var date = n.created_at ? new Date(n.created_at.replace(' ','T')).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
-      return '<div onclick="readNotif('+n.id+',this,\''+escAttr(n.link||'')+'\')" style="padding:12px 14px;border-bottom:1px solid var(--bd);cursor:pointer;transition:background .12s;background:'+(isUnread?'rgba(84,112,255,.06)':'transparent')+'" onmouseover="this.style.background=\'rgba(255,255,255,.03)\'" onmouseout="this.style.background=\''+(isUnread?'rgba(84,112,255,.06)':'transparent')+'\'">' +
+      return '<div onclick="readNotif('+n.id+',this,\''+escAttr(n.link||'')+'\')" style="padding:12px 14px;border-bottom:1px solid var(--bd);cursor:pointer;transition:background .12s;background:'+(isUnread?'rgba(23,128,122,.06)':'transparent')+'" onmouseover="this.style.background=\'rgba(255,255,255,.03)\'" onmouseout="this.style.background=\''+(isUnread?'rgba(23,128,122,.06)':'transparent')+'\'">' +
         (isUnread?'<div style="width:6px;height:6px;background:var(--ac);border-radius:50%;float:right;margin-top:4px"></div>':'')+
         '<div style="font-size:13px;font-weight:'+(isUnread?'600':'400')+';color:var(--tx);margin-bottom:3px">'+esc(n.title)+'</div>'+
         '<div style="font-size:12px;color:var(--mt2);line-height:1.5">'+esc(n.message)+'</div>'+

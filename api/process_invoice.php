@@ -1,13 +1,20 @@
 <?php
 // api/process_invoice.php
-// Processa upload de fatura PDF e extrai transações via Python/pypdf (fallback PHP)
+// Recebe as transações já extraídas do PDF pelo navegador (import_invoice.php faz
+// a leitura 100% local) e grava em `transactions`.
+//
+// A versão anterior deste arquivo era de outra geração do sistema: esperava o PDF
+// em $_FILES['invoice'], extraía o texto chamando python por shell_exec e gravava
+// numa tabela `invoice_transactions`. Nada disso funcionava — shell_exec está
+// desabilitado nesta hospedagem (em PHP 8 isso é erro fatal, não aviso) e a tabela
+// não existe. O cliente nunca enviou arquivo nenhum.
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/logger.php';
 
-Auth::requireLogin();
+Auth::requireLogin();   // também valida o CSRF, via startSession()
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -17,174 +24,116 @@ function j($data, $code = 200) {
     exit;
 }
 
-// Endpoint de debug — apenas admin
 if (isset($_GET['debug'])) {
-    if (!Auth::isAdmin()) {
-        j(['error' => 'Acesso não autorizado'], 403);
-    }
-    j([
-        'php'       => PHP_VERSION,
-        'server'    => php_uname(),
-        'extensions'=> get_loaded_extensions(),
-    ]);
+    if (!Auth::isAdmin()) j(['error' => 'Acesso não autorizado'], 403);
+    j(['php' => PHP_VERSION, 'server' => php_uname()]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     j(['error' => 'Método não permitido'], 405);
 }
 
-Auth::verifyCsrf();
-
-// Validação do upload
-if (!isset($_FILES['invoice']) || $_FILES['invoice']['error'] !== UPLOAD_ERR_OK) {
-    j(['error' => 'Nenhum arquivo recebido ou erro no upload.']);
+// ── Entrada ───────────────────────────────────────────────────────
+$bruto = $_POST['parsed'] ?? '';
+if ($bruto === '') {
+    j(['error' => 'Nada recebido. Recarregue a página e envie o PDF de novo.']);
 }
 
-$tmp  = $_FILES['invoice']['tmp_name'];
-$size = $_FILES['invoice']['size'];
-
-if ($size <= 0) {
-    j(['error' => 'Arquivo vazio.']);
+$p = json_decode($bruto, true);
+if (!is_array($p)) {
+    j(['error' => 'Dados ilegíveis: ' . json_last_error_msg()]);
 }
 
-if ($size > 20 * 1024 * 1024) {
-    j(['error' => 'Arquivo muito grande (máximo 20 MB).']);
+$accountId = trim((string)($p['account_id'] ?? ''));
+if (!preg_match('/^act_\d+$/', $accountId)) {
+    j(['error' => 'Conta não identificada no PDF (' . ($accountId !== '' ? $accountId : 'vazio') . ').']);
 }
 
-// CORREÇÃO: validação real do MIME — antes só checava UPLOAD_ERR_OK + size
-$finfo = finfo_open(FILEINFO_MIME_TYPE);
-$mime  = finfo_file($finfo, $tmp);
-finfo_close($finfo);
-if ($mime !== 'application/pdf') {
-    j(['error' => 'Apenas arquivos PDF são aceitos (tipo detectado: ' . $mime . ')']);
+$txs = $p['transactions'] ?? [];
+if (!is_array($txs) || !$txs) {
+    j(['error' => 'Nenhuma transação encontrada no arquivo.']);
 }
 
-// Extrai texto do PDF
-$text = extractPdfText($tmp);
-if (!$text) {
-    j(['error' => 'Não foi possível extrair texto do PDF. Verifique se o arquivo não está protegido.']);
-}
+$arquivo = (string)($p['filename'] ?? '');
 
-// Parseia transações
-$transactions = parsePdfTransactions($text);
-if (empty($transactions)) {
-    j(['error' => 'Nenhuma transação encontrada. O formato do extrato pode não ser suportado.']);
-}
-
-// Salva no banco
+// ── Gravação ──────────────────────────────────────────────────────
 $db = Database::getInstance();
-$saved = 0;
-$dup   = 0;
+$importadas = $atualizadas = $ignoradas = 0;
+$motivos = [];
 
-foreach ($transactions as $tx) {
-    $exists = $db->fetch(
-        "SELECT id FROM invoice_transactions WHERE external_id = ? AND amount = ? AND tx_date = ?",
-        [$tx['id'], $tx['amount'], $tx['date']]
-    );
-    if ($exists) { $dup++; continue; }
+foreach ($txs as $tx) {
+    if (!is_array($tx)) { $ignoradas++; continue; }
 
-    $db->execute(
-        "INSERT INTO invoice_transactions (external_id, description, amount, tx_date, raw, created_at)
-         VALUES (?, ?, ?, ?, ?, NOW())",
-        [$tx['id'], $tx['description'], $tx['amount'], $tx['date'], $tx['raw']]
-    );
-    $saved++;
-}
+    $txnId = trim((string)($tx['txnId'] ?? ''));
+    $data  = trim((string)($tx['date'] ?? ''));
 
-app_log('info', 'Fatura processada', ['saved' => $saved, 'duplicates' => $dup]);
-j(['ok' => true, 'saved' => $saved, 'duplicates' => $dup, 'total' => count($transactions)]);
-
-// --- funções auxiliares ---
-
-function extractPdfText($filePath) {
-    // Tenta Python/pypdf primeiro
-    $py = findPython();
-    if ($py) {
-        $script = escapeshellarg(ROOT_PATH . '/scripts/extract_pdf.py');
-        $file   = escapeshellarg($filePath);
-        $cmd    = "{$py} {$script} {$file} 2>/dev/null";
-        $out = shell_exec($cmd);
-        if ($out && trim($out) !== '') return $out;
-    }
-
-    // Fallback PHP puro (simples, funciona para PDFs não protegidos)
-    $raw = file_get_contents($filePath);
-    if ($raw === false) return null;
-
-    // Extrai streams BT...ET
-    $text = '';
-    if (preg_match_all('/BT(.*?)ET/s', $raw, $m)) {
-        foreach ($m[1] as $block) {
-            if (preg_match_all('/\((.*?)\)\s*Tj/s', $block, $t)) {
-                $text .= implode(' ', $t[1]) . "\n";
-            }
+    // Sem identificador não há como evitar duplicata; sem data não há como ordenar.
+    if ($txnId === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) {
+        $ignoradas++;
+        if (count($motivos) < 5) {
+            $motivos[] = 'transação sem ' . ($txnId === '' ? 'identificador' : 'data válida');
         }
+        continue;
     }
-    return $text ?: null;
-}
 
-function findPython() {
-    foreach (['python3', 'python'] as $bin) {
-        $path = trim((string)shell_exec("which {$bin} 2>/dev/null"));
-        if ($path) return escapeshellarg($path);
-    }
-    return null;
-}
+    $valor   = (float)($tx['value'] ?? 0);
+    $status  = trim((string)($tx['status'] ?? 'SETTLED')) ?: 'SETTLED';
+    // O cartão vem resolvido por transação pelo navegador, e o nulo é
+    // intencional em "N/D" e em crédito para anúncio. Não preencher com o
+    // cartão do cabeçalho: isso atribuiria gasto ao cartão errado.
+    $card    = trim((string)($tx['card'] ?? ''));
+    $last4   = trim((string)($tx['last4'] ?? ''));
+    $last4   = preg_match('/^\d{4}$/', $last4) ? $last4 : null;
+    // "Crédito para anúncio" não é cartão, é forma de fundo.
+    $fund    = (stripos($card, 'crédito para anúncio') !== false) ? 'Crédito para anúncio' : null;
 
-function parsePdfTransactions($text) {
-    $lines = preg_split('/\r?\n/', $text);
-    $txs   = [];
+    try {
+        $existe = $db->fetch(
+            "SELECT id FROM transactions WHERE account_id = ? AND transaction_id = ?",
+            [$accountId, $txnId]
+        );
 
-    // Formato A: "2024-01-15  Cobrança Meta Ads  act_123456  R$ 1.234,56"
-    $pA = '/(\d{4}-\d{2}-\d{2})\s+(.+?)\s+(act_\d+)\s+R\$\s*([\d.,]+)/';
-    // Formato B: "15/01/2024  act_123456  1234.56"
-    $pB = '/(\d{2}\/\d{2}\/\d{4})\s+(act_\d+)\s+([\d.,]+)/';
-    // Formato C: "act_123456 | 2024-01-15 | 1234.56 | Cobrança"
-    $pC = '/(act_\d+)\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([\d.,]+)\s*\|\s*(.+)/';
-
-    foreach ($lines as $line) {
-        $line = trim($line);
-        if (!$line) continue;
-
-        if (preg_match($pA, $line, $m)) {
-            $txs[] = [
-                'id'          => $m[3],
-                'date'        => $m[1],
-                'description' => trim($m[2]),
-                'amount'      => normalizeAmount($m[4]),
-                'raw'         => $line,
-            ];
-        } elseif (preg_match($pB, $line, $m)) {
-            $txs[] = [
-                'id'          => $m[2],
-                'date'        => DateTime::createFromFormat('d/m/Y', $m[1])->format('Y-m-d'),
-                'description' => '',
-                'amount'      => normalizeAmount($m[3]),
-                'raw'         => $line,
-            ];
-        } elseif (preg_match($pC, $line, $m)) {
-            $txs[] = [
-                'id'          => $m[1],
-                'date'        => $m[2],
-                'description' => trim($m[4]),
-                'amount'      => normalizeAmount($m[3]),
-                'raw'         => $line,
-            ];
+        if ($existe) {
+            $db->execute(
+                "UPDATE transactions
+                    SET amount = ?, transaction_date = ?, status = ?, card_display = ?,
+                        card_last4 = ?, fund_type = ?
+                  WHERE id = ?",
+                [$valor, $data . ' 00:00:00', $status, $card, $last4, $fund, $existe['id']]
+            );
+            $atualizadas++;
+        } else {
+            $db->execute(
+                "INSERT INTO transactions
+                    (account_id, platform, transaction_id, amount, currency,
+                     transaction_date, status, card_display, card_last4, description, fund_type)
+                 VALUES (?, 'meta', ?, ?, 'BRL', ?, ?, ?, ?, ?, ?)",
+                [$accountId, $txnId, $valor, $data . ' 00:00:00', $status, $card, $last4, $arquivo ?: null, $fund]
+            );
+            $importadas++;
         }
+    } catch (Throwable $e) {
+        $ignoradas++;
+        if (count($motivos) < 5) $motivos[] = mb_substr($e->getMessage(), 0, 120);
     }
-
-    return $txs;
 }
 
-function normalizeAmount($str) {
-    // Remove separadores de milhar e converte vírgula decimal para ponto
-    $s = preg_replace('/[^\d,.]/', '', $str);
-    if (strpos($s, ',') !== false && strpos($s, '.') !== false) {
-        // 1.234,56 → remove ponto, troca vírgula por ponto
-        $s = str_replace('.', '', $s);
-        $s = str_replace(',', '.', $s);
-    } elseif (strpos($s, ',') !== false) {
-        $s = str_replace(',', '.', $s);
-    }
-    return (float)$s;
-}
+app_log('info', 'Fatura importada: ' . $accountId, [
+    'arquivo'     => $arquivo,
+    'importadas'  => $importadas,
+    'atualizadas' => $atualizadas,
+    'ignoradas'   => $ignoradas,
+    'total'       => count($txs),
+    'motivos'     => $motivos,
+]);
+
+// Os nomes abaixo são os que import_invoice.php lê — não renomear sem mexer lá.
+j([
+    'ok'         => true,
+    'imported'   => $importadas,
+    'updated'    => $atualizadas,
+    'skipped'    => $ignoradas,
+    'total'      => count($txs),
+    'account_id' => $accountId,
+    'motivos'    => $motivos,
+]);
