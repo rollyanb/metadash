@@ -30,13 +30,14 @@ function rhTable(array $cols, array $rows, $class = '') {
 }
 function rhBars(array $daily, $key, $title, $color, $money = true) {
     $max = 0; foreach ($daily as $r) $max = max($max, $r['m'][$key]);
-    $max = $max ?: 1; $n = count($daily); $skip = max(1, (int)ceil($n / 10));
-    $o = '<div class="chart"><div class="ct"><span class="dot bg-' . $color . '"></span>' . h($title) . '</div><div class="bars">';
-    foreach ($daily as $i => $r) {
+    $max = $max ?: 1;
+    $o = '<div class="chart"><div class="ct"><span class="dot bg-' . $color . '"></span>' . h($title) . '</div><div class="bscroll"><div class="bars">';
+    foreach ($daily as $r) {
         $v = $r['m'][$key]; $date = date('d/m', strtotime($r['date']));
-        $o .= '<div class="col" title="' . h($date . ': ' . ($money ? rMoney($v) : rInt($v))) . '"><div class="track"><span class="bg-' . $color . '" style="height:' . ($v > 0 ? max(2, round($v / $max * 100, 1)) : 0) . '%"></span></div><em>' . ($i % $skip === 0 ? $date : '&nbsp;') . '</em></div>';
+        $txt = $money ? 'R$ ' . number_format($v, 2, ',', '.') : rInt($v);
+        $o .= '<div class="col" title="' . h($date . ': ' . $txt) . '"><div class="track"><b class="' . ($v > 0 ? '' : 'zero') . '">' . h($txt) . '</b><span class="bg-' . $color . '" style="height:' . ($v > 0 ? max(2, round($v / $max * 130)) : 0) . 'px"></span></div><em>' . $date . '</em></div>';
     }
-    return $o . '</div></div>';
+    return $o . '</div></div></div>';
 }
 
 function rhPage(array $d, $body, $pdfUrl, $htmlUrl) {
@@ -89,11 +90,14 @@ h3{font-family:'DM Serif Display',serif;font-weight:400;font-size:18px;margin:18
 .chart{margin-bottom:12px}
 .ct{font-weight:700;font-size:13px;margin-bottom:10px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
-.bars{display:flex;align-items:flex-end;gap:3px}
-.col{flex:1;min-width:0;text-align:center}
-.col .track{height:130px;display:flex;align-items:flex-end;justify-content:center}
-.col .track span{width:100%;max-width:34px;border-radius:5px 5px 0 0}
-.col em{display:block;font-style:normal;font-size:9px;color:var(--muted);white-space:nowrap;margin-top:4px;width:0;min-width:100%;overflow:visible}
+.bscroll{overflow-x:auto;padding-bottom:4px}
+.bars{display:flex;align-items:flex-end;gap:4px;min-width:100%;width:max-content}
+.col{flex:1 0 28px;text-align:center}
+.col .track{height:215px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.col .track b{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;white-space:nowrap;margin-bottom:5px;font-variant-numeric:tabular-nums}
+.col .track b.zero{color:var(--muted);font-weight:400}
+.col .track span{flex:none;width:100%;max-width:34px;border-radius:5px 5px 0 0}
+.col em{display:block;font-style:normal;font-size:9.5px;color:var(--muted);white-space:nowrap;margin-top:5px}
 .scroll{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th{background:var(--brand);color:#fff;font-size:11px;text-align:right;padding:10px}

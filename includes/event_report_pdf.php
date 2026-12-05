@@ -231,27 +231,54 @@ class ReportPdf extends tFPDF
         $this->y += 5;
     }
 
+    // texto na vertical, lendo de baixo para cima, começando em ($x, $y)
+    public function vertical($x, $y, $text, $font = '', $size = 6, $color = 'ink') {
+        $this->font($font, $size);
+        $px = $x * $this->k; $py = ($this->h - $y) * $this->k;
+        $this->_out(sprintf('q 0 1 -1 0 %.2F %.2F cm', $px + $py, $py - $px));
+        $this->at($x, $y, $text, $font, $size, $color);
+        $this->_out('Q');
+    }
+
+    // Gráfico de barras com o valor de CADA dia sobre a coluna. Períodos longos são
+    // divididos em faixas de até 31 dias, todas na mesma escala.
     public function bars(array $points, $title, $color, $money = true) {
-        $H = 52;
-        $this->ensure($H + 4);
-        $y = $this->y;
-        $this->box(self::L, $y, self::W, $H, 3, 'card', 'line');
-        $this->fill($color); $this->Rect(self::L + 5, $y + 4.6, 3, 3, 'F');
-        $this->at(self::L + 10.5, $y + 7.3, $title, 'bold', 8.5, 'ink');
         $vals = array_column($points, 1); $max = max($vals) ?: 1;
         $best = array_search(max($vals), $vals);
-        $this->at(self::L + 90, $y + 7.3, 'Maior dia: ' . ($money ? rMoney($vals[$best]) : rInt($vals[$best])) . ' em ' . $points[$best][0], '', 7.2, 'muted', 'R', 87);
-        $n = count($points); $x0 = self::L + 5; $w = self::W - 10; $base = $y + $H - 8; $area = $H - 22;
-        $slot = $w / $n; $bw = min(12, $slot * .68); $skip = max(1, (int)ceil($n / 15));
-        $this->rule($x0, $base, $w, 'line');
-        foreach ($points as $i => $p) {
-            $bh = $p[1] > 0 ? max(.8, $p[1] / $max * $area) : 0;
-            $x = $x0 + $i * $slot + ($slot - $bw) / 2;
-            if ($bh) $this->box($x, $base - $bh, $bw, $bh, min(1.2, $bh / 2), $color);
-            if ($n <= 12 && $p[1] > 0) $this->at($x - 6, $base - $bh - 1.5, $money ? 'R$ ' . rInt($p[1]) : rInt($p[1]), '', 6.2, 'muted', 'C', $bw + 12);
-            if ($i % $skip === 0) $this->at($x - 5, $base + 4.5, substr($p[0], 0, 5), '', 6.2, 'muted', 'C', $bw + 10);
+        $n = count($points);
+        $wide = $n <= 12;                       // poucos dias: valor deitado
+        $per = (int)ceil($n / max(1, ceil($n / 31)));
+        $fmt = function ($v) use ($money) { return $money ? 'R$ ' . number_format($v, 2, ',', '.') : rInt($v); };
+        foreach (array_chunk($points, max(1, $per)) as $part => $chunk) {
+            $H = $wide ? 54 : 68;
+            $this->ensure($H + 4);
+            $y = $this->y;
+            $this->box(self::L, $y, self::W, $H, 3, 'card', 'line');
+            $this->fill($color); $this->Rect(self::L + 5, $y + 4.6, 3, 3, 'F');
+            $range = $n > $per ? ' · ' . $chunk[0][0] . ' a ' . $chunk[count($chunk) - 1][0] : '';
+            $this->at(self::L + 10.5, $y + 7.3, $title . $range, 'bold', 8.5, 'ink');
+            if (!$part) $this->at(self::L + 90, $y + 7.3, 'Maior dia: ' . ($money ? rMoney($vals[$best]) : rInt($vals[$best])) . ' em ' . $points[$best][0], '', 7.2, 'muted', 'R', 87);
+            $x0 = self::L + 4; $w = self::W - 8;
+            $base = $y + $H - ($wide ? 8 : 11);
+            $area = $wide ? $H - 24 : $H - 11 - 11 - 17;   // sobra no topo para o valor
+            $slot = $w / max($per, 1); $bw = min($wide ? 12 : 4.4, $slot * .72);
+            $this->rule($x0, $base, $w, 'line');
+            foreach ($chunk as $i => $p) {
+                $bh = $p[1] > 0 ? max(.8, $p[1] / $max * $area) : 0;
+                $cx = $x0 + $i * $slot + $slot / 2; $x = $cx - $bw / 2;
+                if ($bh) $this->box($x, $base - $bh, $bw, $bh, min(1.1, $bh / 2), $color);
+                $label = $fmt($p[1]); $tone = $p[1] > 0 ? 'ink' : 'muted';
+                if ($wide) {
+                    $this->fit($cx - $slot / 2 + .3, $base - $bh - 1.6, $slot - .6, $label, 'bold', 7, $tone, 'C');
+                    $this->at($cx - $slot / 2, $base + 4.5, $p[0], '', 6.4, 'muted', 'C', $slot);
+                } else {
+                    $this->vertical($cx + .75, $base - $bh - 1.2, $label, 'bold', 5.9, $tone);
+                    $this->font('', 5.6);
+                    $this->vertical($cx + .7, $base + 1.2 + $this->GetStringWidth($p[0]), $p[0], '', 5.6, 'muted');
+                }
+            }
+            $this->y = $y + $H + 4;
         }
-        $this->y = $y + $H + 4;
     }
 
     public function legend(array $glossary) {
