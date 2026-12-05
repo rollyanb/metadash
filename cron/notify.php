@@ -15,10 +15,11 @@ $today = date('Y-m-d');
 
 // ── CONTAS SELECIONADAS ───────────────────────────────────────
 try {
-    $notifyRows = $db->fetchAll("SELECT account_id FROM notify_accounts");
+    $notifyRows = $db->fetchAll("SELECT DISTINCT ea.account_id FROM event_accounts ea
+                                  JOIN events e ON e.id = ea.event_id AND e.status = 'active'");
 } catch (Exception $e) { exit; }
 
-if (empty($notifyRows)) exit; // nenhuma conta selecionada
+if (empty($notifyRows)) exit; // nenhum evento ativo com conta
 
 $notifyIds = array_column($notifyRows, 'account_id');
 $ph        = implode(',', array_fill(0, count($notifyIds), '?'));

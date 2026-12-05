@@ -53,6 +53,16 @@ function navItem($label, $href, $icon, $active) {
     $cls = $active ? 'nav-item active' : 'nav-item';
     return '<a href="'.htmlspecialchars($href).'" class="'.$cls.'">'.$icon.'<span style="flex:1">'.htmlspecialchars($label).'</span></a>';
 }
+// ── Área administrativa em 5 grupos; as páginas de cada grupo viram abas ──
+$grupos = [
+    ['nome'=>'Financeiro', 'icone'=>$icTrans,  'paginas'=>['paid_transactions.php'=>'Transações pagas','import_invoice.php'=>'Importar fatura','tiktok_import.php'=>'Importar TikTok']],
+    ['nome'=>'Contas',     'icone'=>$icAccts,  'paginas'=>['accounts.php'=>'Contas','report_tokens.php'=>'Relatórios de contas']],
+    ['nome'=>'Pessoas',    'icone'=>$icUsers,  'paginas'=>['admin/users.php'=>'Usuários','admin/companies.php'=>'Empresas','access_log.php'=>'Log de acessos']],
+    ['nome'=>'Trajetória', 'icone'=>$icReport, 'paginas'=>['trajetoria.php'=>'Trajetória']],
+    ['nome'=>'Sistema',    'icone'=>$icCfg,    'paginas'=>['settings.php'=>'Configurações','sync_manual.php'=>'Sincronizar','cron_status.php'=>'Status dos crons','push_test.php'=>'Notificações']],
+];
+$scriptAtual = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+$paginaAtual = (basename(dirname($scriptAtual)) === 'admin' ? 'admin/' : '') . basename($scriptAtual);
 ?>
 
 <!-- MOBILE TOPBAR -->
@@ -110,19 +120,9 @@ function navItem($label, $href, $icon, $active) {
 
   <?php if ($isAdmin): ?>
   <div class="nav-section">Admin</div>
-  <?= navItem('Trajetória',      $sidebarBase.'trajetoria.php',      $icReport,$currentPage==='trajectory') ?>
-  <?= navItem('Sincronizar',     $sidebarBase.'sync_manual.php',    $icSync,  $currentPage==='sync_manual') ?>
-  <?= navItem('Importar Fatura', $sidebarBase.'import_invoice.php', $icImport,$currentPage==='import_invoice') ?>
-  <?= navItem('Usuários',        $sidebarBase.'admin/users.php',    $icUsers, $currentPage==='users') ?>
-  <?= navItem('Empresas',        $sidebarBase.'admin/companies.php',$icCo,    $currentPage==='companies') ?>
-  <?= navItem('Importar TikTok', $sidebarBase.'tiktok_import.php',  $icTik,   $currentPage==='tiktok_import') ?>
-  <?= navItem('Notif. Push',    $sidebarBase.'push_settings.php',  $icPush,  $currentPage==='push_settings') ?>
-  <?= navItem('Teste Push',     $sidebarBase.'push_test.php',      $icPush,  $currentPage==='push_test') ?>
-  <?= navItem('Transações pagas',$sidebarBase.'paid_transactions.php',$icTrans,$currentPage==='paid_transactions') ?>
-  <?= navItem('Relatórios (contas)',$sidebarBase.'report_tokens.php',$icReport,$currentPage==='report_tokens') ?>
-  <?= navItem('Contas',          $sidebarBase.'accounts.php',      $icAccts, $currentPage==='accounts') ?>
-  <?= navItem('Log de acessos',  $sidebarBase.'access_log.php',    $icUsers, $currentPage==='access_log') ?>
-  <?= navItem('Configurações',   $sidebarBase.'settings.php',      $icCfg,   $currentPage==='settings') ?>
+  <?php foreach ($grupos as $g): $ativo = isset($g['paginas'][$paginaAtual]); ?>
+  <?= navItem($g['nome'], $sidebarBase.array_key_first($g['paginas']), $g['icone'], $ativo) ?>
+  <?php endforeach; ?>
   <?php endif; ?>
 
   <div class="sidebar-footer">
@@ -164,6 +164,21 @@ function navItem($label, $href, $icon, $active) {
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') set(false); });
 })();
 </script>
+
+<?php if ($isAdmin): foreach ($grupos as $g): if (!isset($g['paginas'][$paginaAtual]) || count($g['paginas']) < 2) continue; ?>
+<nav class="grp-tabs" id="grpTabs" aria-label="<?= htmlspecialchars($g['nome']) ?>">
+  <?php foreach ($g['paginas'] as $url => $rotulo): ?>
+  <a href="<?= htmlspecialchars(urlLimpa($sidebarBase.$url)) ?>" class="<?= $url === $paginaAtual ? 'on' : '' ?>"><?= htmlspecialchars($rotulo) ?></a>
+  <?php endforeach; ?>
+</nav>
+<style>
+.grp-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.grp-tabs a{padding:9px 16px;min-height:40px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-size:13px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center}
+.grp-tabs a.on{background:var(--ac);border-color:var(--ac);color:#fff}
+body > .grp-tabs{display:none}
+</style>
+<script>document.addEventListener('DOMContentLoaded',function(){var t=document.getElementById('grpTabs'),m=document.querySelector('.main');if(t&&m)m.insertBefore(t,m.firstChild);});</script>
+<?php endforeach; endif; ?>
 
 <!-- PAINEL DE NOTIFICAÇÕES -->
 <div id="notifPanel" style="display:none;position:fixed;top:0;right:0;width:340px;max-width:100vw;height:100vh;background:var(--sf);border-left:1px solid var(--bd);z-index:900;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s">

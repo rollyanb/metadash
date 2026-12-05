@@ -95,15 +95,6 @@ $hasToken = $api->hasToken();
       <div class="sc-status" id="status-conversions">Aguardando...</div>
       <button type="button" class="btn-sync green" id="btn-conversions" onclick="runSync('conversions')" <?= !$hasToken ? 'disabled' : '' ?>>🔄 Sincronizar</button>
     </div>
-    <div class="sync-card">
-      <div class="sc-header"><div class="sc-icon purple">🎨</div><div class="sc-title">Criativos</div></div>
-      <div class="sc-desc">Sincroniza métricas diárias dos criativos das contas selecionadas em Configurações.</div>
-      <div class="sc-status" id="status-creatives">Aguardando...</div>
-      <div class="sc-actions">
-        <button type="button" class="btn-sync purple btn-main" id="btn-creatives" onclick="runSync('creatives')" <?= !$hasToken ? 'disabled' : '' ?>>🔄 Sincronizar</button>
-        <button type="button" class="btn-sync btn-icon" id="btnForce" onclick="syncCreatives(true)" style="background:rgba(240,100,90,.1);border-color:rgba(240,100,90,.3);color:var(--rd)" title="Forçar sincronização mesmo que tenha rodado há pouco" <?= !$hasToken ? 'disabled' : '' ?>>⚡</button>
-      </div>
-    </div>
   </div>
 
   <div class="log-card">
@@ -175,102 +166,21 @@ async function syncConversions(){
 
 async function runSync(type){
   if(isRunning(type)){log('Aguarde o sync de '+type+' terminar.','err');return;}
-  if(type==='creatives'){await syncCreatives();return;}
   running[type]=true;setBtnState(type,true);
   await doSync(type);
   running[type]=false;setBtnState(type,false);
-}
-
-async function syncOneAccount(accountId,accountName,idx,total){
-  log('→ ['+idx+'/'+total+'] '+accountName,'info');
-  var adsCursor=null,adsTotal=0,dynTotal=0;
-  do{
-    var body={action:'sync_one',phase:'ads',account_id:accountId};if(adsCursor)body.cursor=adsCursor;
-    var r=await callApi('api/sync_creatives.php',body);
-    if(!r.success){log('  ❌ ads: '+(r.message||'erro'),'err');return 0;}
-    adsTotal+=(r.saved||0);dynTotal+=(r.dynamic||0);adsCursor=r.has_more?r.next_cursor:null;
-    await new Promise(function(res){setTimeout(res,300);});
-  }while(adsCursor);
-  log('  📋 '+adsTotal+' anúncios ('+dynTotal+' dinâmicos)','info');
-  var snapCursor=null,snapTotal=0,snapRetries=0;
-  do{
-    var body2={action:'sync_one',phase:'snapshots',account_id:accountId};if(snapCursor)body2.cursor=snapCursor;
-    var r2=await callApi('api/sync_creatives.php',body2);
-    if(!r2.success){
-      snapRetries++;
-      if(snapRetries<=3){
-        log('  ⏳ snapshots: falhou ('+(r2.message||'erro')+'), tentando de novo ('+snapRetries+'/3)...','err');
-        await new Promise(function(res){setTimeout(res,2000*snapRetries);});
-        continue;
-      }
-      log('  ❌ snapshots: '+(r2.message||'erro')+' — desistindo após 3 tentativas','err');
-      break;
-    }
-    snapRetries=0;
-    snapTotal+=(r2.saved||0);snapCursor=r2.has_more?r2.next_cursor:null;
-    if(r2.has_more)log('  ⏳ snapshots: '+snapTotal+' até agora...','info');
-    await new Promise(function(res){setTimeout(res,300);});
-  }while(snapCursor);
-  log('  📈 '+snapTotal+' snapshots','info');
-  if(dynTotal>0){
-    var dynAds=await callApi('api/creatives.php',{account_id:accountId,date_start:'2020-01-01',date_end:isoLocal()});
-    var dynamicList=(dynAds.creatives||[]).filter(function(c){return c.is_dynamic;});
-    if(dynamicList.length>0){
-      log('  ⚡ Buscando assets de '+dynamicList.length+' anúncios dinâmicos...','info');
-      var assetsTotal=0;
-      for(var j=0;j<dynamicList.length;j++){
-        var adId=dynamicList[j].ad_id;
-        var ra=await callApi('api/sync_creatives.php',{action:'sync_one',phase:'assets',account_id:accountId,ad_id:adId,breakdown:'image_asset'});
-        if(ra.success)assetsTotal+=(ra.saved||0);
-        await new Promise(function(res){setTimeout(res,200);});
-        var rv=await callApi('api/sync_creatives.php',{action:'sync_one',phase:'assets',account_id:accountId,ad_id:adId,breakdown:'video_asset'});
-        if(rv.success)assetsTotal+=(rv.saved||0);
-        await new Promise(function(res){setTimeout(res,200);});
-      }
-      if(assetsTotal>0)log('  ⚡ '+assetsTotal+' assets salvos','ok');
-    }
-  }
-  await callApi('api/sync_creatives.php',{action:'sync_one',phase:'done',account_id:accountId});
-  log('  ✅ '+accountName+' concluída','ok');
-  return snapTotal;
-}
-
-async function syncCreatives(force){
-  if(isRunning('creatives')){log('Aguarde o sync de criativos terminar.','err');return;}
-  running['creatives']=true;setBtnState('creatives',true);document.getElementById('btnForce').disabled=true;
-  setStatus('creatives','⏳ Verificando contas...','running');
-  log('Iniciando: criativos'+(force?' (forçado)':' (verificando 3 dias)'),'info');
-  try{
-    var d=await callApi('api/sync_creatives.php',{action:'get_accounts',force:!!force});
-    if(!d.accounts||!d.accounts.length){setStatus('creatives','⚠️ Nenhuma conta selecionada','err');log('⚠️ Selecione contas em Configurações → Sync de Criativos','err');running['creatives']=false;setBtnState('creatives',false);document.getElementById('btnForce').disabled=false;return false;}
-    var total=d.accounts.length,toSync=d.to_sync||total,toSkip=d.to_skip||0;
-    log('📋 '+total+' conta(s) | '+toSync+' para sync | '+toSkip+' pular','info');
-    if(toSync===0){setStatus('creatives','✅ Todas as contas já sincronizadas (< 3 dias)','ok');log('✅ Use "Forçar" para sincronizar mesmo assim.','ok');running['creatives']=false;setBtnState('creatives',false);document.getElementById('btnForce').disabled=false;return true;}
-    var idx=0,totalSnaps=0;
-    for(var i=0;i<d.accounts.length;i++){
-      var acc=d.accounts[i];
-      if(!acc.needs_sync){log('⏭️ '+acc.account_name+' — pulando ('+acc.skip_reason+')','info');continue;}
-      idx++;setStatus('creatives','⏳ ['+idx+'/'+toSync+'] '+acc.account_name,'running');
-      totalSnaps+=await syncOneAccount(acc.account_id,acc.account_name,idx,toSync);
-    }
-    setStatus('creatives','✅ '+toSync+' contas | '+toSkip+' puladas | '+totalSnaps+' snapshots','ok');
-    log('✅ Criativos concluído!','ok');
-    running['creatives']=false;setBtnState('creatives',false);document.getElementById('btnForce').disabled=false;return true;
-  }catch(e){setStatus('creatives','❌ '+e.message,'err');log('❌ '+e.message,'err');}
-  running['creatives']=false;setBtnState('creatives',false);document.getElementById('btnForce').disabled=false;
-  return false;
 }
 
 async function syncAll(){
   if(syncAllRunning)return;syncAllRunning=true;
   var btn=document.getElementById('btnAll'),icon=document.getElementById('allIcon');
   btn.disabled=true;icon.className='spin';icon.textContent='⏳';
-  setBtnState('accounts',true);setBtnState('conversions',true);setBtnState('creatives',true);document.getElementById('btnForce').disabled=true;
+  setBtnState('accounts',true);setBtnState('conversions',true);
   clearLog();log('=== Iniciando sincronização completa ===','info');
   var allOk=true;
   if(!await doSync('accounts'))allOk=false;await new Promise(function(res){setTimeout(res,800);});
   if(!await doSync('conversions'))allOk=false;await new Promise(function(res){setTimeout(res,800);});
-  syncAllRunning=false;if(!await syncCreatives(false))allOk=false;syncAllRunning=true;syncAllRunning=false;
+  syncAllRunning=false;
   setBtnState('accounts',false);setBtnState('conversions',false);
   icon.className='';icon.textContent=allOk?'✅':'⚠️';btn.disabled=false;
   log(allOk?'=== Sincronização completa finalizada ===':'=== Sincronização finalizada com falhas; confira as etapas acima ===',allOk?'ok':'err');

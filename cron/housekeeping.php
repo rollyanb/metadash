@@ -1,6 +1,7 @@
 <?php
 // cron/housekeeping.php — rotação de logs e limpeza (rodar 1x/dia)
 // Sugestão hPanel: 30 3 * * * php /home/u567594569/domains/metadash.space/public_html/cron/housekeeping.php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Acesso negado'); }
 ini_set('display_errors', 0);
 date_default_timezone_set('America/Sao_Paulo');
 require_once dirname(__DIR__) . '/config/database.php';

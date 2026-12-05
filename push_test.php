@@ -99,15 +99,18 @@ $users = $db->fetchAll("
 // Total de inscrições
 $totalSubs = array_sum(array_column($users, 'sub_count'));
 
-// Histórico recente de push_last_sent
-$history = $db->fetchAll("
-    SELECT pls.*, u.username, a.account_name
-    FROM push_last_sent pls
-    JOIN users u ON u.id = pls.user_id
-    JOIN ad_accounts a ON a.account_id = pls.account_id
-    ORDER BY pls.sent_at DESC
-    LIMIT 20
-");
+// Histórico recente do push por evento
+$history = [];
+try {
+    $history = $db->fetchAll("
+        SELECT p.*, u.username, e.name AS account_name
+        FROM push_event_last_sent p
+        JOIN users u ON u.id = p.user_id
+        JOIN events e ON e.id = p.event_id
+        ORDER BY p.sent_at DESC
+        LIMIT 20
+    ");
+} catch (Exception $e) {}
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR" class="<?= getThemeClass() ?>">
@@ -325,12 +328,12 @@ tbody tr:hover td { background:rgba(255,255,255,.02); }
   <!-- ── HISTÓRICO ── -->
   <?php if (!empty($history)): ?>
   <div class="card">
-    <div class="card-title">🕐 Histórico de Envios (push_last_sent)</div>
+    <div class="card-title">🕐 Histórico de envios por evento</div>
     <div style="overflow-x:auto">
       <table>
         <thead>
           <tr>
-            <th>Usuário</th><th>Conta</th><th>Data</th>
+            <th>Usuário</th><th>Evento</th><th>Data</th>
             <th>Compras</th><th>Leads</th><th>Faturamento</th><th>Gasto</th><th>Enviado em</th>
           </tr>
         </thead>

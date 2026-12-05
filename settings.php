@@ -27,21 +27,6 @@ if (isset($_GET['code'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['save_notify_accounts'])) {
-        $db->execute("DELETE FROM notify_accounts");
-        foreach ($_POST['notify_accounts'] ?? [] as $id) {
-            $db->execute("INSERT IGNORE INTO notify_accounts (account_id) VALUES (?)", [trim($id)]);
-        }
-        $message = '✅ Contas para notificação Telegram salvas!'; $msgType = 'success';
-    }
-    if (isset($_POST['save_creative_sync'])) {
-        $db->execute("DELETE FROM creative_sync_accounts");
-        foreach ($_POST['creative_sync_accounts'] ?? [] as $id) {
-            $db->execute("INSERT IGNORE INTO creative_sync_accounts (account_id) VALUES (?)", [trim($id)]);
-        }
-        $message = '✅ Contas para sync de criativos salvas!'; $msgType = 'success';
-    }
-    if (isset($_POST['save_api_version'])) {
     if (isset($_POST['rodar_fx'])) {
         // roda o mesmo trabalho do cron, em bloco curto para não estourar o tempo
         ob_start();
@@ -63,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = '💱 Modo de cotação salvo (' . $modo . ').'; $msgType = 'success';
     }
 
+    if (isset($_POST['save_api_version'])) {
         $v = trim($_POST['meta_api_version'] ?? '');
         if (preg_match('/^v\d+\.\d+$/', $v)) {
             $db->execute("INSERT INTO system_settings (`key`,`value`) VALUES ('meta_api_version',?) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)", [$v]);
@@ -86,10 +72,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['clear_token'])) {
 }
 
 $hasToken = $api->hasToken();
-$allActiveAccounts = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status='ACTIVE' ORDER BY account_name");
-try { $db->execute("CREATE TABLE IF NOT EXISTS creative_sync_accounts (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, account_id VARCHAR(50) NOT NULL COLLATE utf8mb4_unicode_ci, UNIQUE KEY uq_account (account_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"); } catch(Exception $e) {}
-$creativeSyncIds  = array_column($db->fetchAll("SELECT account_id FROM creative_sync_accounts") ?: [], 'account_id');
-try { $notifyAccountIds = array_column($db->fetchAll("SELECT account_id FROM notify_accounts") ?: [], 'account_id'); } catch(Exception $e) { $notifyAccountIds = []; }
 $tokenRow = $db->fetch("SELECT * FROM meta_token ORDER BY id DESC LIMIT 1");
 $tokenStatus = null;
 if ($hasToken) {
@@ -262,37 +244,6 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
     </div>
   </div>
 
-  <!-- CRON -->
-  <div class="card">
-    <div class="card-title">⏰ Configuração do Cron Job</div>
-
-    <div class="step">
-      <div class="step-num">1</div>
-      <div class="step-content" style="flex:1">
-        <div class="step-title">Sincronização automática (a cada 30 min)</div>
-        <div class="step-desc">No hPanel → Cron Jobs, adicione:</div>
-        <code class="code-block">*/30 * * * *   /usr/local/bin/php <?= realpath(__DIR__) ?>/cron/sync.php</code>
-      </div>
-    </div>
-
-    <div class="step">
-      <div class="step-num">2</div>
-      <div class="step-content" style="flex:1">
-        <div class="step-title">Sincronização de criativos (2x/dia)</div>
-        <code class="code-block">0 6,18 * * *   /usr/local/bin/php <?= realpath(__DIR__) ?>/cron/sync_creatives.php</code>
-      </div>
-    </div>
-
-    <div class="step">
-      <div class="step-num">3</div>
-      <div class="step-content" style="flex:1">
-        <div class="step-title">Ou sincronize manualmente agora</div>
-        <button type="button" class="btn btn-p" onclick="runSync(this)">🔄 Sincronizar tudo agora</button>
-        <span id="syncResult" style="margin-left:12px;font-size:13px;color:var(--mt2)"></span>
-      </div>
-    </div>
-  </div>
-
   <!-- API / SEGURANÇA -->
   <!-- MOEDAS -->
   <div class="card">
@@ -457,69 +408,14 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
   </div>
   <?php endif; ?>
 
-  <!-- CRIATIVOS -->
+  <!-- AUTOMAÇÕES -->
   <div class="card">
-    <div class="card-title">🎨 Contas para Sync de Criativos</div>
-    <p style="font-size:13px;color:var(--mt2);margin-bottom:16px">Selecione quais contas terão criativos sincronizados automaticamente.</p>
-    <form method="POST"><?= Auth::csrfField() ?>
-      <input type="hidden" name="save_creative_sync" value="1">
-      <div class="check-grid">
-        <?php foreach ($allActiveAccounts as $acc): ?>
-        <?php $ck = in_array($acc['account_id'], $creativeSyncIds); ?>
-        <label class="check-item <?= $ck ? 'checked' : '' ?>">
-          <input type="checkbox" name="creative_sync_accounts[]" value="<?= htmlspecialchars($acc['account_id']) ?>" <?= $ck?'checked':'' ?> onchange="this.closest('.check-item').classList.toggle('checked',this.checked)">
-          <span><?= htmlspecialchars($acc['account_name']) ?></span>
-        </label>
-        <?php endforeach; ?>
-      </div>
-      <div style="display:flex;align-items:center;gap:12px">
-        <button type="submit" class="btn btn-p">💾 Salvar seleção</button>
-        <span class="count-note"><?= count($creativeSyncIds) ?> conta(s) selecionada(s)</span>
-      </div>
-    </form>
-  </div>
-
-  <!-- TELEGRAM -->
-  <div class="card">
-    <div class="card-title">📲 Contas para Notificação Telegram</div>
-    <p style="font-size:13px;color:var(--mt2);margin-bottom:16px">Selecione quais contas geram alertas no Telegram a cada sync. Deixe vazio para não enviar.</p>
-    <form method="POST"><?= Auth::csrfField() ?>
-      <input type="hidden" name="save_notify_accounts" value="1">
-      <div class="check-grid">
-        <?php foreach ($allActiveAccounts as $acc): ?>
-        <?php $ck = in_array($acc['account_id'], $notifyAccountIds); ?>
-        <label class="check-item <?= $ck ? 'checked' : '' ?>">
-          <input type="checkbox" name="notify_accounts[]" value="<?= htmlspecialchars($acc['account_id']) ?>" <?= $ck?'checked':'' ?> onchange="this.closest('.check-item').classList.toggle('checked',this.checked)">
-          <span><?= htmlspecialchars($acc['account_name']) ?></span>
-        </label>
-        <?php endforeach; ?>
-      </div>
-      <div style="display:flex;align-items:center;gap:12px">
-        <button type="submit" class="btn btn-p">💾 Salvar seleção</button>
-        <span class="count-note"><?= count($notifyAccountIds) ?> conta(s) selecionada(s)</span>
-      </div>
-    </form>
+    <div class="card-title">🤖 Automático</div>
+    <p style="font-size:13px;color:var(--mt2)">Os avisos do Telegram acompanham sozinhos as contas dos eventos ativos. Os criativos são sincronizados dentro de cada evento.</p>
   </div>
 
 </main>
 
-<script>
-async function runSync(btn) {
-  btn.disabled = true;
-  btn.textContent = '⏳ Sincronizando...';
-  var res = document.getElementById('syncResult');
-  res.textContent = '';
-  try {
-    var r = await fetch('api/sync.php', {method:'POST'});
-    var d = await r.json();
-    res.textContent = d.success ? '✅ '+d.message : '❌ '+(d.message||'Erro');
-    if (d.success) setTimeout(function(){ location.reload(); }, 2000);
-  } catch(e) {
-    res.textContent = '❌ Erro de conexão';
-  }
-  btn.disabled = false;
-  btn.textContent = '🔄 Sincronizar tudo agora';
-}
-</script>
+
 </body>
 </html>

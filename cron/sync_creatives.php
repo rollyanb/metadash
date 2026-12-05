@@ -149,6 +149,8 @@ if ($action === 'get_accounts') {
         FROM creative_sync_accounts c
         JOIN ad_accounts a ON a.account_id = c.account_id
         WHERE a.status = 'ACTIVE'
+          AND EXISTS (SELECT 1 FROM event_accounts ea JOIN events e ON e.id = ea.event_id AND e.status = 'active'
+                      WHERE ea.account_id = c.account_id)
         ORDER BY a.account_name
     ");
 
