@@ -9,9 +9,6 @@ if (!Auth::isAdmin()) { header('Location: index.php'); exit; } // área administ
 if (!Auth::isAdmin()) { header('Location: index.php'); exit; }
 
 
-define('VAPID_PUBLIC',  'BOD8saPXZbuLU_Tf1HvD-eNQekZBjmjcyuBeOhyd5Khld_THUGpP4adEgl_RD9q3YPr-oEDPezxS3buQk7Mippo');
-define('VAPID_PRIVATE', 'ejsdX8aOvZVs8xuw9uvriYbtB-xHqmLsvgTuCJjX-II');
-define('VAPID_EMAIL',   'mailto:contato@rollyan.com.br');
 
 $db = Database::getInstance();
 

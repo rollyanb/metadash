@@ -7,7 +7,7 @@ $base = dirname(__DIR__);
 require_once $base . '/config/database.php';
 
 // ── CONFIGURAÇÃO ──────────────────────────────────────────────
-$tgToken  = '7837628374:AAHr3XS_XQd6INzhbezlv4NuBdKIhMHf2GY';
+$tgToken  = TG_BOT_TOKEN; // definido em config/config.php
 $tgChatId = '-1002485482569';
 
 $db    = Database::getInstance();

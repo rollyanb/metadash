@@ -16,3 +16,8 @@ define('VAPID_PRIVATE_KEY', 'SUA_VAPID_PRIVATE_KEY');
 
 // Fuso horário
 define('APP_TIMEZONE', 'America/Sao_Paulo');
+// Chaves de Web Push e do bot do Telegram usadas pelo sistema (nunca versionar os valores reais)
+if (!defined('VAPID_PUBLIC'))  define('VAPID_PUBLIC',  'SUA_VAPID_PUBLIC_KEY');
+if (!defined('VAPID_PRIVATE')) define('VAPID_PRIVATE', 'SUA_VAPID_PRIVATE_KEY');
+if (!defined('VAPID_EMAIL'))   define('VAPID_EMAIL',   'mailto:voce@exemplo.com');
+if (!defined('TG_BOT_TOKEN'))  define('TG_BOT_TOKEN',  'SEU_TOKEN_DO_BOTFATHER');

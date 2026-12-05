@@ -7,11 +7,8 @@
 
 require_once __DIR__ . '/webpush.php';
 
-if (!defined('VAPID_PUBLIC')) {
-    define('VAPID_PUBLIC',  'BOD8saPXZbuLU_Tf1HvD-eNQekZBjmjcyuBeOhyd5Khld_THUGpP4adEgl_RD9q3YPr-oEDPezxS3buQk7Mippo');
-    define('VAPID_PRIVATE', 'ejsdX8aOvZVs8xuw9uvriYbtB-xHqmLsvgTuCJjX-II');
-    define('VAPID_EMAIL',   'mailto:contato@rollyan.com.br');
-}
+// Chaves VAPID ficam em config/config.php
+require_once __DIR__ . '/../config/config.php';
 
 /**
  * Notifica uma lista de usuários.

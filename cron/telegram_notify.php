@@ -2,7 +2,8 @@
 date_default_timezone_set('America/Sao_Paulo');
 // ── CONFIGURAÇÃO ──────────────────────────────────────────────
 // Substitua os valores abaixo pelas suas credenciais
-define('TELEGRAM_TOKEN',   '7837628374:AAHr3XS_XQd6INzhbezlv4NuBdKIhMHf2GY');
+require_once __DIR__ . '/../config/config.php';
+define('TELEGRAM_TOKEN', TG_BOT_TOKEN);
 define('TELEGRAM_CHAT_ID', '-1002485482569');
 
 // ── FUNÇÃO PRINCIPAL ──────────────────────────────────────────
