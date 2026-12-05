@@ -359,7 +359,6 @@ function renderEventReportPdf(array $d) {
                 $pdf->at(100, $y + 4.8, count($p['campaigns']) . ' campanha(s) · gasto ' . rMoney($s['spend']) . ' · ' . rInt($s['impressions']) . ' impressões', '', 7.4, 'muted', 'R', 96);
                 $pdf->SetY($y + 8);
             };
-            $pdf->ensure(34); $title();
             $cols = [['Gasto',23,'R'],['Cliques',15,'R'],['CTR',14,'R']];
             if (!($hasP && $hasL)) $cols[] = ['CPC',17,'R'];
             if ($hasP) array_push($cols, ['Compras',15,'R'], ['Custo/compra',21,'R'], ['ROAS',14,'R']);
@@ -375,6 +374,9 @@ function renderEventReportPdf(array $d) {
             };
             foreach ($p['campaigns'] as $c) $rows[] = ['cells'=>$line($c['name'], $c['m']), 'sub'=>$c['active'] ? 'Ativa' : 'Pausada'];
             if (count($rows) > 1) $rows[] = ['total'=>true, 'cells'=>$line('Total da fase', $s)];
+            // título e começo da tabela sempre na mesma página (mesma conta usada em table())
+            $pdf->ensure(8 + 10 + min(count($rows), 8) * 7.8);
+            $title();
             $pdf->table($cols, $rows, function () use ($title) { $title(true); });
         }
     } else {
