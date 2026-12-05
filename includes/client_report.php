@@ -1,0 +1,303 @@
+<?php
+// includes/client_report.php — relatório ao vivo do cliente (link público por token).
+// Os números vêm prontos de report.php; aqui só se apresenta. Sem recomendações
+// internas e sem cor de julgamento: verde é faturamento/resultado positivo,
+// vermelho é apenas ROI negativo.
+require_once __DIR__ . '/event_report.php';
+require_once __DIR__ . '/event_report_html.php';
+
+const CLIENT_COLOR_LEGEND = [
+    ['spend',   'Grafite',  'Investimento e demais números'],
+    ['revenue', 'Verde',    'Faturamento e retorno positivo'],
+    ['alert',   'Vermelho', 'Apenas retorno (ROI) negativo'],
+    ['accent',  'Petróleo', 'Títulos, botões e gráfico de leads'],
+    ['gold',    'Dourado',  'Acabamento; não indica resultado'],
+];
+
+function crCompare($show, $v) {
+    return ($show && $v !== null) ? ($v >= 0 ? '+' : '-') . number_format(abs($v), 1, ',', '.') . '% vs período anterior' : null;
+}
+
+/** $x: variáveis calculadas por report.php. */
+function clientReportData(array $x) {
+    $s = $x['spend']; $rev = $x['revenue']; $p = $x['purchases']; $l = $x['leads'];
+    $sub = function ($cmp, $else) { return $cmp ?: $else; };
+    $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
+    $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
+    $cInv  = ['Investimento', rMoney($s), $sub(crCompare($x['show'], $x['cmp']['spend']), 'Gasto em anúncios'), 'ink'];
+    $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', 'Faturamento ÷ investimento', 'ink'];
+    $cRoi  = ['ROI', $s > 0 && $rev > 0 ? number_format($x['roi'], 1, ',', '.') . '%' : '—', '(faturamento - investimento) ÷ investimento', $rev <= 0 ? 'ink' : ($x['roi'] >= 0 ? 'revenue' : 'alert')];
+    $cLead = ['Leads', rInt($l), $x['cpl'] > 0 ? rMoney($x['cpl']) . ' por lead' : 'Cadastros captados', 'ink'];
+    $cCli  = ['Cliques', rInt($x['clicks']), 'Cliques nos anúncios', 'ink'];
+    $cImp  = ['Impressões', rInt($x['impressions']), $sub(crCompare($x['show'], $x['cmp']['impressions']), 'Exibições dos anúncios'), 'ink'];
+
+    if ($rev > 0 || $p > 0) { $main = [$cFat, $cVen, $cInv, $cRoas]; $extra = [$cRoi]; if ($l > 0) $extra[] = $cLead; }
+    else                    { $main = [$cInv, $cLead, $cImp, $cCli]; $extra = []; }
+
+    $delivery = [];
+    if ($rev > 0 || $p > 0) { $delivery[] = $cImp; $delivery[] = $cCli; }
+    $delivery[] = ['CTR', $x['ctr'] > 0 ? rPct($x['ctr']) : '—', 'Cliques a cada 100 exibições', 'ink'];
+    $delivery[] = ['CPM', $x['cpm'] > 0 ? rMoney($x['cpm']) : '—', 'Custo por mil exibições', 'ink'];
+    if ($x['freq'] > 0) $delivery[] = ['Frequência', number_format($x['freq'], 1, ',', '.') . 'x', rInt($x['reachCount']) . ' pessoas alcançadas', 'ink'];
+
+    // funil: [etapa, quantidade, detalhe]. Percentual acima de 100% (diferença de pixel) é omitido.
+    $funnel = [];
+    $top = $x['clicks'] > 0 ? ['Cliques', $x['clicks']] : ['Visitas', $x['views']];
+    $steps = [$top, ['Adição ao carrinho', $x['addToCart']], ['Início de checkout', $x['checkout']], ['Compras', $p]];
+    if ($x['addToCart'] > 0 || $x['checkout'] > 0 || $p > 0) {
+        $prev = 0;
+        foreach ($steps as $st) {
+            if ($st[1] <= 0) continue;
+            $pct = $prev > 0 ? $st[1] / $prev * 100 : 0;
+            $funnel[] = [$st[0], $st[1], ($pct > 0 && $pct <= 100) ? number_format($pct, 1, ',', '.') . '% da etapa anterior' : ''];
+            $prev = $st[1];
+        }
+    }
+
+    $daily = [];
+    foreach ($x['daily'] as $d) $daily[] = ['date' => $d['snapshot_date'], 'm' => rDerived([
+        'spend' => $d['spend'], 'revenue' => $d['revenue'], 'purchases' => $d['purchases'], 'leads' => $d['leads'],
+        'impressions' => $d['impressions'], 'clicks' => $d['clicks']]) + ['add_to_cart' => (int)$d['add_to_cart']]];
+
+    $period = ($x['all'] ? 'Campanha completa: ' : '') . rDate($x['dateStart']) . ' a ' . rDate($x['dateEnd']);
+    $updated = $x['syncedAt'] ? date('d/m/Y \à\s H:i', strtotime($x['syncedAt'])) : 'sem dados no período';
+    $info = [['Período', $period]];
+    if ($x['eventDate']) $info[] = ['Data do evento', rDate($x['eventDate'])];
+    $info[] = ['Dados atualizados em', $updated];
+
+    $glossary = [
+        ['Investimento', 'Valor gasto nos anúncios no período, sem os impostos cobrados pela Meta.'],
+        ['Faturamento', 'Valor das compras registradas pelo pixel e atribuídas aos anúncios.'],
+        ['ROAS', 'Quantas vezes o investimento voltou em faturamento.'],
+        ['ROI', 'Retorno percentual: (faturamento - investimento) ÷ investimento.'],
+        ['CTR e CPM', 'CTR: cliques a cada 100 exibições. CPM: custo de mil exibições.'],
+        ['Funil', 'Etapas registradas pelo pixel no site de vendas. As contagens podem não ser exatamente sequenciais.'],
+    ];
+
+    return [
+        'typeLabel' => 'Relatório ao vivo', 'name' => $x['name'], 'period' => $period, 'generated' => date('d/m/Y H:i'),
+        'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
+        'main' => $main, 'extra' => $extra, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
+        'creatives' => $x['creatives'], 'assets' => $x['assets'],
+        'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
+        'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
+        'totals' => ['spend' => $s, 'revenue' => $rev, 'purchases' => $p, 'leads' => $l, 'roas' => $x['roas']],
+    ];
+}
+
+/** Métricas disponíveis no gráfico diário: chave => [rótulo, cor, é dinheiro]. */
+function crSeries(array $d) {
+    $h = $d['has']; $o = [];
+    if ($h['revenue'])     $o['revenue']     = ['Faturamento', 'revenue', true];
+    $o['spend'] = ['Investimento', 'spend', true];
+    if ($h['purchases'])   $o['purchases']   = ['Vendas', 'spend', false];
+    if ($h['leads'])       $o['leads']       = ['Leads', 'accent', false];
+    if ($h['impressions']) $o['impressions'] = ['Impressões', 'spend', false];
+    if ($h['impressions']) $o['clicks']      = ['Cliques', 'spend', false];
+    if ($h['cart'])        $o['add_to_cart'] = ['Carrinho', 'spend', false];
+    return $o;
+}
+
+/** Linhas da tabela diária, do dia mais recente para o mais antigo. */
+function crDailyTable(array $d) {
+    $h = $d['has']; $cols = ['Data', 'Investimento'];
+    if ($h['purchases'] || $h['revenue']) array_push($cols, 'Vendas', 'Faturamento', 'ROAS');
+    if ($h['leads']) $cols[] = 'Leads';
+    if ($h['impressions']) array_push($cols, 'Impressões', 'CTR');
+    if ($h['cart']) $cols[] = 'Carrinho';
+    $rows = [];
+    foreach (array_reverse($d['daily']) as $r) {
+        $m = $r['m']; $c = [rDate($r['date']), rMoney($m['spend'])]; $colors = [];
+        if ($h['purchases'] || $h['revenue']) {
+            array_push($c, rInt($m['purchases']), rMoney($m['revenue']), $m['spend'] > 0 && $m['revenue'] > 0 ? rX($m['roas']) : '—');
+            $colors[3] = $m['revenue'] > 0 ? 'revenue' : 'muted';
+        }
+        if ($h['leads']) $c[] = rInt($m['leads']);
+        if ($h['impressions']) array_push($c, rInt($m['impressions']), $m['impressions'] > 0 ? rPct($m['ctr']) : '—');
+        if ($h['cart']) $c[] = rInt($m['add_to_cart']);
+        $rows[] = ['cells' => $c, 'colors' => $colors];
+    }
+    return [$cols, $rows];
+}
+
+function crCreativeMetrics(array $c) {
+    $m = [];
+    if ($c['purchases'] > 0) $m[] = ['Vendas', rInt($c['purchases'])];
+    if ($c['revenue'] > 0)   $m[] = ['Faturamento', rMoney($c['revenue']), 'revenue'];
+    if ($c['leads'] > 0)     $m[] = ['Leads', rInt($c['leads'])];
+    if ($c['roas'] > 0)      $m[] = ['ROAS', rX($c['roas'])];
+    $m[] = ['Investimento', rMoney($c['spend'])];
+    if ($c['cpa'] > 0)       $m[] = ['Custo por venda', rMoney($c['cpa'])];
+    if ($c['ctr'] > 0)       $m[] = ['CTR', rPct($c['ctr'])];
+    if ($c['impressions'] > 0) $m[] = ['Impressões', rInt($c['impressions'])];
+    return $m;
+}
+
+function renderClientReportHtml(array $d, array $periods, $current, $pdfUrl) {
+    $css = '<style>
+.top{background:var(--brand);color:#fff;border-radius:20px;padding:20px;border:1px solid var(--brand);position:relative;box-shadow:0 14px 32px rgba(15,61,58,.2)}
+.top .brand{display:flex;justify-content:space-between;gap:10px;font-weight:900;letter-spacing:4px;font-size:11px}
+.top .brand span{color:var(--gold);letter-spacing:1.5px;text-transform:uppercase}
+.top h1{margin:14px 0 8px;font-size:clamp(24px,6vw,38px)}
+.top .when{font-size:12px;color:#d5e3e0}.top .when b{color:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 2px;scrollbar-width:none}.tabs{scrollbar-width:none}.chips::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+.chips a,.tabs button{flex:none;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 12.5px Lato,sans-serif;text-decoration:none;cursor:pointer}
+.chips a.on,.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px}
+.pane{display:none}.pane.on{display:block}
+.fun{display:grid;gap:12px}.fun .r{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.fun b{font-weight:900;font-size:18px}.fun small{color:var(--muted);font-size:11px}
+.fun .bar{height:8px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:5px}.fun .bar i{display:block;height:100%;background:var(--accent);border-radius:9px}
+.crs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.cr{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:0;box-shadow:0 6px 18px rgba(40,35,20,.05);display:flex;flex-direction:column}
+.cr .img{aspect-ratio:1/1;background:var(--soft);position:relative;display:grid;place-items:center;color:var(--muted);font-size:12px}
+.cr .img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--soft)}
+.cr .img em{position:absolute;left:10px;top:10px;z-index:1;background:var(--brand);color:var(--gold);font-style:normal;font-weight:900;font-size:12px;border-radius:9px;padding:4px 9px}
+.cr .tx{padding:13px 14px}.cr .nm{font-weight:900;font-size:14px;overflow-wrap:anywhere}.cr .cp{color:var(--muted);font-size:11px;margin-bottom:9px;overflow-wrap:anywhere}
+.mets{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mets span{display:block;color:var(--muted);font-size:10.5px}.mets b{font-size:14px;overflow-wrap:anywhere}
+#modal{position:fixed;inset:0;background:rgba(10,30,29,.72);display:none;z-index:20;overflow:auto;padding:5vh 12px}
+#modal.on{display:block}
+#modal .box{background:var(--paper);border-radius:18px;max-width:620px;margin:0 auto;padding:18px}
+#modal .x{float:right;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;font:700 12px Lato,sans-serif;cursor:pointer}
+#modal .big{display:block;max-width:100%;max-height:60vh;margin:12px auto;border-radius:12px}
+#modal .as{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}
+#modal .as img{width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:zoom-in}
+#modal .as small{display:block;color:var(--muted)}
+#modal h4{font:400 17px "DM Serif Display",serif;margin-top:14px}
+@media(max-width:700px){.wrap{padding:12px 12px 40px}.cards{grid-template-columns:1fr 1fr;gap:9px}.card{padding:12px}.card b{font-size:18px}section{margin-top:28px}.crs{grid-template-columns:1fr}}
+</style>';
+
+    $chips = '';
+    foreach ($periods as $p) $chips .= '<a href="' . h($p[1]) . '"' . ($p[2] ? ' class="on"' : '') . '>' . h($p[0]) . '</a>';
+    $top = '<div class="top"><div class="brand">METADASH<span>' . h($d['typeLabel']) . '</span></div><h1>' . h($d['name']) . '</h1><div class="when">';
+    foreach ($d['info'] as $i) $top .= '<div>' . h($i[0]) . ': <b>' . h($i[1]) . '</b></div>';
+    $top .= '</div></div><nav class="chips">' . $chips . '</nav>';
+
+    $n = 0;
+    $sum = rhCards($d['main']) . ($d['extra'] ? rhCards($d['extra']) : '');
+    $empty = !$d['daily'] && !$d['has']['spend'] && !$d['has']['revenue'] && !$d['has']['leads'];
+    if ($empty) $sum = '<div class="note">Ainda não há dados neste período. Escolha outro período acima ou volte mais tarde.</div>';
+    $b = rhSection(++$n, 'Resumo', 'Os principais números do período.', $sum);
+
+    if (!$empty) {
+        if ($d['daily']) {
+            $tabs = ''; $panes = ''; $i = 0;
+            foreach (crSeries($d) as $k => $s) {
+                $tabs .= '<button type="button" data-tab="' . h($k) . '"' . ($i ? '' : ' class="on"') . '>' . h($s[0]) . '</button>';
+                $panes .= '<div class="pane' . ($i ? '' : ' on') . '" data-pane="' . h($k) . '">' . rhBars($d['daily'], $k, $s[0] . ' por dia', $s[1], $s[2]) . '</div>';
+                $i++;
+            }
+            $b .= rhSection(++$n, 'Evolução dia a dia', 'Escolha o número. Cada coluna mostra o valor do dia.', '<div class="tabs">' . $tabs . '</div>' . $panes);
+        }
+        if ($d['funnel']) {
+            $max = max(array_column($d['funnel'], 1)) ?: 1; $f = '<div class="panel fun">';
+            foreach ($d['funnel'] as $s) $f .= '<div><div class="r"><span>' . h($s[0]) . ' <small>' . h($s[2]) . '</small></span><b>' . rInt($s[1]) . '</b></div><div class="bar"><i style="width:' . max(1.5, round($s[1] / $max * 100, 1)) . '%"></i></div></div>';
+            $b .= rhSection(++$n, 'Caminho até a compra', 'Do clique no anúncio à compra concluída.', $f . '</div>');
+        }
+        $b .= rhSection(++$n, 'Entrega dos anúncios', 'Alcance e custo da divulgação.', rhCards($d['delivery']));
+
+        if ($d['creatives']) {
+            $g = '<div class="crs">';
+            foreach ($d['creatives'] as $i => $c) {
+                $img = $c['image_url'] ?: $c['thumbnail_url'];
+                $assets = $d['assets'][$c['ad_id']] ?? [];
+                $payload = ['name' => $c['ad_name'], 'camp' => $c['campaign_name'] ?? '', 'img' => (string)$img, 'metrics' => crCreativeMetrics($c),
+                    'assets' => array_map(function ($a) { return ['name' => $a['name'], 'thumb' => (string)$a['thumb'], 'line' => rMoney($a['spend']) . ' investidos' . ($a['purch'] > 0 ? ' · ' . rInt($a['purch']) . ' vendas' : ($a['leads'] > 0 ? ' · ' . rInt($a['leads']) . ' leads' : ' · ' . rInt($a['impr']) . ' impressões'))]; }, $assets)];
+                $g .= '<button type="button" class="cr" data-cr="' . h(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '">'
+                    . '<div class="img"><em>' . ($i + 1) . 'º</em>Sem imagem' . ($img ? '<img src="' . h($img) . '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') . '</div>'
+                    . '<div class="tx"><div class="nm">' . h($c['ad_name']) . '</div><div class="cp">' . h($c['campaign_name'] ?? '') . '</div><div class="mets">';
+                foreach (array_slice(crCreativeMetrics($c), 0, 4) as $m) $g .= '<div><span>' . h($m[0]) . '</span><b class="c-' . h($m[2] ?? 'ink') . '">' . h($m[1]) . '</b></div>';
+                $g .= '</div></div></button>';
+            }
+            $b .= rhSection(++$n, 'Criativos em destaque', 'Os anúncios com mais resultado no período. Toque para ver detalhes.', $g . '</div>');
+        }
+        if ($d['daily']) { list($cols, $rows) = crDailyTable($d); $b .= rhSection(++$n, 'Dia a dia', 'Do mais recente para o mais antigo.', rhTable($cols, $rows, 'compact')); }
+    }
+
+    $js = <<<'JS'
+<div id="modal"><div class="box"></div></div>
+<script>
+(function(){
+  var modal=document.getElementById('modal'), box=modal.querySelector('.box');
+  function el(tag,cls,text){var e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;}
+  function img(src,cls){var i=el('img',cls); i.referrerPolicy='no-referrer'; i.src=src; i.alt=''; i.onerror=function(){i.remove();}; return i;}
+  function close(){modal.classList.remove('on'); document.body.style.overflow='';}
+  function open(c){
+    box.textContent='';
+    var x=el('button','x','Fechar'); x.type='button'; x.onclick=close; box.appendChild(x);
+    box.appendChild(el('h2',null,c.name)); if(c.camp) box.appendChild(el('div','sub',c.camp));
+    var big=null; if(c.img){big=img(c.img,'big'); box.appendChild(big);}
+    var g=el('div','mets panel'); c.metrics.forEach(function(m){var d=el('div'); d.appendChild(el('span',null,m[0])); d.appendChild(el('b',m[2]?'c-'+m[2]:'',m[1])); g.appendChild(d);}); box.appendChild(g);
+    if(c.assets.length){box.appendChild(el('h4',null,'Variações deste anúncio'));
+      c.assets.forEach(function(a){var r=el('div','as'); if(a.thumb){var t=img(a.thumb); t.onclick=function(){ if(!big){big=img(a.thumb,'big'); box.insertBefore(big,g);} big.src=a.thumb; modal.scrollTop=0;}; r.appendChild(t);} var d=el('div'); d.appendChild(el('b',null,a.name)); d.appendChild(el('small',null,a.line)); r.appendChild(d); box.appendChild(r);});}
+    modal.classList.add('on'); modal.scrollTop=0; document.body.style.overflow='hidden';
+  }
+  document.querySelectorAll('.cr').forEach(function(b){b.addEventListener('click',function(){open(JSON.parse(b.dataset.cr));});});
+  document.querySelectorAll('.cr .img img').forEach(function(i){i.addEventListener('error',function(){i.remove();});});
+  modal.addEventListener('click',function(e){if(e.target===modal)close();});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
+  var nav=document.querySelector('.chips'), on=nav&&nav.querySelector('.on'); if(on)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-(nav.clientWidth-on.offsetWidth)/2;
+  // gráficos abrem mostrando os dias mais recentes
+  function toEnd(p){p.querySelectorAll('.bscroll').forEach(function(s){s.scrollLeft=s.scrollWidth;});}
+  var tabs=document.querySelectorAll('[data-tab]');
+  function show(k){tabs.forEach(function(t){t.classList.toggle('on',t.dataset.tab===k);}); document.querySelectorAll('[data-pane]').forEach(function(p){var on=p.dataset.pane===k; p.classList.toggle('on',on); if(on)toEnd(p);});}
+  tabs.forEach(function(t){t.addEventListener('click',function(){show(t.dataset.tab); try{sessionStorage.setItem('cr_tab',t.dataset.tab);}catch(e){}});});
+  var saved=null; try{saved=sessionStorage.getItem('cr_tab');}catch(e){}
+  if(saved&&document.querySelector('[data-tab="'+saved+'"]'))show(saved); else toEnd(document);
+  // atualização automática: a cada 5 minutos, só com a página visível e sem detalhe aberto
+  var loaded=Date.now();
+  function refresh(){if(!document.hidden&&!modal.classList.contains('on')&&Date.now()-loaded>=300000)location.reload();}
+  setInterval(refresh,30000); document.addEventListener('visibilitychange',refresh);
+})();
+</script>
+JS;
+
+    return rhPage($d, $css . $top . '<div class="actions" style="margin-top:12px">' . ($pdfUrl ? '<a class="main" href="' . h($pdfUrl) . '">Baixar PDF</a>' : '') . '</div>' . $b . $js, null, null, false);
+}
+
+function renderClientReportPdf(array $d) {
+    require_once __DIR__ . '/event_report_pdf.php';
+    $pdf = new ReportPdf($d);
+    $pdf->cover();
+    $pdf->newPage();
+    $pdf->section('Resumo', 'Os principais números do período. Investimento sem os impostos cobrados pela Meta.', 60);
+    $pdf->cards($d['main'], 4, 28);
+    if ($d['extra']) $pdf->cards($d['extra'], max(2, count($d['extra'])), 27);
+    $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
+    $pdf->cards($d['delivery'], min(5, max(2, count($d['delivery']))), 27);
+    if ($d['funnel']) {
+        $pdf->section('Caminho até a compra', 'Do clique no anúncio à compra concluída.', 40);
+        $rows = [];
+        foreach ($d['funnel'] as $s) $rows[] = ['cells' => [$s[0], rInt($s[1]), $s[2] ?: '—']];
+        $pdf->table([['Etapa', 90, 'L'], ['Quantidade', 34, 'R'], ['Aproveitamento', 58, 'R']], $rows);
+    }
+    if ($d['daily']) {
+        $pdf->section('Evolução dia a dia', 'Cada coluna mostra o valor do dia.', 72);
+        foreach (crSeries($d) as $k => $s) {
+            if (!in_array($k, ['revenue', 'spend', 'leads'])) continue;
+            $pts = array_map(function ($r) use ($k) { return [date('d/m', strtotime($r['date'])), $r['m'][$k]]; }, $d['daily']);
+            $pdf->bars($pts, $s[0] . ' por dia', $s[1], $s[2]);
+        }
+    }
+    if ($d['creatives']) {
+        $pdf->section('Criativos em destaque', 'Os anúncios com mais resultado no período.', 40);
+        $rows = [];
+        foreach ($d['creatives'] as $i => $c) $rows[] = [
+            'cells' => [($i + 1) . 'º ' . $c['ad_name'], rInt($c['purchases']), rMoney($c['revenue']), rInt($c['leads']), $c['roas'] > 0 ? rX($c['roas']) : '—', rMoney($c['spend'])],
+            'subs' => !empty($c['campaign_name']) ? [$c['campaign_name']] : [], 'colors' => [2 => $c['revenue'] > 0 ? 'revenue' : 'muted']];
+        $pdf->table([['Anúncio', 72, 'L'], ['Vendas', 16, 'R'], ['Faturamento', 32, 'R'], ['Leads', 14, 'R'], ['ROAS', 18, 'R'], ['Investimento', 30, 'R']], $rows);
+    }
+    if ($d['daily']) {
+        $pdf->section('Dia a dia', 'Do mais recente para o mais antigo.', 40);
+        $rows = [];
+        foreach (array_reverse($d['daily']) as $r) { $m = $r['m'];
+            $rows[] = ['cells' => [rDate($r['date']), rMoney($m['spend']), rInt($m['purchases']), rMoney($m['revenue']), $m['spend'] > 0 && $m['revenue'] > 0 ? rX($m['roas']) : '—', rInt($m['leads']), rInt($m['impressions'])], 'colors' => [3 => $m['revenue'] > 0 ? 'revenue' : 'muted']];
+        }
+        $t = $d['totals'];
+        $rows[] = ['total' => true, 'cells' => ['Total', rMoney($t['spend']), rInt($t['purchases']), rMoney($t['revenue']), $t['roas'] > 0 ? rX($t['roas']) : '—', rInt($t['leads']), rInt(array_sum(array_map(function ($r) { return $r['m']['impressions']; }, $d['daily'])))]];
+        $pdf->table([['Data', 28, 'L'], ['Investimento', 32, 'R'], ['Vendas', 18, 'R'], ['Faturamento', 36, 'R'], ['ROAS', 18, 'R'], ['Leads', 18, 'R'], ['Impressões', 32, 'R']], $rows);
+    }
+    if (!$d['daily'] && !$d['creatives']) $pdf->note('Ainda não há dados neste período.', 'gold');
+    $pdf->legend($d['glossary']);
+    return $pdf->Output('S');
+}

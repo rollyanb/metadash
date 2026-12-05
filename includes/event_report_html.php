@@ -41,7 +41,7 @@ function rhBars(array $daily, $key, $title, $color, $money = true) {
     return $o . '</div></div></div>';
 }
 
-function rhPage(array $d, $body, $pdfUrl, $htmlUrl) {
+function rhPage(array $d, $body, $pdfUrl, $htmlUrl, $cover = true) {
     $c = REPORT_COLORS; $vars = '';
     foreach ($c as $k => $v) $vars .= "--$k:$v;";
     $css = '';
@@ -130,7 +130,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:34px;borde
 }
 </style></head><body><div class="wrap">
 <?php if ($pdfUrl): ?><div class="actions"><a href="<?= h($htmlUrl) ?>">Salvar HTML</a><a class="main" href="<?= h($pdfUrl) ?>" target="_blank" rel="noopener">Baixar PDF</a></div><?php endif; ?>
-<div class="cover">
+<?php if ($cover): ?><div class="cover">
  <div class="brand">METADASH<span><?= h($d['typeLabel']) ?></span></div>
  <h1><?= h($d['name']) ?></h1>
  <div class="meta">
@@ -138,7 +138,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:34px;borde
   <div><span><?= h($i[0]) ?></span><?= h($i[1]) ?></div>
 <?php endforeach; ?>
  </div>
-</div>
+</div><?php endif; ?>
 <?= $body ?>
 <section><header><i>?</i><div><h2>Como ler este relatório</h2><p>Significado de cada número e de cada cor.</p></div></header>
 <div class="panel"><dl><?= $gl ?></dl><ul><?= $legend ?></ul></div></section>
