@@ -126,7 +126,7 @@ class ReportPdf extends tFPDF
         $this->draw('gold'); $this->SetLineWidth(.35); $this->Rect(8, 8, 194, 281, 'D');
         $this->at(20, 28, 'METADASH', 'black', 12, '#FFFFFF', 'L', 0, 1.4);
         $this->at(20, 34, 'Next Management', '', 8.5, '#B9D0CC');
-        $this->at(110, 28, strtoupper(str_replace(['ó','á'], ['Ó','Á'], $m['typeLabel'])), 'bold', 8.5, 'gold', 'R', 80, .5);
+        $this->at(110, 28, mb_strtoupper($m['typeLabel']), 'bold', 8.5, 'gold', 'R', 80, .5);
 
         $size = 34; $lines = $this->lines($m['name'], 168, 'serif', $size);
         while (count($lines) > 3 && $size > 20) { $size -= 3; $lines = $this->lines($m['name'], 168, 'serif', $size); }
@@ -134,7 +134,7 @@ class ReportPdf extends tFPDF
         foreach ($lines as $l) { $this->at(20, $y, $l, 'serif', $size, '#FFFFFF'); $y += $size * .43; }
 
         $y += 6;
-        $info = [['Período analisado', $m['period']], ['Data do evento', $m['eventDate']],
+        $info = $m['info'] ?? [['Período analisado', $m['period']], ['Data do evento', $m['eventDate']],
                  ['Contas de anúncio', $m['accounts'] ? implode(' · ', $m['accounts']) : 'Meta Ads'], ['Gerado em', $m['generated']]];
         foreach ($info as $i) {
             $this->at(20, $y, mb_strtoupper($i[0]), 'bold', 7, 'gold', 'L', 0, .35);
@@ -200,6 +200,7 @@ class ReportPdf extends tFPDF
      * Tabela com quebra de página e cabeçalho repetido.
      * $cols: [[título, largura, alinhamento]]. Linha: ['cells'=>[...], 'sub'=>?, 'colors'=>[i=>cor], 'total'=>bool]
      * A primeira coluna quebra em várias linhas.
+     * 'subs' => [linhas]: detalhes abaixo da primeira célula, na largura toda da tabela.
      */
     public function table(array $cols, array $rows, callable $onBreak = null) {
         $head = function () use ($cols) {
@@ -212,7 +213,10 @@ class ReportPdf extends tFPDF
         foreach ($rows as $n => $r) {
             $bold = !empty($r['total']);
             $first = $this->lines($r['cells'][0], $cols[0][1] - 5, $bold ? 'bold' : '', 7.8);
-            $h = max(7.4, count($first) * 3.7 + 3.6 + (isset($r['sub']) ? 3.4 : 0));
+            $subs = [];
+            foreach ($r['subs'] ?? [] as $s) foreach ($this->lines($s, self::W - 6, '', 6.5) as $l) $subs[] = $l;
+            // detalhes começam abaixo do nome, para não passar por cima das outras colunas
+            $h = max(7.4, count($first) * 3.7 + 3.6 + (isset($r['sub']) ? 3.4 : 0) + count($subs) * 3.3);
             // a linha de total nunca fica sozinha na página seguinte
             $need = $h + (!empty($rows[$n + 1]['total']) && $n + 2 === count($rows) ? 11 : 0);
             if ($this->y + $need > self::BOTTOM) { $this->newPage(); if ($onBreak) $onBreak(); $head(); }
@@ -221,6 +225,7 @@ class ReportPdf extends tFPDF
             $ty = $this->y + 4.8;
             foreach ($first as $l) { $this->at(self::L + 2.5, $ty, $l, $bold ? 'bold' : '', 7.8, 'ink'); $ty += 3.7; }
             if (isset($r['sub'])) $this->at(self::L + 2.5, $ty - .1, $r['sub'], '', 6.5, 'muted');
+            foreach ($subs as $l) { $this->at(self::L + 2.5, $ty - .2, $l, '', 6.5, 'muted'); $ty += 3.3; }
             $x = self::L + $cols[0][1];
             for ($i = 1; $i < count($cols); $i++) {
                 $this->fit($x + 1.5, $this->y + 4.8, $cols[$i][1] - 3, $r['cells'][$i], $bold ? 'bold' : '', 7.8, $r['colors'][$i] ?? 'ink', $cols[$i][2]);
@@ -282,7 +287,8 @@ class ReportPdf extends tFPDF
     }
 
     public function legend(array $glossary) {
-        $need = count(REPORT_COLOR_LEGEND) * 7 + 16; // glossário e cores ficam juntos
+        $colors = $this->meta['colorLegend'] ?? REPORT_COLOR_LEGEND;
+        $need = count($colors) * 7 + 16; // glossário e cores ficam juntos
         foreach ($glossary as $g) $need += count($this->lines($g[1], 128, '', 8.4)) * 4.2 + 4.4;
         $this->section('Como ler este relatório', 'Significado de cada número e de cada cor usada nas páginas anteriores.', $need);
         foreach ($glossary as $g) {
@@ -293,12 +299,12 @@ class ReportPdf extends tFPDF
             $yy = $this->y + 5; foreach ($lines as $l) { $this->at(self::L + 52, $yy, $l, '', 8.4, 'muted'); $yy += 4.2; }
             $this->y += $h; $this->rule(self::L, $this->y, self::W, 'line', .2);
         }
-        $this->y += 5; $this->ensure(count(REPORT_COLOR_LEGEND) * 7 + 12);
-        $h = count(REPORT_COLOR_LEGEND) * 7 + 11;
+        $this->y += 5; $this->ensure(count($colors) * 7 + 12);
+        $h = count($colors) * 7 + 11;
         $this->box(self::L, $this->y, self::W, $h, 3, 'card', 'line');
         $this->at(self::L + 5, $this->y + 7, 'CORES', 'bold', 7.5, 'accent', 'L', 0, .5);
         $yy = $this->y + 14;
-        foreach (REPORT_COLOR_LEGEND as $c) {
+        foreach ($colors as $c) {
             $this->box(self::L + 5, $yy - 3.2, 4, 4, 1, $c[0]);
             $this->at(self::L + 12, $yy, $c[1], 'bold', 8.2, 'ink');
             $this->at(self::L + 36, $yy, $c[2], '', 8.2, 'muted');

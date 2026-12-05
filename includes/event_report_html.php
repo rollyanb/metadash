@@ -22,6 +22,7 @@ function rhTable(array $cols, array $rows, $class = '') {
         foreach ($r['cells'] as $i => $v) {
             $o .= '<td' . (isset($r['colors'][$i]) ? ' class="c-' . h($r['colors'][$i]) . '"' : '') . ' data-l="' . h($cols[$i]) . '">' . h($v);
             if ($i === 0 && isset($r['sub'])) $o .= '<small>' . h($r['sub']) . '</small>';
+            if ($i === 0) foreach ($r['subs'] ?? [] as $s) $o .= '<small>' . h($s) . '</small>';
             $o .= '</td>';
         }
         $o .= '</tr>';
@@ -46,7 +47,7 @@ function rhPage(array $d, $body, $pdfUrl, $htmlUrl) {
     $css = '';
     foreach (['ink','revenue','alert','accent','spend','gold','muted'] as $k) $css .= ".c-$k{color:var(--$k)!important}.bg-$k{background:var(--$k)}";
     $legend = '';
-    foreach (REPORT_COLOR_LEGEND as $l) $legend .= '<li><span class="dot bg-' . $l[0] . '"></span><b>' . h($l[1]) . '</b> ' . h($l[2]) . '</li>';
+    foreach ($d['colorLegend'] ?? REPORT_COLOR_LEGEND as $l) $legend .= '<li><span class="dot bg-' . $l[0] . '"></span><b>' . h($l[1]) . '</b> ' . h($l[2]) . '</li>';
     $gl = '';
     foreach ($d['glossary'] as $g) $gl .= '<dt>' . h($g[0]) . '</dt><dd>' . h($g[1]) . '</dd>';
 
@@ -104,7 +105,7 @@ th{background:var(--brand);color:#fff;font-size:11px;text-align:right;padding:10
 th:first-child,td:first-child{text-align:left}
 td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
 td:first-child{overflow-wrap:anywhere}
-td small{display:block;color:var(--muted);font-size:10.5px}
+td small{display:block;color:var(--muted);font-size:10.5px;font-weight:400}
 tr.total td{background:var(--soft);font-weight:700;border-bottom:0}
 dl{display:grid;grid-template-columns:200px 1fr;gap:8px 16px}
 dt{font-weight:700}dd{color:var(--muted)}
@@ -133,10 +134,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:34px;borde
  <div class="brand">METADASH<span><?= h($d['typeLabel']) ?></span></div>
  <h1><?= h($d['name']) ?></h1>
  <div class="meta">
-  <div><span>Período analisado</span><?= h($d['period']) ?></div>
-  <div><span>Data do evento</span><?= h($d['eventDate']) ?></div>
-  <div><span>Contas de anúncio</span><?= h($d['accounts'] ? implode(' · ', $d['accounts']) : 'Meta Ads') ?></div>
-  <div><span>Gerado em</span><?= h($d['generated']) ?></div>
+<?php foreach ($d['info'] ?? [['Período analisado', $d['period']], ['Data do evento', $d['eventDate']], ['Contas de anúncio', $d['accounts'] ? implode(' · ', $d['accounts']) : 'Meta Ads'], ['Gerado em', $d['generated']]] as $i): ?>
+  <div><span><?= h($i[0]) ?></span><?= h($i[1]) ?></div>
+<?php endforeach; ?>
  </div>
 </div>
 <?= $body ?>

@@ -312,7 +312,9 @@ uasort($evCobranca, function ($a, $b) { return $b['total'] <=> $a['total']; });
 
 $nomeEvento = '';
 if ($eventFilter) {
-    foreach ($eventOptions as $eo) { if ((int)$eo['id'] === $eventFilter) { $nomeEvento = $eo['name']; break; } }
+    // consulta direta: a lista $eventOptions só é montada mais abaixo, na tela
+    $evRow = $db->fetch("SELECT name FROM events WHERE id = ?", [$eventFilter]);
+    $nomeEvento = $evRow['name'] ?? '';
 }
 
 $blocos = [];
@@ -422,321 +424,31 @@ $nomeArquivo = 'cobrancas'
 $nomeArquivo = strtolower(preg_replace('/-+/', '-', $nomeArquivo));
 
 // ════════════════════════════════════════════════════════════
-// RELATÓRIO IMPRIMÍVEL (HTML / PDF)
-//
-// Um documento só, três modos pelo mesmo endereço:
+// RELATÓRIO (PDF e tela)
 //   ?view=relatorio                  → abre na tela, com os botões
-//   ?view=relatorio&formato=html     → baixa o .html (sem botões)
-//   ?view=relatorio&formato=pdf      → abre e chama a impressão
-//
-// Não existe biblioteca de PDF no servidor (só pdfparser, que lê) e exec
-// está desabilitado, então o PDF sai da impressão do navegador. Isso é uma
-// vantagem aqui: HTML e PDF são literalmente o mesmo documento, com a mesma
-// paleta — era esse o pedido de "cor bem definida".
-//
-// O arquivo é autocontido de propósito: estilo embutido, fonte do sistema,
-// nada de echoThemeAssets() (que injeta o tema escuro e o script de CSRF).
-// Quem abrir o .html fora do painel, sem login, vê exatamente o mesmo.
+//   ?view=relatorio&formato=html     → baixa o .html
+//   ?view=relatorio&formato=pdf      → gera o PDF no servidor
+// Usa os mesmos dados, filtros e permissões calculados acima.
 // ════════════════════════════════════════════════════════════
 if (($_GET['view'] ?? '') === 'relatorio') {
-    $formato = $_GET['formato'] ?? '';
-    $obsTxt  = trim((string)($_GET['obs'] ?? ''));
-    $titulo  = 'Relatorio de cobrancas'
-             . ($nomeEvento !== '' ? ' - ' . $nomeEvento : '')
-             . ' - ' . date('d-m-Y', strtotime($dateStart)) . ' a ' . date('d-m-Y', strtotime($dateEnd));
-
-    if ($formato === 'html') {
-        header('Content-Type: text/html; charset=utf-8');
-        header('Content-Disposition: attachment; filename="'
-             . preg_replace('/[^A-Za-z0-9._-]+/', '-', $titulo) . '.html"');
-    }
-
-    // Contas da BM presentes no recorte
-    $contasBM = [];
-    foreach ($transactions as $t2) {
-        $k = $t2['account_id'];
-        $contasBM[$k]['nome']  = $t2['account_name'] ?? $k;
-        $contasBM[$k]['n']     = ($contasBM[$k]['n'] ?? 0) + 1;
-        $contasBM[$k]['valor'] = ($contasBM[$k]['valor'] ?? 0)
-                               + (in_array(strtoupper($t2['status']), ['FUNDED','REFUNDED']) ? 0 : (float)$t2['amount']);
-    }
-    uasort($contasBM, function ($a, $b) { return $b['valor'] <=> $a['valor']; });
-
-    $esc = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
-    $filtrosAtivos = [];
-    if ($cardFilter)     $filtrosAtivos[] = ['Cartão', 'final ' . $cardFilter];
-    if ($accountFilter)  $filtrosAtivos[] = ['Conta da BM', $accountFilter];
-    if ($statusFilter)   $filtrosAtivos[] = ['Status', $statusFilter];
-    if ($platformFilter) $filtrosAtivos[] = ['Plataforma', $platformFilter];
-    if ($searchId)       $filtrosAtivos[] = ['Busca por ID', $searchId];
-    if ($searchAmount)   $filtrosAtivos[] = ['Busca por valor', 'R$ ' . $searchAmount];
-    if ($nomeEvento !== '') $filtrosAtivos[] = ['Evento', $nomeEvento];
-    ?>
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= $esc($titulo) ?></title>
-<style>
-/* Paleta: cada cor tem UM significado, e nenhum dado depende só da cor —
-   vem sempre com rótulo e sinal. Fundo claro: o tema escuro do painel
-   vira mancha preta no papel. */
-:root{
-  --tinta:#1a1d23; --fraco:#6b7280; --linha:#dfe3e8; --faixa:#f7f8fa; --papel:#fff;
-  --marca:#1e3a8a;    /* azul: títulos e identidade do documento */
-  --cobranca:#1a1d23; /* preto: dinheiro cobrado, o caso normal */
-  --credito:#15803d;  /* verde: entrada de crédito (+) */
-  --estorno:#b45309;  /* âmbar: devolução (−) */
-  --imposto:#b91c1c;  /* vermelho: impostos */
-  --evento:#6d28d9;   /* roxo: parte atribuída ao evento */
-}
-*{box-sizing:border-box}
-body{margin:0;padding:22px;background:var(--papel);color:var(--tinta);
-     font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
-     font-size:13px;line-height:1.5}
-.folha{max-width:860px;margin:0 auto}
-h1{font-size:21px;margin:0 0 4px;color:var(--marca)}
-.sub{color:var(--fraco);font-size:12.5px;margin-bottom:20px}
-.bloco{border:1px solid var(--linha);border-radius:9px;margin-bottom:16px;overflow:hidden;break-inside:avoid}
-.bloco > h2{margin:0;padding:9px 14px;font-size:13px;background:var(--faixa);
-            border-bottom:1px solid var(--linha);color:var(--marca)}
-.bloco > .dica{margin:0;padding:7px 14px 0;font-size:11.5px;color:var(--fraco)}
-.bloco > .corpo{padding:11px 14px}
-table{width:100%;border-collapse:collapse}
-th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;
-   color:var(--fraco);border-bottom:1px solid var(--linha);padding:6px 8px;font-weight:600}
-td{padding:6px 8px;border-bottom:1px solid var(--linha);vertical-align:top}
-tr:last-child td{border-bottom:0}
-.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.id{font-size:10px;color:var(--fraco);word-break:break-all}
-.linha-par{background:var(--faixa)}
-.v-cobranca{color:var(--cobranca);font-weight:600}
-.v-credito{color:var(--credito);font-weight:600}
-.v-estorno{color:var(--estorno);font-weight:600}
-.v-imposto{color:var(--imposto);font-weight:600}
-.v-evento{color:var(--evento);font-weight:600}
-.total{border-top:2px solid var(--tinta);font-weight:700}
-.legenda{display:flex;gap:7px;align-items:flex-start;margin-bottom:6px;font-size:12px}
-.tag{flex:0 0 auto;border:1px solid currentColor;border-radius:4px;padding:0 6px;font-size:10.5px;font-weight:700}
-.aviso{border:1px solid var(--estorno);border-left-width:4px;border-radius:7px;
-       padding:9px 13px;margin-bottom:16px;color:var(--estorno);font-size:12.5px;break-inside:avoid}
-.acoes{display:flex;gap:9px;margin-bottom:18px;flex-wrap:wrap}
-.acoes button,.acoes a{font:inherit;font-size:12.5px;font-weight:600;padding:7px 15px;border-radius:7px;
-       border:1px solid var(--marca);background:var(--marca);color:#fff;cursor:pointer;text-decoration:none}
-.acoes .sec{background:#fff;color:var(--marca)}
-.rodape{margin-top:20px;padding-top:11px;border-top:1px solid var(--linha);
-        font-size:11px;color:var(--fraco);break-inside:avoid}
-.obs{white-space:pre-wrap}
-@page{size:A4;margin:12mm}
-@media print{
-  body{padding:0}
-  .acoes{display:none}
-  thead{display:table-header-group}
-  tr,.bloco{break-inside:avoid}
-  /* Safari não imprime fundo sem o usuário marcar a opção, então o
-     significado vive na cor do texto e na borda, não no preenchimento. */
-  -webkit-print-color-adjust:exact; print-color-adjust:exact;
-}
-</style>
-</head>
-<body>
-<div class="folha">
-
-<?php if ($formato !== 'html'): ?>
-  <div class="acoes">
-    <button type="button" onclick="window.print()">Salvar em PDF</button>
-    <a class="sec" href="<?= $esc('?' . http_build_query(array_merge($_GET, ['formato' => 'html']))) ?>">Baixar HTML</a>
-    <a class="sec" href="<?= $esc('?' . http_build_query(array_diff_key($_GET, ['view'=>1,'formato'=>1,'obs'=>1]))) ?>">Voltar</a>
-  </div>
-<?php endif; ?>
-
-  <h1>Relatório de cobranças</h1>
-  <div class="sub">
-    <?= $nomeEvento !== '' ? $esc($nomeEvento) . ' &middot; ' : '' ?>
-    <?php if ($hasSearch): ?>
-      Todas as datas (busca por <?= $searchId !== '' ? 'ID' : 'valor' ?>)
-    <?php else: ?>
-      <?= date('d/m/Y', strtotime($dateStart)) ?> a <?= date('d/m/Y', strtotime($dateEnd)) ?>
-    <?php endif; ?>
-    &middot; emitido em <?= date('d/m/Y H:i') ?>
-  </div>
-
-<?php if ($linhasCarregadas >= 500): ?>
-  <div class="aviso"><strong>Relatório possivelmente incompleto.</strong>
-  O período atingiu o teto de 500 cobranças carregadas. Reduza o intervalo de datas
-  e gere de novo para garantir que nada ficou de fora.</div>
-<?php endif; ?>
-
-  <div class="bloco">
-    <h2>Como ler este relatório</h2>
-    <div class="corpo">
-      <div class="legenda"><span class="tag v-cobranca">COBRANÇA</span>
-        <span>Dinheiro efetivamente cobrado no cartão ou debitado do saldo da conta. É o que soma no total.</span></div>
-      <div class="legenda"><span class="tag v-credito">+ CRÉDITO</span>
-        <span>Depósito que <em>entrou</em> na conta (PIX ou boleto). Não é gasto, por isso fica fora do total cobrado.</span></div>
-      <div class="legenda"><span class="tag v-estorno">− ESTORNO</span>
-        <span>Valor devolvido pela plataforma. Também fica fora do total, e aparece com sinal negativo.</span></div>
-      <div class="legenda"><span class="tag v-imposto">IMPOSTO</span>
-        <span>Tributo da fatura, rateado entre os eventos na proporção da mídia de cada um.</span></div>
-      <div class="legenda"><span class="tag v-evento">EVENTO</span>
-        <span>A fatia da cobrança atribuída ao evento: mídia + a parte dos impostos. É o valor a cobrar do cliente.</span></div>
-      <p style="margin:11px 0 0;font-size:11.5px;color:var(--fraco)">
-        Atenção a três coisas diferentes que o painel chama de crédito:
-        <strong>crédito adicionado</strong> é depósito na conta;
-        <strong>pago com crédito</strong> é cobrança debitada desse saldo, e conta como gasto;
-        <strong>crédito para anúncio</strong> é o nome de uma forma de pagamento no filtro.
-      </p>
-    </div>
-  </div>
-
-<?php if ($filtrosAtivos): ?>
-  <div class="bloco">
-    <h2>Filtros aplicados</h2>
-    <p class="dica">O relatório cobre apenas o que passou por estes filtros. Fora deles existem outras cobranças.</p>
-    <div class="corpo"><table>
-      <?php foreach ($filtrosAtivos as $fa): ?>
-      <tr><td style="color:var(--fraco);width:150px"><?= $esc($fa[0]) ?></td><td><?= $esc($fa[1]) ?></td></tr>
-      <?php endforeach; ?>
-    </table></div>
-  </div>
-<?php endif; ?>
-
-  <div class="bloco">
-    <h2>Resumo financeiro</h2>
-    <p class="dica">Total cobrado é a soma das cobranças. Créditos e estornos ficam de fora dele e vão listados à parte.</p>
-    <div class="corpo"><table>
-      <tr><td>Cobranças no período</td><td class="num"><?= count($transactions) ?></td></tr>
-      <tr><td>Total cobrado</td><td class="num v-cobranca">R$ <?= number_format($totalAmount,2,',','.') ?></td></tr>
-      <?php if ($totalFunded > 0): ?>
-      <tr><td>Crédito adicionado à conta (entrada)</td><td class="num v-credito">+ R$ <?= number_format($totalFunded,2,',','.') ?></td></tr>
-      <?php endif; ?>
-      <?php if ($totalRefunded > 0): ?>
-      <tr><td>Estornos recebidos</td><td class="num v-estorno">− R$ <?= number_format($totalRefunded,2,',','.') ?></td></tr>
-      <?php endif; ?>
-    </table></div>
-  </div>
-
-<?php if ($evCobranca): ?>
-  <div class="bloco">
-    <h2>Atribuído ao evento</h2>
-    <p class="dica">Mídia é o gasto das campanhas do evento. O imposto da fatura é rateado na proporção dessa mídia.
-       Total a cobrar = mídia + imposto.</p>
-    <div class="corpo"><table>
-      <thead><tr><th>Evento</th><th class="num">Mídia</th><th class="num">Impostos</th><th class="num">Total a cobrar</th></tr></thead>
-      <tbody>
-      <?php $sm=0;$si=0;$st=0; foreach ($evCobranca as $ev): $sm+=$ev['midia'];$si+=$ev['imposto'];$st+=$ev['total']; ?>
-        <tr>
-          <td><?= $esc($ev['name']) ?><div style="font-size:11px;color:var(--fraco)"><?= $ev['linhas'] ?> cobrança(s)</div></td>
-          <td class="num">R$ <?= number_format($ev['midia'],2,',','.') ?></td>
-          <td class="num v-imposto"><?= $ev['imposto'] > 0.005 ? 'R$ '.number_format($ev['imposto'],2,',','.') : '—' ?></td>
-          <td class="num v-evento">R$ <?= number_format($ev['total'],2,',','.') ?></td>
-        </tr>
-      <?php endforeach; ?>
-        <tr class="total"><td>Total</td>
-          <td class="num">R$ <?= number_format($sm,2,',','.') ?></td>
-          <td class="num v-imposto">R$ <?= number_format($si,2,',','.') ?></td>
-          <td class="num v-evento">R$ <?= number_format($st,2,',','.') ?></td></tr>
-      </tbody>
-    </table></div>
-  </div>
-<?php endif; ?>
-
-<?php if (!empty($totalByCard)): ?>
-  <div class="bloco">
-    <h2>Cartões e formas de pagamento</h2>
-    <p class="dica">Como cada cobrança foi paga. "Crédito da conta" é débito do saldo, não cartão.</p>
-    <div class="corpo"><table>
-      <thead><tr><th>Forma de pagamento</th><th class="num">Valor</th><th class="num">Participação</th></tr></thead>
-      <tbody>
-      <?php foreach ($totalByCard as $cn => $cv): ?>
-        <tr><td><?= $esc($cn) ?></td>
-            <td class="num v-cobranca">R$ <?= number_format($cv,2,',','.') ?></td>
-            <td class="num"><?= $totalAmount>0 ? number_format($cv/$totalAmount*100,1,',','.') : '0,0' ?>%</td></tr>
-      <?php endforeach; ?>
-        <tr class="total"><td>Total</td><td class="num">R$ <?= number_format($totalAmount,2,',','.') ?></td><td class="num">100%</td></tr>
-      </tbody>
-    </table></div>
-  </div>
-<?php endif; ?>
-
-<?php if ($contasBM): ?>
-  <div class="bloco">
-    <h2>Contas de anúncio</h2>
-    <p class="dica">Contas do Business Manager que originaram as cobranças deste recorte.</p>
-    <div class="corpo"><table>
-      <thead><tr><th>Conta</th><th class="num">Cobranças</th><th class="num">Valor</th></tr></thead>
-      <tbody>
-      <?php foreach ($contasBM as $aid => $c): ?>
-        <tr><td><?= $esc($c['nome']) ?><div class="id"><?= $esc($aid) ?></div></td>
-            <td class="num"><?= $c['n'] ?></td>
-            <td class="num v-cobranca">R$ <?= number_format($c['valor'],2,',','.') ?></td></tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table></div>
-  </div>
-<?php endif; ?>
-
-  <div class="bloco">
-    <h2>Detalhamento das cobranças</h2>
-    <p class="dica">Uma linha por cobrança, na ordem da mais recente. A coluna Evento mostra a fatia a cobrar do cliente.</p>
-    <div class="corpo"><table>
-      <thead><tr><th>Data</th><th>Conta</th><th>Pagamento</th><th class="num">Valor</th><th>Situação</th><th>Evento</th></tr></thead>
-      <tbody>
-      <?php if (!$transactions): ?>
-        <tr><td colspan="6" style="color:var(--fraco)">Nenhuma cobrança no período com estes filtros.</td></tr>
-      <?php endif; ?>
-      <?php $i=0; foreach ($transactions as $idx => $t2): $i++;
-        $up = strtoupper($t2['status']);
-        if (temCartao($t2['card_display']))  $pg = $t2['card_display'];
-        elseif ($up === 'FUNDED')            $pg = 'Depósito de crédito';
-        elseif ($up === 'REFUNDED')          $pg = 'Estorno';
-        else                                 $pg = 'Crédito da conta';
-        $cls = $up === 'FUNDED' ? 'v-credito' : ($up === 'REFUNDED' ? 'v-estorno' : 'v-cobranca');
-        $sig = $up === 'FUNDED' ? '+ ' : ($up === 'REFUNDED' ? '− ' : '');
-      ?>
-        <tr class="<?= $i % 2 === 0 ? 'linha-par' : '' ?>">
-          <td style="white-space:nowrap"><?= $t2['transaction_date'] ? date('d/m/Y', strtotime($t2['transaction_date'])) : '—' ?>
-            <div style="font-size:11px;color:var(--fraco)"><?= $t2['transaction_date'] ? date('H:i', strtotime($t2['transaction_date'])) : '' ?></div></td>
-          <td><?= $esc($t2['account_name'] ?? $t2['account_id']) ?>
-            <div class="id"><?= $esc($t2['transaction_id'] ?? '') ?></div></td>
-          <td><?= $esc($pg) ?></td>
-          <td class="num <?= $cls ?>"><?= $sig ?>R$ <?= number_format(abs($t2['amount']),2,',','.') ?></td>
-          <td><?= $esc(statusLabel($t2['status'])) ?></td>
-          <td>
-            <?php $temEv = false; foreach ($txEvents[$idx] ?? [] as $eid => $ev):
-              if ($eventFilter && $eid !== $eventFilter) continue; $temEv = true;
-              $imp = $ev['imposto'] ?? 0; ?>
-              <div><span class="v-evento">R$ <?= number_format($ev['total'] ?? $ev['value'],2,',','.') ?></span>
-                <div style="font-size:11px;color:var(--fraco)"><?= $esc($ev['name']) ?><?php
-                  if ($imp > 0.005) echo '<br>mídia ' . number_format($ev['value'],2,',','.')
-                                       . ' + imp. ' . number_format($imp,2,',','.'); ?></div></div>
-            <?php endforeach; if (!$temEv): ?><span style="color:var(--fraco)">—</span><?php endif; ?>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table></div>
-  </div>
-
-<?php if ($obsTxt !== ''): ?>
-  <div class="bloco">
-    <h2>Observações gerais</h2>
-    <div class="corpo obs"><?= $esc($obsTxt) ?></div>
-  </div>
-<?php endif; ?>
-
-  <div class="rodape">
-    MetaDash &middot; gerado em <?= date('d/m/Y \à\s H:i') ?> &middot;
-    <?= count($transactions) ?> cobrança(s) &middot; total cobrado R$ <?= number_format($totalAmount,2,',','.') ?>
-  </div>
-</div>
-<?php if ($formato === 'pdf'): ?>
-<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 250); });</script>
-<?php endif; ?>
-</body>
-</html>
-<?php
+    require_once __DIR__ . '/includes/billing_report.php';
+    $filtros = [];
+    if ($cardFilter)     $filtros[] = ['Cartão', 'final ' . $cardFilter];
+    if ($accountFilter)  $filtros[] = ['Conta', $accountFilter];
+    if ($statusFilter)   $filtros[] = ['Status', $statusFilter];
+    if ($platformFilter) $filtros[] = ['Plataforma', $platformFilter];
+    if ($searchId)       $filtros[] = ['Busca por ID', $searchId];
+    if ($searchAmount)   $filtros[] = ['Busca por valor', 'R$ ' . $searchAmount];
+    sendBillingReport(billingReportData([
+        'periodo' => $hasSearch ? 'Todas as datas (busca)'
+                   : date('d/m/Y', strtotime($dateStart)) . ' a ' . date('d/m/Y', strtotime($dateEnd)),
+        'evento' => (string)$nomeEvento, 'eventId' => (int)$eventFilter, 'filtros' => $filtros,
+        'transactions' => $transactions, 'txEvents' => $txEvents, 'txMeta' => $txMeta,
+        'evCobranca' => $evCobranca, 'totalByCard' => $totalByCard,
+        'totalAmount' => $totalAmount, 'totalFunded' => $totalFunded, 'totalRefunded' => $totalRefunded,
+        'truncado' => $linhasCarregadas >= 500,
+        'obs' => mb_substr(trim((string)($_GET['obs'] ?? '')), 0, 2000),
+    ]), $_GET);
     exit;
 }
 ?>
@@ -1074,13 +786,13 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
     <div class="exp-head">
       <span class="exp-title">📄 Exportar cobranças</span>
       <span style="flex:1"></span>
-      <button type="button" class="exp-btn" id="expPdf">🖨️ PDF</button>
-      <button type="button" class="exp-btn" id="expHtml">🌐 HTML</button>
+      <button type="button" class="exp-btn" id="expPdf">📄 PDF</button>
+      <button type="button" class="exp-btn" id="expHtml">🌐 Tela</button>
       <button type="button" class="exp-btn" id="expCopiarTudo">📋 Copiar tudo</button>
       <button type="button" class="exp-btn" id="expBaixar">⬇️ Baixar .txt</button>
       <button type="button" class="exp-btn" id="expToggle">Mostrar</button>
     </div>
-    <div class="exp-sub"><b>PDF</b> e <b>HTML</b> abrem um relatório completo e imprimível, com os filtros atuais, blocos explicados e cores de significado fixo.
+    <div class="exp-sub"><b>PDF</b> gera o arquivo pronto e <b>Tela</b> abre o mesmo relatório no navegador (com opção de salvar em HTML), sempre com os filtros atuais.
       <b>Copiar</b> e <b>.txt</b> dão o mesmo conteúdo em texto puro, para colar no WhatsApp ou e-mail.</div>
     <div id="expCorpo" style="display:none">
       <div style="margin-bottom:12px">
