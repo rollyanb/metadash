@@ -408,7 +408,7 @@ function renderEvents() {
     }
     var acoes = IS_ADMIN ? '<button type="button" class="ev-act" title="Duplicar" aria-label="Duplicar evento" onclick="event.preventDefault();duplicateEvent('+Number(e.id)+',nomeEvento('+Number(e.id)+'))">📋</button>'
       +'<button type="button" class="ev-act" title="Excluir" aria-label="Excluir evento" onclick="event.preventDefault();deleteEvent('+Number(e.id)+',nomeEvento('+Number(e.id)+'))">🗑️</button>' : '';
-    return '<a class="ev-card" data-event-id="'+e.id+'" href="event.php?id='+e.id+'">'
+    return '<a class="ev-card" data-event-id="'+e.id+'" href="event?id='+e.id+'">'
       +'<div class="ev-top"><div class="ev-id"><div class="ev-name">'+esc(e.name)+'</div><div class="ev-date">'+evDate+'</div></div>'+dias+'</div>'
       +(chips?'<div class="ev-meta">'+chips+'</div>':'')
       +corpo

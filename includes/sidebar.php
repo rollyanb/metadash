@@ -42,7 +42,14 @@ $icOut    = '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke=
 $icBell   = '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M7.5 1.5a4.5 4.5 0 0 1 4.5 4.5c0 3 1 4 1 4H2s1-1 1-4A4.5 4.5 0 0 1 7.5 1.5z"/><line x1="5.5" y1="12" x2="9.5" y2="12"/></svg>';
 $icPush   = '<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="7.5" cy="7.5" r="6"/><line x1="7.5" y1="4.5" x2="7.5" y2="7.5"/><circle cx="7.5" cy="10" r=".5" fill="currentColor"/></svg>';
 
+function urlLimpa($h) {
+    $h = preg_replace('~(^|/)index\.php$~', '$1', $h);
+    $h = preg_replace('~\.php(?=$|\?)~', '', $h);
+    return $h === '' ? './' : $h;
+}
+
 function navItem($label, $href, $icon, $active) {
+    $href = urlLimpa($href);
     $cls = $active ? 'nav-item active' : 'nav-item';
     return '<a href="'.htmlspecialchars($href).'" class="'.$cls.'">'.$icon.'<span style="flex:1">'.htmlspecialchars($label).'</span></a>';
 }
@@ -129,7 +136,7 @@ function navItem($label, $href, $icon, $active) {
       <span class="toggle-icon"><?= $themeIcon ?></span>
       <span class="toggle-label"><?= $themeLabel ?></span>
     </button>
-    <a href="<?= $sidebarBase ?>logout.php" class="nav-item">
+    <a href="<?= $sidebarBase ?>logout" class="nav-item">
       <?= $icOut ?> Sair
     </a>
   </div>
@@ -143,7 +150,7 @@ function navItem($label, $href, $icon, $active) {
   $bt[] = ['events','events.php','Eventos',$icEvent];
   if ($isAdmin || $isChefe || $isFinanc) $bt[] = ['transactions','transactions.php','Transações',$icTrans];
   foreach ($bt as $b): ?>
-  <a href="<?= htmlspecialchars($sidebarBase.$b[1]) ?>" class="<?= $currentPage===$b[0]?'on':'' ?>"><?= $b[3] ?><span><?= $b[2] ?></span></a>
+  <a href="<?= htmlspecialchars(urlLimpa($sidebarBase.$b[1])) ?>" class="<?= $currentPage===$b[0]?'on':'' ?>"><?= $b[3] ?><span><?= $b[2] ?></span></a>
   <?php endforeach; ?>
   <button type="button" id="mobMore" class="<?= in_array($currentPage, array_column($bt,0)) ? '' : 'on' ?>"><?= $icResume ?><span>Mais</span></button>
 </nav>

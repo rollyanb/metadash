@@ -168,7 +168,7 @@ $currentPage = 'events';
 require __DIR__ . '/includes/sidebar.php';
 ?>
 <main class="main">
-  <a class="back-link" href="events.php">← Voltar aos eventos</a>
+  <a class="back-link" href="events">← Voltar aos eventos</a>
 
   <div class="ev-header" id="evHeader">
     <div style="color:var(--mt2)">Carregando...</div>

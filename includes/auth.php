@@ -15,7 +15,7 @@ class Auth {
             // Tenta restaurar sessão via cookie "manter-me logado"
             if (!self::tryRememberToken()) {
                 $base = self::baseUrl();
-                header('Location: ' . $base . '/login.php');
+                header('Location: ' . $base . '/login');
                 exit;
             }
         }
@@ -25,7 +25,7 @@ class Auth {
     public static function requireAdmin() {
         self::requireLogin();
         if (!self::isAdmin()) {
-            header('Location: ' . self::baseUrl() . '/index.php');
+            header('Location: ' . self::baseUrl() . '/');
             exit;
         }
     }

@@ -469,7 +469,7 @@ require __DIR__ . '/includes/sidebar.php';
 
       <?php endif; ?>
       <div class="card-footer">
-        <a href="event.php?id=<?= $ev['id'] ?>" style="color:var(--ac);text-decoration:none;font-weight:600">Abrir evento →</a>
+        <a href="event?id=<?= $ev['id'] ?>" style="color:var(--ac);text-decoration:none;font-weight:600">Abrir evento →</a>
         <span></span>
       </div>
     </div>

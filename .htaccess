@@ -1,0 +1,31 @@
+# MetaDash — URLs sem ".php"
+Options -MultiViews
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /
+
+# pastas internas nunca são acessadas pelo navegador
+RewriteRule ^(config|includes|migrations)(/|$) - [F,L]
+
+# /index.php -> /
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{THE_REQUEST} \s/+index\.php[\s?]
+RewriteRule ^ / [R=302,L]
+
+# /pagina.php -> /pagina  (só GET/HEAD; formulários não são redirecionados; api e cron ficam como estão)
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{REQUEST_URI} !^/(api|cron)/
+RewriteCond %{THE_REQUEST} \s/+([^?\s]+)\.php[\s?]
+RewriteRule ^ /%1 [R=302,L]
+
+# /pagina/ -> /pagina
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{DOCUMENT_ROOT}/$1.php -f
+RewriteRule ^(.+)/$ /$1 [R=302,L]
+
+# /pagina -> pagina.php (interno, o endereço não muda)
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+)$ $1.php [L]
+</IfModule>
