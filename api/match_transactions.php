@@ -26,7 +26,7 @@ $currentYear = date('Y');
 
 // ── PARSE DAS LINHAS ─────────────────────────────────────────
 // Formato A: "21 de mai. 2026 FACEBK* RFXY3PMVD2 - R$ 608,14"
-// Formato B: "07/05 FACEBK *J924MNMPY2 3.415,83"
+// Formato B: "07/05 FACEBK *J924MNMPY2 3.415,83" ou "12/11/2026\tFACEBK* MAAX\tR$ 63,56"
 $lines = preg_split('/\r\n|\r|\n/', $raw);
 $items = [];
 
@@ -53,11 +53,13 @@ foreach ($lines as $line) {
         }
     }
     // ── Formato B: "DD/MM ... X.XXX,XX" (sem ano, sem R$) ──
-    elseif (preg_match('/^(\d{2})\/(\d{2})\s+/', $line, $dm)) {
-        $day   = $dm[1];
-        $month = $dm[2];
-        $dateStr = "{$day}/{$month}";
-        $dateSql = "{$currentYear}-{$month}-{$day}";
+    // (aceita também "DD/MM/AAAA", como vem no extrato copiado do banco)
+    elseif (preg_match('/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+/', $line, $dm)) {
+        $day   = str_pad($dm[1], 2, '0', STR_PAD_LEFT);
+        $month = str_pad($dm[2], 2, '0', STR_PAD_LEFT);
+        $year  = !empty($dm[3]) ? (strlen($dm[3]) === 2 ? '20' . $dm[3] : $dm[3]) : $currentYear;
+        $dateStr = "{$day}/{$month}" . (!empty($dm[3]) ? "/{$year}" : '');
+        $dateSql = "{$year}-{$month}-{$day}";
 
         // Valor: último número no formato X.XXX,XX (ou X,XX) da linha
         if (preg_match('/([\d.]*\d,\d{2})\s*$/', $line, $am)) {
