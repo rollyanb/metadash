@@ -8,7 +8,7 @@ require_once __DIR__ . '/event_report_html.php';
 // Legenda própria: aqui nada é "resultado", então não há verde nem vermelho.
 const BILLING_COLOR_LEGEND = [
     ['ink',    'Grafite',  'Valores: cobranças, créditos (sinal +) e estornos (sinal -)'],
-    ['accent', 'Petróleo', 'Valor a cobrar do cliente (fatia do evento) e títulos'],
+    ['accent', 'Azul',     'Valor a cobrar do cliente (fatia do evento) e títulos'],
     ['gold',   'Dourado',  'Acabamento; não indica resultado'],
 ];
 

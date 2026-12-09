@@ -10,7 +10,7 @@ const CLIENT_COLOR_LEGEND = [
     ['spend',   'Grafite',  'Investimento e demais números'],
     ['revenue', 'Verde',    'Faturamento e retorno positivo'],
     ['alert',   'Vermelho', 'Apenas retorno (ROI) negativo'],
-    ['accent',  'Petróleo', 'Títulos, botões e gráfico de leads'],
+    ['accent',  'Azul',     'Títulos, botões e gráfico de leads'],
     ['gold',    'Dourado',  'Acabamento; não indica resultado'],
 ];
 
