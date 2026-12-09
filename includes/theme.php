@@ -149,20 +149,21 @@ body {
 
 /* ── STAT BAR ────────────────────────────────────────── */
 .stat-bar {
-  display: flex; background: var(--sf);
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); row-gap: 18px; overflow: hidden; background: var(--sf);
   border: 1px solid var(--bd); border-radius: 14px;
-  padding: 16px 4px; margin-bottom: 26px;
+  padding: 16px 0; margin-bottom: 26px;
 }
 .stat-item {
   flex: 1; min-width: 0; padding: 2px 16px;
 }
-.stat-item + .stat-item { border-left: 1px solid var(--bd); }
+.stat-item { box-shadow: -1px 0 0 var(--bd); } /* divisor também quando quebra de linha */
 .stat-label {
   font-size: 11px; text-transform: uppercase;
   letter-spacing: .08em; color: var(--mt); font-weight: 600;
   margin-bottom: 8px;
 }
 .stat-value {
+  display: flex; flex-wrap: wrap; align-items: baseline; white-space: nowrap; /* o valor não quebra; o selo de variação desce */
   font-family: 'JetBrains Mono', monospace;
   font-size: 20px; font-weight: 600;
   letter-spacing: -.02em; line-height: 1.1;
@@ -374,8 +375,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 @media (max-width: 768px) {
   .main { margin-left: 0 !important; padding: 72px 16px 24px; }
   .main::after { content:''; display:block; height:calc(84px + env(safe-area-inset-bottom)); }
-  .stat-bar { flex-wrap: wrap; }
-  .stat-item { min-width: 45%; }
+  .stat-bar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .stat-value { font-size: 17px; }
   .cards-grid { grid-template-columns: 1fr; }
   input[type="text"], input[type="date"], input[type="number"], input[type="password"], input[type="email"], select, textarea { font-size:16px; min-height:44px; }
   .mob-topbar {
