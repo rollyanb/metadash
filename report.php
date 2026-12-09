@@ -11,7 +11,7 @@ function showError($title, $msg) {
     header('X-Robots-Tag: noindex, nofollow');
     echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>' . htmlspecialchars($title) . ' — MetaDash</title>
-    <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Lato,system-ui,sans-serif;background:#FAF6EF;color:#16302F;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}.box{text-align:center;max-width:400px;background:#fff;border:1px solid #E9E2D5;border-top:4px solid #0F3D3A;border-radius:18px;padding:34px 28px}.ttl{font-size:21px;font-weight:700;margin-bottom:10px}.msg{color:#62736F;font-size:14px;line-height:1.7}</style>
+    <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Lato,system-ui,sans-serif;background:#FAF6EF;color:#172033;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}.box{text-align:center;max-width:400px;background:#fff;border:1px solid #E9E2D5;border-top:4px solid #16285C;border-radius:18px;padding:34px 28px}.ttl{font-size:21px;font-weight:700;margin-bottom:10px}.msg{color:#667085;font-size:14px;line-height:1.7}</style>
     </head><body><div class="box"><div class="ttl">' . htmlspecialchars($title) . '</div><div class="msg">' . htmlspecialchars($msg) . '</div></div></body></html>';
     exit;
 }

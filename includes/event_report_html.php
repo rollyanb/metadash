@@ -61,7 +61,7 @@ function rhPage(array $d, $body, $pdfUrl, $htmlUrl, $cover = true) {
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Lato,system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5;font-size:14px}
 .wrap{max-width:960px;margin:0 auto;padding:20px 16px 48px}
-.cover{background:var(--brand);color:#fff;border-radius:22px;padding:34px 30px 28px;position:relative;box-shadow:0 18px 40px rgba(15,61,58,.22)}
+.cover{background:var(--brand);color:#fff;border-radius:22px;padding:34px 30px 28px;position:relative;box-shadow:0 18px 40px rgba(22,40,92,.22)}
 .cover:before{content:"";position:absolute;inset:9px;border:1px solid var(--gold);border-radius:15px;pointer-events:none;opacity:.7}
 .cover>*{position:relative}
 .brand{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:900;letter-spacing:4px;font-size:12px}

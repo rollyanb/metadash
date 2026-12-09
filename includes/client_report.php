@@ -142,11 +142,11 @@ function crCreativeMetrics(array $c) {
 
 function renderClientReportHtml(array $d, array $periods, $current, $pdfUrl) {
     $css = '<style>
-.top{background:var(--brand);color:#fff;border-radius:20px;padding:20px;border:1px solid var(--brand);position:relative;box-shadow:0 14px 32px rgba(15,61,58,.2)}
+.top{background:var(--brand);color:#fff;border-radius:20px;padding:20px;border:1px solid var(--brand);position:relative;box-shadow:0 14px 32px rgba(22,40,92,.2)}
 .top .brand{display:flex;justify-content:space-between;gap:10px;font-weight:900;letter-spacing:4px;font-size:11px}
 .top .brand span{color:var(--gold);letter-spacing:1.5px;text-transform:uppercase}
 .top h1{margin:14px 0 8px;font-size:clamp(24px,6vw,38px)}
-.top .when{font-size:12px;color:#d5e3e0}.top .when b{color:#fff}
+.top .when{font-size:12px;color:#dbe3fb}.top .when b{color:#fff}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 2px;scrollbar-width:none}.tabs{scrollbar-width:none}.chips::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
 .chips a,.tabs button{flex:none;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 12.5px Lato,sans-serif;text-decoration:none;cursor:pointer}
 .chips a.on,.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}

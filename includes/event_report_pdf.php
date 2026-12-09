@@ -103,8 +103,8 @@ class ReportPdf extends tFPDF
         $this->fill('gold');  $this->Rect(0, 17, 210, .6, 'F');
         $this->at(self::L, 10.8, 'METADASH', 'black', 8, '#FFFFFF', 'L', 0, .6);
         $this->fit(48, 8.2, 96, $this->meta['name'], 'bold', 8.5, '#FFFFFF');
-        $this->at(48, 12.8, $this->meta['typeLabel'], '', 7, '#B9D0CC');
-        $this->at(146, 8.2, 'Período', '', 7, '#B9D0CC', 'R', 50);
+        $this->at(48, 12.8, $this->meta['typeLabel'], '', 7, '#BFCBF0');
+        $this->at(146, 8.2, 'Período', '', 7, '#BFCBF0', 'R', 50);
         $this->at(146, 12.8, $this->meta['period'], 'bold', 8, '#FFFFFF', 'R', 50);
         $this->SetY(26);
     }
@@ -125,7 +125,7 @@ class ReportPdf extends tFPDF
         $this->fill('brand'); $this->Rect(0, 0, 210, 297, 'F');
         $this->draw('gold'); $this->SetLineWidth(.35); $this->Rect(8, 8, 194, 281, 'D');
         $this->at(20, 28, 'METADASH', 'black', 12, '#FFFFFF', 'L', 0, 1.4);
-        $this->at(20, 34, 'Next Management', '', 8.5, '#B9D0CC');
+        $this->at(20, 34, 'Next Management', '', 8.5, '#BFCBF0');
         $this->at(110, 28, mb_strtoupper($m['typeLabel']), 'bold', 8.5, 'gold', 'R', 80, .5);
 
         $size = 34; $lines = $this->lines($m['name'], 168, 'serif', $size);
