@@ -11,7 +11,7 @@
 .evn-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .evn-tiles .evn-btn{flex-direction:column;justify-content:center;text-align:center;min-height:88px;padding:12px 6px;background:var(--sf);box-shadow:var(--sh);border:1px solid var(--bd);border-radius:16px;font-size:12.5px}
 .evn-tiles .evn-btn svg{width:26px;height:26px;color:var(--ac)}
-html.theme-dark .evn-tiles .evn-btn svg{color:#4fc2b6}
+html.theme-dark .evn-tiles .evn-btn svg{color:#8aa6ff}
 .evn-tiles .evn-btn.on{border:2px solid var(--ac)}
 .evn-side,.evn-hub{display:none}
 .evn-pick{width:100%;display:flex;align-items:center;gap:12px;background:var(--sf);border:1px solid var(--bd);box-shadow:var(--sh);border-radius:16px;padding:12px 16px;margin-bottom:14px;min-height:56px;font:700 15px 'Inter',system-ui,sans-serif;color:var(--tx);cursor:pointer;text-align:left}

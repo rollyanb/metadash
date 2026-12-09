@@ -6,7 +6,8 @@
 .st-badge{border-radius:99px}.st-funded{background:rgba(23,117,79,.12);color:var(--gn)}
 .btn-filter,.btn-clear{border-radius:12px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
 .exp-btn{border-radius:10px;min-height:36px;background:var(--sf)}
-.summary-row .summary-item:first-child{background:#0f5e5a;border-color:#0f5e5a}
+.summary-row .summary-item:first-child{background:var(--ac);border-color:var(--ac)}
+html.theme-dark .summary-row .summary-item:first-child{background:#3f68ee;border-color:#3f68ee}
 .summary-row .summary-item:first-child .s-label{color:rgba(255,255,255,.8)}
 .summary-row .summary-item:first-child .s-value{color:#fff !important;font-size:24px}
 .s-value{font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums}

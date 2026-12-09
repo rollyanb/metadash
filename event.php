@@ -1497,7 +1497,7 @@ function cardPerfil(id, itens, titulo, opts) {
   var visiveis = aberto ? lista : lista.slice(0, limite);
   var ocultos  = lista.length - visiveis.length;
 
-  var cores = ['#17807a','#34d399','#fbbf24','#f87171','#a78bfa','#22d3ee','#f0abfc','#60a5fa','#4ade80','#fb923c'];
+  var cores = ['#2f5bea','#34d399','#fbbf24','#f87171','#a78bfa','#22d3ee','#f0abfc','#60a5fa','#4ade80','#fb923c'];
   var maiorValor = Math.max.apply(null, lista.map(function(i){ return i[campo]; }));
   var rotOrdem = ordem === 'maior' ? '↓ maior' : (ordem === 'menor' ? '↑ menor' : '≡ ordem natural');
 

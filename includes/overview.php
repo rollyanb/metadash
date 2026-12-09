@@ -46,7 +46,7 @@ $ovPct = $ovVerba > 0 ? round($ovGasto / $ovVerba * 100) : 0;
 .ov{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:24px}
 .ov-c{background:var(--sf);border:1px solid var(--bd);border-radius:20px;padding:18px;box-shadow:var(--sh);min-width:0}
 .ov-c h2{font-size:13px;font-weight:600;color:var(--mt2);margin:0 0 12px;display:flex;justify-content:space-between;gap:8px}
-.ov-hero{background:#0f5e5a;color:#fff;border:0}.ov-hero h2,.ov-hero small{color:rgba(255,255,255,.82)}
+.ov-hero{background:var(--ac);color:#fff;border:0}.ov-hero h2,.ov-hero small{color:rgba(255,255,255,.82)}
 .ov-big{font-size:32px;font-weight:700;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums}
 .ov small{display:block;font-size:12.5px;color:var(--mt2)}.ov .ov-hero small{color:rgba(255,255,255,.82)}
 .ov-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.2)}
@@ -60,7 +60,7 @@ $ovPct = $ovVerba > 0 ? round($ovGasto / $ovVerba * 100) : 0;
 .ov-between{display:flex;justify-content:space-between;gap:10px}
 .ov-list{list-style:none;margin:0;padding:0}.ov-list li{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--bd)}.ov-list li:last-child{border:0;padding-bottom:0}
 .ov-av{width:40px;height:40px;border-radius:13px;background:var(--s2);color:var(--ac);display:grid;place-items:center;font-weight:700;flex:none}
-html.theme-dark .ov-av{color:#4fc2b6}
+html.theme-dark .ov-av{color:#8aa6ff}html.theme-dark .ov-hero{background:#3f68ee}
 .ov-list .g{flex:1;min-width:0}.ov-list b{font-size:14px}.ov-list .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:520px){.ov-dw{flex-direction:column}.ov-leg{width:100%;flex:none}.ov-donut{width:150px}}
 @media(min-width:900px){.ov{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-w{grid-column:1/-1}}

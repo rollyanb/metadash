@@ -43,7 +43,7 @@ if ($isAdmin) {
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{max-width:100%;overflow-x:hidden}
-:root{--ac:#17807a;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
+:root{--ac:#2f5bea;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
 
 /* sidebar desktop */

@@ -75,7 +75,7 @@ body.privado .btn-privado { background:rgba(232,114,90,.12);border-color:rgba(23
 .ev-lot-name{font-size:13px;font-weight:600}
 .ev-foot{display:flex;align-items:center;gap:8px;margin-top:auto}
 .ev-open{flex:1;font-size:13px;font-weight:700;color:var(--ac)}
-html.theme-dark .ev-open{color:#4fc2b6}
+html.theme-dark .ev-open{color:#8aa6ff}
 .ev-act{min-width:42px;height:42px;border-radius:12px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);cursor:pointer;font-size:15px}
 .ev-act:hover{background:var(--s2)}
 

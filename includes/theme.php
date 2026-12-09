@@ -360,6 +360,9 @@ select option { background: var(--sf); color: var(--tx); }
 .btn-p,.btn-primary,.btn-filter{background:var(--ac) !important;border-color:var(--ac) !important;color:#fff !important}
 .nav-item.active,.nav-item.active:hover{background:var(--ac);color:#fff}
 .progress-fill{background:var(--ac)}
+/* escuro: fundos com texto branco usam azul mais fechado (contraste 4,5:1+); o --ac claro fica para texto e linhas */
+html.theme-dark .btn-p,html.theme-dark .btn-primary,html.theme-dark .btn-filter{background:#3f68ee !important;border-color:#3f68ee !important}
+html.theme-dark .nav-item.active,html.theme-dark .nav-item.active:hover,html.theme-dark .sidebar > .nav-item.active{background:#3f68ee;color:#fff}
 button:focus-visible,a:focus-visible,[role=button]:focus-visible,summary:focus-visible{outline:3px solid var(--co);outline-offset:2px}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--co);outline-offset:1px}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}}

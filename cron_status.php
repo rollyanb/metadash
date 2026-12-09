@@ -50,7 +50,7 @@ if (!empty($logs) && !empty($logs[0]['ran_at'])) {
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--ac:#17807a;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
+:root{--ac:#2f5bea;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
 .sidebar{width:240px;min-height:100vh;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:24px 16px;position:fixed;top:0;left:0;bottom:0}
 .logo{display:flex;align-items:center;gap:10px;padding:8px 12px 28px;border-bottom:1px solid var(--bd);margin-bottom:20px}

@@ -121,7 +121,7 @@ try {
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-:root { --accent:#17807a; --accent2:#a78bfa; --green:#34d399; --red:#f87171; --yellow:#fbbf24; }
+:root { --accent:#2f5bea; --accent2:#a78bfa; --green:#34d399; --red:#f87171; --yellow:#fbbf24; }
 body { font-family:'DM Sans',sans-serif; background:var(--bg,#07070f); color:var(--tx,#ededf5); min-height:100vh; display:flex; }
 .sidebar { width:240px; min-height:100vh; background:var(--sf,#0f0f1a); border-right:1px solid var(--bd,rgba(255,255,255,.07)); display:flex; flex-direction:column; padding:24px 16px; position:fixed; top:0; left:0; bottom:0; }
 .logo { display:flex; align-items:center; gap:10px; padding:8px 12px 28px; border-bottom:1px solid var(--bd,rgba(255,255,255,.07)); margin-bottom:20px; }
