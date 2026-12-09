@@ -171,6 +171,22 @@ function renderClientReportHtml(array $d, array $periods, $current, $pdfUrl) {
 #modal .as img{width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:zoom-in}
 #modal .as small{display:block;color:var(--muted)}
 #modal h4{font:400 17px "DM Serif Display",serif;margin-top:14px}
+/* direção A (Papel): hierarquia, tabela leve, leitura */
+.top{padding:26px 24px 22px}
+.top:before{content:"";position:absolute;inset:8px;border:1px solid var(--gold);border-radius:13px;opacity:.55;pointer-events:none}
+.top>*{position:relative}
+section header{align-items:center;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+h2{font-size:24px}
+.card b{font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.card small{font-size:11.5px}
+.mets span,.fun small{font-size:11.5px}
+.col em{font-size:10.5px}
+th{background:var(--soft);color:var(--muted);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--line)}
+.chips a,.tabs button{min-height:40px;display:inline-flex;align-items:center}
+.cr{transition:box-shadow .15s,transform .15s}.cr:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(40,35,20,.1)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.chips,.tabs,.actions,#modal{display:none!important}.pane{display:block}.card,.chart,.panel,.cr,tr{break-inside:avoid}.top,th,.bar i,.bars span{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(max-width:700px){.wrap{padding:12px 12px 40px}.cards{grid-template-columns:1fr 1fr;gap:9px}.card{padding:12px}.card b{font-size:18px}section{margin-top:28px}.crs{grid-template-columns:1fr}}
 </style>';
 
