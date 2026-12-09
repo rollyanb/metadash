@@ -127,7 +127,7 @@ if ($action === 'get_performance') {
 
         // Gráfico dia a dia
         $daily = $db->fetchAll("
-            SELECT snapshot_date, SUM(spend) as spend, SUM(purchases) as purchases, SUM(leads) as leads
+            SELECT snapshot_date, SUM(spend) as spend, SUM(purchases) as purchases, SUM(leads) as leads, SUM(revenue) as revenue
             FROM campaign_snapshots
             WHERE campaign_id IN ({$ph})
               AND snapshot_date BETWEEN ? AND ?
@@ -151,7 +151,7 @@ if ($action === 'get_performance') {
         }
 
         $daily = $db->fetchAll("
-            SELECT snapshot_date, SUM(spend) as spend, SUM(purchases) as purchases, SUM(leads) as leads
+            SELECT snapshot_date, SUM(spend) as spend, SUM(purchases) as purchases, SUM(leads) as leads, SUM(revenue) as revenue
             FROM conversion_snapshots
             WHERE account_id IN ($aph) AND snapshot_date BETWEEN ? AND ?
             GROUP BY snapshot_date ORDER BY snapshot_date ASC

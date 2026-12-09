@@ -176,6 +176,36 @@ if ($isAdmin) {
 $view = $_GET['v'] ?? (count($myEvents) ? 'eventos' : 'contas');
 if (!in_array($view, ['eventos', 'contas'])) $view = 'eventos';
 
+// Série diária (14 dias, inclui hoje) do total das contas visíveis, para sparklines.
+// Mesma regra de sumByAccount(), aplicada por conta e dia. Dia sem registro não gera ponto.
+$sparkContas = [];
+$sparkIni = date('Y-m-d', strtotime('-13 days'));
+foreach ($db->fetchAll("
+    SELECT d.snapshot_date AS date,
+           SUM(COALESCE(NULLIF(cs.spend, 0), ss.spend, 0)) AS spend,
+           SUM(COALESCE(cs.revenue, 0))   AS revenue,
+           SUM(COALESCE(cs.purchases, 0)) AS purchases,
+           SUM(COALESCE(cs.leads, 0))     AS leads
+    FROM (SELECT account_id, snapshot_date FROM spend_snapshots WHERE snapshot_date BETWEEN ? AND ?
+          UNION
+          SELECT account_id, snapshot_date FROM conversion_snapshots WHERE snapshot_date BETWEEN ? AND ?) d
+    JOIN ad_accounts a ON a.account_id = d.account_id
+    LEFT JOIN (SELECT account_id, snapshot_date, SUM(spend) spend FROM spend_snapshots
+               WHERE snapshot_date BETWEEN ? AND ? GROUP BY account_id, snapshot_date) ss
+           ON ss.account_id = d.account_id AND ss.snapshot_date = d.snapshot_date
+    LEFT JOIN (SELECT account_id, snapshot_date, SUM(spend) spend, SUM(purchases) purchases,
+                      SUM(leads) leads, SUM(revenue) revenue
+               FROM conversion_snapshots WHERE snapshot_date BETWEEN ? AND ?
+               GROUP BY account_id, snapshot_date) cs
+           ON cs.account_id = d.account_id AND cs.snapshot_date = d.snapshot_date
+    WHERE a.status != 'inactive' {$accountWhere}
+    GROUP BY d.snapshot_date
+    ORDER BY d.snapshot_date
+", array_merge([$sparkIni, $today, $sparkIni, $today, $sparkIni, $today, $sparkIni, $today], $accountParams)) as $r) {
+    $sparkContas[] = ['date' => $r['date'], 'spend' => (float)$r['spend'], 'revenue' => (float)$r['revenue'],
+                      'purchases' => (int)$r['purchases'], 'leads' => (int)$r['leads']];
+}
+
 $eventCards = [];
 if ($view === 'eventos' && $myEvents) {
     $d7  = date('Y-m-d', strtotime('-6 days'));

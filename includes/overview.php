@@ -9,6 +9,8 @@ $ovVar   = $ovBase > 0 ? round(($ovHoje['spend'] - $ovBase) / $ovBase * 100) : n
 
 $ovIds = array_map('intval', array_column($myEvents, 'id'));
 $ovMes = []; $ovObj = []; $ovGasto = 0; $ovVerba = 0; $ovComVerba = 0;
+// [event_id => [{date, spend}]] dos últimos 14 dias (inclui hoje); dia sem registro não gera ponto.
+$sparkEventos = [];
 if ($ovIds) {
     $ph = implode(',', array_fill(0, count($ovIds), '?'));
     $ini = date('Y-m-01'); $fim = date('Y-m-d');
@@ -22,6 +24,12 @@ if ($ovIds) {
         JOIN campaign_snapshots cs ON cs.campaign_id = ec.campaign_id AND cs.snapshot_date BETWEEN ? AND ?
         WHERE ec.event_id IN ($ph) GROUP BY o HAVING v > 0 ORDER BY v DESC",
         array_merge([$ini, $fim], $ovIds));
+    foreach ($db->fetchAll("SELECT ec.event_id, cs.snapshot_date, SUM(cs.spend) v FROM event_campaigns ec
+        JOIN campaign_snapshots cs ON cs.campaign_id = ec.campaign_id AND cs.snapshot_date BETWEEN ? AND ?
+        WHERE ec.event_id IN ($ph) GROUP BY ec.event_id, cs.snapshot_date ORDER BY cs.snapshot_date",
+        array_merge([date('Y-m-d', strtotime('-13 days')), $fim], $ovIds)) as $r) {
+        $sparkEventos[(int)$r['event_id']][] = ['date' => $r['snapshot_date'], 'spend' => (float)$r['v']];
+    }
     foreach ($myEvents as $ev) {
         if ((float)$ev['budget'] <= 0) continue;
         $r = $db->fetch("SELECT SUM(cs.spend) v FROM event_campaigns ec
