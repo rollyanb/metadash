@@ -101,7 +101,7 @@ h3{font-family:'DM Serif Display',serif;font-weight:400;font-size:18px;margin:18
 .col em{display:block;font-style:normal;font-size:9.5px;color:var(--muted);white-space:nowrap;margin-top:5px}
 .scroll{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
-th{background:var(--brand);color:#fff;font-size:11px;text-align:right;padding:10px}
+th{background:var(--soft);color:var(--muted);font-size:11px;text-align:right;padding:10px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
 td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
 td:first-child{overflow-wrap:anywhere}
@@ -113,6 +113,14 @@ ul{list-style:none;margin-top:16px;border-top:1px solid var(--line);padding-top:
 ul b{color:var(--ink);margin-right:6px}
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:34px;border-top:1px solid var(--line);padding-top:16px}
 <?= $css ?>
+/* direção A (Papel): hierarquia e leitura */
+section header{align-items:center;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+h2{font-size:24px}
+.card b{font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.card small{font-size:11.5px}
+td small{font-size:11px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media print{.actions{display:none}.card,.chart,.panel,tr{break-inside:avoid}.cover,th,.bars span,.track-h span,section header i{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media(max-width:700px){
  .scroll{background:none;border:0;overflow:visible}
  thead{display:none}table,tbody,tr,td{display:block;width:100%}

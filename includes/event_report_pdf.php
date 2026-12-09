@@ -164,6 +164,7 @@ class ReportPdf extends tFPDF
         $this->at(self::L + 14, $y + 7.2, $title, 'serif', 16, 'accent');
         $yy = $y + 15;
         foreach ($lines as $l) { $this->at(self::L + 14, $yy, $l, '', 8.6, 'muted'); $yy += 4.2; }
+        $this->rule(self::L, $yy - 2.2, self::W, 'line', .2);
         $this->y = $yy + 1;
     }
 
@@ -204,9 +205,10 @@ class ReportPdf extends tFPDF
      */
     public function table(array $cols, array $rows, callable $onBreak = null) {
         $head = function () use ($cols) {
-            $this->box(self::L, $this->y, self::W, 8, 1.8, 'brand');
+            $this->box(self::L, $this->y, self::W, 8, 1.8, 'soft');
+            $this->rule(self::L, $this->y + 7.8, self::W, 'gold', .3);
             $x = self::L;
-            foreach ($cols as $c) { $this->at($x + 2.5, $this->y + 5.2, $c[0], 'bold', 7, '#FFFFFF', $c[2], $c[1] - 5); $x += $c[1]; }
+            foreach ($cols as $c) { $this->at($x + 2.5, $this->y + 5.2, $c[0], 'bold', 7, 'muted', $c[2], $c[1] - 5); $x += $c[1]; }
             $this->y += 8.6;
         };
         $this->ensure(10 + min(count($rows), 8) * 7.8); $head(); // não começa tabela com poucas linhas no pé
