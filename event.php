@@ -1049,6 +1049,30 @@ loadEvent();
 
 // ── PERFORMANCE ───────────────────────────────────────────────
 var perfLoaded = false;
+// Sparkline do período mostrado. Dia sem registro não vira zero: a linha é interrompida.
+function sparkJs(pontos) {
+  var p = pontos.filter(function (x) { return x.v !== null && isFinite(x.v); })
+    .map(function (x) { return { d: Math.round(Date.parse(x.data + 'T00:00:00Z') / 86400000), v: x.v }; })
+    .sort(function (a, b) { return a.d - b.d; });
+  return function (cor, nome) {
+    if (p.length < 2) return '';
+    var total = Math.max(1, p[p.length - 1].d - p[0].d);
+    var vals = p.map(function (x) { return x.v; });
+    var min = Math.min(0, Math.min.apply(null, vals)), amp = (Math.max.apply(null, vals) - min) || 1;
+    var segs = [[]];
+    p.forEach(function (x, i) {
+      if (i && x.d - p[i - 1].d > 1) segs.push([]);
+      segs[segs.length - 1].push([(2 + (x.d - p[0].d) / total * 116).toFixed(1), (26 - (x.v - min) / amp * 24).toFixed(1)]);
+    });
+    var svg = segs.map(function (s) {
+      return s.length === 1
+        ? '<circle cx="' + s[0][0] + '" cy="' + s[0][1] + '" r="1.8" fill="' + cor + '"/>'
+        : '<polyline points="' + s.join(' ') + '" fill="none" stroke="' + cor + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+    }).join('');
+    return '<svg class="md-spark sensivel" style="margin:6px auto 0" viewBox="0 0 120 28" role="img" aria-label="' + nome + ' por dia no período">' + svg + '</svg>';
+  };
+}
+
 async function loadPerformance() {
   if (perfLoaded) return;
   perfLoaded = true;
@@ -1096,11 +1120,16 @@ async function loadPerformance() {
     }
 
     // KPIs
+    var serie = function (f) { return sparkJs((d.daily || []).map(function (x) { return { data: x.snapshot_date, v: f(x) }; })); };
+    var spG = serie(function (x) { return parseFloat(x.spend) || 0; });
+    var spC = serie(function (x) { return parseFloat(x.purchases) || 0; });
+    var spF = serie(function (x) { return x.revenue == null ? null : parseFloat(x.revenue); });
+    var spR = serie(function (x) { var s = parseFloat(x.spend) || 0; return s > 0 && x.revenue != null ? parseFloat(x.revenue) / s : null; });
     html += '<div class="kpi-row">';
-    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--rd)">R$'+fmtN(spend)+'</div><div class="kpi-box-lbl">Gasto total</div></div>';
-    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--gn)">'+purch+'</div><div class="kpi-box-lbl">Compras</div></div>';
-    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--gn)">R$'+fmtN(revenue)+'</div><div class="kpi-box-lbl">Faturado</div></div>';
-    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--ac)">'+roas+'x</div><div class="kpi-box-lbl">ROAS</div></div>';
+    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--rd)">R$'+fmtN(spend)+'</div><div class="kpi-box-lbl">Gasto total</div>'+spG('var(--rd)', 'Gasto total')+'</div>';
+    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--gn)">'+purch+'</div><div class="kpi-box-lbl">Compras</div>'+spC('var(--gn)', 'Compras')+'</div>';
+    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--gn)">R$'+fmtN(revenue)+'</div><div class="kpi-box-lbl">Faturado</div>'+spF('var(--gn)', 'Faturado')+'</div>';
+    html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--ac)">'+roas+'x</div><div class="kpi-box-lbl">ROAS</div>'+spR('var(--ac)', 'ROAS')+'</div>';
     html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--yw)">'+roi+'%</div><div class="kpi-box-lbl">ROI</div></div>';
     if (cpa > 0) html += '<div class="kpi-box"><div class="kpi-box-val" style="color:var(--yw)">R$'+fmtN(cpa)+'</div><div class="kpi-box-lbl">Custo/compra</div></div>';
     if (leads > 0) html += '<div class="kpi-box"><div class="kpi-box-val" style="color:#e8725a">'+leads+'</div><div class="kpi-box-lbl">Leads</div></div>';

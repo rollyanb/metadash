@@ -360,6 +360,8 @@ select option { background: var(--sf); color: var(--tx); }
 .btn-p,.btn-primary,.btn-filter{background:var(--ac) !important;border-color:var(--ac) !important;color:#fff !important}
 .nav-item.active,.nav-item.active:hover{background:var(--ac);color:#fff}
 .progress-fill{background:var(--ac)}
+.md-spark{display:block;width:100%;max-width:140px;height:28px}
+.md-spark-box{margin-top:6px}.md-spark-box span{display:block;font-size:10.5px;color:var(--mt)}
 /* escuro: fundos com texto branco usam azul mais fechado (contraste 4,5:1+); o --ac claro fica para texto e linhas */
 html.theme-dark .btn-p,html.theme-dark .btn-primary,html.theme-dark .btn-filter{background:#3f68ee !important;border-color:#3f68ee !important}
 html.theme-dark .nav-item.active,html.theme-dark .nav-item.active:hover,html.theme-dark .sidebar > .nav-item.active{background:#3f68ee;color:#fff}

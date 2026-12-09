@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
+require_once __DIR__ . '/includes/spark.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/meta_api.php';
 
@@ -422,12 +423,8 @@ require __DIR__ . '/includes/sidebar.php';
       $dCor = $daysLeft <= 7 ? '#f87171' : ($daysLeft <= 14 ? 'var(--yw)' : 'var(--mt2)');
       $barCor = $pct >= 95 ? '#f87171' : ($pct >= 75 ? 'var(--yw)' : 'var(--ac)');
       // sparkline
-      $spark = '';
-      if ($c['spark'] && max($c['spark']) > 0) {
-          $mx = max($c['spark']); $pts = [];
-          foreach ($c['spark'] as $i => $v) { $pts[] = round($i * (100/6), 1) . ',' . round(26 - ($v / $mx) * 22, 1); }
-          $spark = '<svg width="100" height="28" viewBox="0 0 100 28" style="display:block"><polyline fill="none" stroke="var(--ac)" stroke-width="1.6" points="' . implode(' ', $pts) . '"/></svg>';
-      }
+      $serie = array_column($sparkEventos[(int)$ev['id']] ?? [], 'spend', 'date');
+      $spark = mdSpark($serie, 'var(--ac)', 'Gasto por dia nos últimos 14 dias', date('Y-m-d', strtotime('-13 days')), date('Y-m-d'));
       $gap = ($c['paid'] !== null) ? $c['spend'] - $c['paid'] : null;
     ?>
     <div class="card">
@@ -462,6 +459,8 @@ require __DIR__ . '/includes/sidebar.php';
       </div>
       <?php endif; ?>
       <?php endif; ?>
+
+      <?php if ($spark): ?><div class="md-spark-box"><?= $spark ?><span>gasto · 14 dias</span></div><?php endif; ?>
 
       <div class="card-metrics">
         <div><div class="metric-label">Gasto (campanha)</div><div class="metric-value red">R$ <?= number_format($c['spend'],0,',','.') ?></div></div>
@@ -509,34 +508,50 @@ require __DIR__ . '/includes/sidebar.php';
   <?php else: /* ══ VISÃO CONTAS ══ */ ?>
 
   <!-- Stat bar -->
+  <?php
+    // tendência dos últimos 14 dias (independe do período escolhido)
+    $spDe = date('Y-m-d', strtotime('-13 days')); $spAte = date('Y-m-d');
+    $sp = function ($valor, $cor, $nome) use ($sparkContas, $spDe, $spAte) {
+        $pts = [];
+        foreach ($sparkContas as $r) { $v = $valor($r); if ($v !== null) $pts[$r['date']] = $v; }
+        $svg = mdSpark($pts, $cor, $nome . ' por dia nos últimos 14 dias', $spDe, $spAte);
+        return $svg ? '<div class="md-spark-box">' . $svg . '<span>14 dias</span></div>' : '';
+    };
+  ?>
   <?php if ($totToday['spend'] > 0 || $totToday['leads'] > 0): ?>
   <div class="stat-bar">
     <div class="stat-item">
       <div class="stat-label">Gasto Total</div>
       <div class="stat-value red"><?= fmtR($totToday['spend']) ?><?= deltaBadge($totToday['spend'], $totPrev['spend'], 0, $prevScale) ?></div>
+      <?= $sp(function ($r) { return $r['spend']; }, 'var(--mt2)', 'Gasto') ?>
     </div>
     <?php if ($totToday['revenue'] > 0): ?>
     <div class="stat-item">
       <div class="stat-label">Faturamento</div>
       <div class="stat-value green"><?= fmtR($totToday['revenue']) ?><?= deltaBadge($totToday['revenue'], $totPrev['revenue'], 1, $prevScale) ?></div>
+      <?= $sp(function ($r) { return $r['revenue']; }, 'var(--gn)', 'Faturamento') ?>
     </div>
     <div class="stat-item">
       <div class="stat-label">ROAS</div>
       <div class="stat-value blue"><?= $totToday['roas'] ?>x<?= deltaBadge($totToday['roas'], $totPrev['roas'], 1, 1.0) ?></div>
+      <?= $sp(function ($r) { return $r['spend'] > 0 ? $r['revenue'] / $r['spend'] : null; }, 'var(--ac)', 'ROAS') ?>
     </div>
     <div class="stat-item">
       <div class="stat-label">ROI</div>
       <div class="stat-value <?= $totToday['roi'] >= 0 ? 'green' : 'red' ?>"><?= $totToday['roi'] ?>%<?= deltaBadge($totToday['roi'], $totPrev['roi'], 1, 1.0) ?></div>
+      <?= $sp(function ($r) { return $r['spend'] > 0 ? ($r['revenue'] - $r['spend']) / $r['spend'] * 100 : null; }, 'var(--ac)', 'ROI') ?>
     </div>
     <div class="stat-item">
       <div class="stat-label">Compras</div>
       <div class="stat-value"><?= fmtN($totToday['purchases']) ?><?= deltaBadge($totToday['purchases'], $totPrev['purchases'], 1, $prevScale) ?></div>
+      <?= $sp(function ($r) { return $r['purchases']; }, 'var(--ac)', 'Compras') ?>
     </div>
     <?php endif; ?>
     <?php if ($totToday['leads'] > 0): ?>
     <div class="stat-item">
       <div class="stat-label">Leads</div>
       <div class="stat-value"><?= fmtN($totToday['leads']) ?><?= deltaBadge($totToday['leads'], $totPrev['leads'], 1, $prevScale) ?></div>
+      <?= $sp(function ($r) { return $r['leads']; }, 'var(--ac)', 'Leads') ?>
     </div>
     <?php endif; ?>
   </div>
