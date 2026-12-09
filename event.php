@@ -26,7 +26,7 @@ html,body{max-width:100%;overflow-x:hidden}
 .back-link{display:inline-flex;align-items:center;gap:6px;color:var(--mt2);text-decoration:none;font-size:13px;margin-bottom:16px;transition:color .15s}
 .back-link:hover{color:var(--ac)}
 .ev-header{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:24px;margin-bottom:20px}
-.ev-title{font-family:'Inter',sans-serif;font-size:24px;font-weight:900;margin-bottom:8px}
+.ev-title{font-family:'Inter',sans-serif;font-size:26px;font-weight:700;letter-spacing:-.025em;line-height:1.2;margin-bottom:8px}
 .ev-info{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .ev-info-item{font-size:13px;color:var(--mt2);display:flex;align-items:center;gap:5px}
 .ev-info-item strong{color:var(--tx)}
@@ -50,7 +50,7 @@ html,body{max-width:100%;overflow-x:hidden}
 .task-group{margin-bottom:24px}
 .task-group-title{font-family:'Inter',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--mt2);margin-bottom:10px;display:flex;align-items:center;gap:8px}
 .task-item{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:8px;display:flex;align-items:center;gap:12px;transition:border-color .15s}
-.task-item:hover{border-color:rgba(23,128,122,.3)}
+.task-item:hover{border-color:color-mix(in srgb,var(--ac) 35%,transparent)}
 .task-check{width:20px;height:20px;border-radius:6px;border:2px solid var(--bd);cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .15s}
 .task-check.done{background:var(--gn);border-color:var(--gn)}
 .task-check.doing{background:var(--yw);border-color:var(--yw)}
@@ -123,15 +123,15 @@ html,body{max-width:100%;overflow-x:hidden}
 .add-row{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px dashed var(--bd);border-radius:10px;color:var(--mt2);cursor:pointer;font-size:13px;transition:all .15s;margin-top:8px}
 .add-row:hover{border-color:var(--ac);color:var(--ac)}
 
-.budget-bar{height:10px;background:rgba(255,255,255,.06);border-radius:5px;overflow:hidden;margin:10px 0}
+.budget-bar{height:10px;background:var(--s3);border-radius:5px;overflow:hidden;margin:10px 0}
 .budget-fill{height:100%;border-radius:5px;transition:width .6s}
 .budget-fill.ok{background:linear-gradient(90deg,var(--gn),var(--ac))}
 .budget-fill.warn{background:linear-gradient(90deg,var(--yw),var(--or))}
 .budget-fill.over{background:linear-gradient(90deg,var(--or),var(--rd))}
 .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
-.kpi-box{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:16px;text-align:center;min-width:0}
-.kpi-box-val{font-family:'Inter',sans-serif;font-size:18px;font-weight:800;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kpi-box-lbl{font-size:11px;color:var(--mt2);text-transform:uppercase;letter-spacing:.6px}
+.kpi-box{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:16px;text-align:center;min-width:0;box-shadow:var(--sh)}
+.kpi-box-val{font-family:'Inter',sans-serif;font-size:20px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;font-weight:700;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-box-lbl{font-size:11px;color:var(--mt);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
 .camp-item{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px 16px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
 .camp-status{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .camp-active{background:var(--gn)}
@@ -147,11 +147,17 @@ html,body{max-width:100%;overflow-x:hidden}
 .chart-col{display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;width:40px}
 .chart-bar{background:var(--ac);border-radius:3px 3px 0 0;min-height:4px;width:30px}
 .chart-bar:hover{background:linear-gradient(180deg,var(--gn),var(--ac))}
-.chart-lbl{font-size:9px;color:var(--mt2);white-space:nowrap;text-align:center}
+.chart-lbl{font-size:10.5px;color:var(--mt2);white-space:nowrap;text-align:center}
+
+/* classes que substituem style="" repetidos (mesmo resultado) */
+.u-sub{font-size:11px !important;color:var(--mt) !important}
+.u-lbl{display:block !important;font-size:10.5px !important;color:var(--mt) !important;margin-bottom:3px !important}
+.u-cap{font-size:10px !important;color:var(--mt) !important;text-transform:uppercase !important}
 
 @media(max-width:768px){
   .main{margin-left:0 !important;padding:72px 16px 24px !important;max-width:100vw !important}
-  .ev-title{font-size:18px}
+  .ev-title{font-size:20px}
+  .kpi-box-val{font-size:17px}
   .tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
   .tab{white-space:nowrap;flex-shrink:0}
   .form-row{grid-template-columns:1fr}
@@ -254,11 +260,11 @@ require __DIR__ . '/includes/sidebar.php';
         <div class="card-title">➕ Lançar um dia</div>
         <div style="display:flex;gap:9px;align-items:flex-end;flex-wrap:wrap">
           <div>
-            <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">Data</label>
+            <label class="u-lbl">Data</label>
             <input type="date" id="vdData" style="font-size:13px;padding:7px 9px">
           </div>
           <div style="width:110px">
-            <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">Vendas no dia</label>
+            <label class="u-lbl">Vendas no dia</label>
             <input type="number" id="vdTotal" min="0" placeholder="60" style="font-size:13px;padding:7px 9px">
           </div>
           <button class="btn btn-p btn-sm" onclick="salvarVendaDia()" style="padding:8px 14px">Salvar</button>
@@ -272,7 +278,7 @@ require __DIR__ . '/includes/sidebar.php';
                   style="width:100%;min-height:92px;font-family:'JetBrains Mono',monospace;font-size:12.5px;resize:vertical"></textarea>
         <div style="display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap">
           <button class="btn btn-p btn-sm" onclick="salvarVendasMassa()" style="padding:8px 14px">Importar linhas</button>
-          <span style="font-size:11px;color:var(--mt)">uma por linha · aceita 18/09/2026, 18/09 ou 2026-09-18</span>
+          <span class="u-sub">uma por linha · aceita 18/09/2026, 18/09 ou 2026-09-18</span>
         </div>
         <div id="vdMassaMsg" style="font-size:12px;margin-top:8px"></div>
       </div>
@@ -348,11 +354,11 @@ require __DIR__ . '/includes/sidebar.php';
       <div id="resumoCustomBox" style="display:none;gap:9px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;
            padding:11px 13px;background:var(--s2);border:1px solid var(--bd);border-radius:10px">
         <div>
-          <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">De</label>
+          <label class="u-lbl">De</label>
           <input type="date" id="rsIni" style="font-size:13px;padding:6px 9px">
         </div>
         <div>
-          <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">Até</label>
+          <label class="u-lbl">Até</label>
           <input type="date" id="rsFim" style="font-size:13px;padding:6px 9px">
         </div>
         <button class="btn btn-p btn-sm" onclick="aplicarResumoCustom()" style="font-size:12.5px;padding:7px 14px">Aplicar</button>
@@ -403,17 +409,17 @@ require __DIR__ . '/includes/sidebar.php';
   <div class="tab-content" id="tab-conversions">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
       <div style="font-weight:700;font-size:15px">📈 Funil de conversões</div>
-      <div id="convScope" style="font-size:11px;color:var(--mt)"></div>
+      <div id="convScope" class="u-sub"></div>
     </div>
     <div id="convPeriods" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
     <div id="convCustomBox" style="display:none;gap:9px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;
          padding:11px 13px;background:var(--s2);border:1px solid var(--bd);border-radius:10px">
       <div>
-        <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">De</label>
+        <label class="u-lbl">De</label>
         <input type="date" id="convIni" style="font-size:13px;padding:6px 9px">
       </div>
       <div>
-        <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">Até</label>
+        <label class="u-lbl">Até</label>
         <input type="date" id="convFim" style="font-size:13px;padding:6px 9px">
       </div>
       <button class="btn btn-p btn-sm" onclick="aplicarPeriodoCustom()" style="font-size:12.5px;padding:7px 14px">Aplicar</button>
@@ -434,11 +440,11 @@ require __DIR__ . '/includes/sidebar.php';
     <div id="crtCustomBox" style="display:none;gap:9px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;
          padding:11px 13px;background:var(--s2);border:1px solid var(--bd);border-radius:10px">
       <div>
-        <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">De</label>
+        <label class="u-lbl">De</label>
         <input type="date" id="crtIni" style="font-size:13px;padding:6px 9px">
       </div>
       <div>
-        <label style="display:block;font-size:10.5px;color:var(--mt);margin-bottom:3px">Até</label>
+        <label class="u-lbl">Até</label>
         <input type="date" id="crtFim" style="font-size:13px;padding:6px 9px">
       </div>
       <button class="btn btn-p btn-sm" onclick="aplicarCrtCustom()" style="font-size:12.5px;padding:7px 14px">Aplicar</button>
@@ -859,7 +865,7 @@ function renderTasks() {
       if ((t.priority||'media') !== 'media') props += '<span style="font-size:11px;color:'+prio[1]+'">'+prio[0]+'</span>';
       if (t.assigned_name && TASK_GROUP !== 'assigned') props += '<span class="task-assigned">👤 '+esc(t.assigned_name)+'</span>';
       if (t.link) props += '<a href="'+esc(t.link)+'" target="_blank" onclick="event.stopPropagation()" style="font-size:11px;color:var(--ac);text-decoration:none">🔗 abrir</a>';
-      if (t.notes) props += '<span style="font-size:11px;color:var(--mt)" title="'+esc(t.notes)+'">📝 nota</span>';
+      if (t.notes) props += '<span class="u-sub" title="'+esc(t.notes)+'">📝 nota</span>';
 
       return '<div class="task-item'+(lot?' task-lot':'')+'" id="task-'+t.id+'"'
         + (lot ? ' style="border-left:3px solid #fbbf24"' : '') + '>'
@@ -1266,9 +1272,9 @@ function previewOrc() {
   var btn = document.getElementById('orcAplicar');
   var dif = novo - ORC_ATUAL.atual;
   var pct = ORC_ATUAL.atual > 0 ? (dif / ORC_ATUAL.atual * 100) : 0;
-  if (novo <= 0) { el.innerHTML = '<span style="color:#f87171">Informe um valor.</span>'; btn.disabled = true; return; }
+  if (novo <= 0) { el.innerHTML = '<span style="color:var(--rd)">Informe um valor.</span>'; btn.disabled = true; return; }
   if (ORC_ATUAL.atual > 0 && novo > ORC_ATUAL.atual * 3) {
-    el.innerHTML = '<span style="color:#f87171">⚠️ Acima de 3× o valor atual — o sistema não aplica de uma vez. Faça em etapas.</span>';
+    el.innerHTML = '<span style="color:var(--rd)">⚠️ Acima de 3× o valor atual — o sistema não aplica de uma vez. Faça em etapas.</span>';
     btn.disabled = true; return;
   }
   btn.disabled = false;
@@ -1589,7 +1595,7 @@ async function loadPerfil() {
       body: JSON.stringify({action:'get_perfil', event_id: EVENT_ID})
     });
     var d = await r.json();
-    if (!d.success) { pj.innerHTML = '<div style="padding:18px;color:#f87171">' + (d.error || 'Erro') + '</div>'; return; }
+    if (!d.success) { pj.innerHTML = '<div style="padding:18px;color:var(--rd)">' + (d.error || 'Erro') + '</div>'; return; }
     PERFIL_DADOS = d;
 
     var p = d.projecao;
@@ -1601,24 +1607,24 @@ async function loadPerfil() {
         +   (p.dias_restantes > 0 ? ' · faltam ' + p.dias_restantes + ' dia(s)' : ' · venda encerrada')
         + '</div>'
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:16px">'
-        +   '<div><div style="font-size:11px;color:var(--mt)">Projeção de ingressos</div>'
+        +   '<div><div class="u-sub">Projeção de ingressos</div>'
         +     '<div style="font-size:27px;font-weight:800;line-height:1.1">~ ' + fmtInt(p.proj_ingressos) + '</div>'
-        +     '<div style="font-size:11px;color:var(--mt)">entre ' + fmtInt(p.faixa_min) + ' e ' + fmtInt(p.faixa_max) + '</div></div>'
+        +     '<div class="u-sub">entre ' + fmtInt(p.faixa_min) + ' e ' + fmtInt(p.faixa_max) + '</div></div>'
         +   (p.ticket > 0
-              ? '<div><div style="font-size:11px;color:var(--mt)">Projeção de receita</div>'
+              ? '<div><div class="u-sub">Projeção de receita</div>'
                 + '<div style="font-size:27px;font-weight:800;line-height:1.1;color:var(--gn,#34d399)">~ R$ ' + fmtN(p.proj_receita) + '</div>'
-                + '<div style="font-size:11px;color:var(--mt)">ticket médio R$ ' + fmtN(p.ticket) + '</div></div>'
+                + '<div class="u-sub">ticket médio R$ ' + fmtN(p.ticket) + '</div></div>'
               : '')
-        +   '<div><div style="font-size:11px;color:var(--mt)">Já vendido</div>'
+        +   '<div><div class="u-sub">Já vendido</div>'
         +     '<div style="font-size:20px;font-weight:700;margin-top:3px">' + fmtInt(p.ja_vendido) + ' ingressos</div>'
-        +     (p.ja_receita > 0 ? '<div style="font-size:11px;color:var(--mt)">R$ ' + fmtN(p.ja_receita) + '</div>' : '') + '</div>'
-        +   '<div><div style="font-size:11px;color:var(--mt)">Velocidade de venda</div>'
+        +     (p.ja_receita > 0 ? '<div class="u-sub">R$ ' + fmtN(p.ja_receita) + '</div>' : '') + '</div>'
+        +   '<div><div class="u-sub">Velocidade de venda</div>'
         +     '<div style="font-size:20px;font-weight:700;margin-top:3px">' + fmtN(p.ritmo_dia, 1) + '<span style="font-size:12px;font-weight:500"> /dia</span></div>'
-        +     '<div style="font-size:11px;color:var(--mt)">últimos 7 dias</div></div>'
+        +     '<div class="u-sub">últimos 7 dias</div></div>'
         +   (p.melhor_dia
-              ? '<div><div style="font-size:11px;color:var(--mt)">Melhor dia</div>'
+              ? '<div><div class="u-sub">Melhor dia</div>'
                 + '<div style="font-size:20px;font-weight:700;margin-top:3px">' + fmtInt(p.melhor_dia.qtd) + '</div>'
-                + '<div style="font-size:11px;color:var(--mt)">' + p.melhor_dia.data.split('-').reverse().slice(0,2).join('/') + '</div></div>'
+                + '<div class="u-sub">' + p.melhor_dia.data.split('-').reverse().slice(0,2).join('/') + '</div></div>'
               : '')
         + '</div>'
         + '<div style="font-size:10.5px;color:var(--mt2);margin-top:14px;line-height:1.5;border-top:1px solid var(--bd);padding-top:10px">'
@@ -1637,7 +1643,7 @@ async function loadPerfil() {
 
     renderPerfilGraficos();
   } catch (e) {
-    pj.innerHTML = '<div style="padding:18px;color:#f87171">Erro: ' + e.message + '</div>';
+    pj.innerHTML = '<div style="padding:18px;color:var(--rd)">Erro: ' + e.message + '</div>';
   }
 }
 
@@ -1699,7 +1705,7 @@ async function loadSimulacao() {
       body: JSON.stringify({action:'get_simulacao', event_id: EVENT_ID})
     });
     var d = await r.json();
-    if (!d.success) { base.innerHTML = '<div style="padding:18px;color:#f87171">' + (d.error || 'Erro') + '</div>'; return; }
+    if (!d.success) { base.innerHTML = '<div style="padding:18px;color:var(--rd)">' + (d.error || 'Erro') + '</div>'; return; }
     SIM = d;
     var b = d.base;
 
@@ -1739,7 +1745,7 @@ async function loadSimulacao() {
     atualizaDicaVendido();
     calcularSimulacao();
   } catch (e) {
-    base.innerHTML = '<div style="padding:18px;color:#f87171">Erro: ' + e.message + '</div>';
+    base.innerHTML = '<div style="padding:18px;color:var(--rd)">Erro: ' + e.message + '</div>';
   }
 }
 
@@ -1927,17 +1933,17 @@ async function loadVendas() {
       var pct = t.pct_ads !== null ? t.pct_ads : 0;
       box.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">'
         + '<div style="background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:13px 15px">'
-        +   '<div style="font-size:10px;color:var(--mt);text-transform:uppercase">Vendas totais</div>'
+        +   '<div class="u-cap">Vendas totais</div>'
         +   '<div style="font-size:23px;font-weight:800">' + fmtInt(t.total) + '</div>'
-        +   '<div style="font-size:11px;color:var(--mt)">' + t.dias + ' dia(s) lançado(s)</div></div>'
+        +   '<div class="u-sub">' + t.dias + ' dia(s) lançado(s)</div></div>'
         + '<div style="background:rgba(23,128,122,.07);border:1px solid rgba(23,128,122,.3);border-radius:12px;padding:13px 15px">'
-        +   '<div style="font-size:10px;color:var(--mt);text-transform:uppercase">📣 Vindas do Ads</div>'
+        +   '<div class="u-cap">📣 Vindas do Ads</div>'
         +   '<div style="font-size:23px;font-weight:800;color:var(--ac)">' + fmtInt(t.ads) + '</div>'
-        +   '<div style="font-size:11px;color:var(--mt)">' + pct.toFixed(1).replace('.', ',') + '% do total</div></div>'
+        +   '<div class="u-sub">' + pct.toFixed(1).replace('.', ',') + '% do total</div></div>'
         + '<div style="background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.3);border-radius:12px;padding:13px 15px">'
-        +   '<div style="font-size:10px;color:var(--mt);text-transform:uppercase">🌱 Orgânicas</div>'
+        +   '<div class="u-cap">🌱 Orgânicas</div>'
         +   '<div style="font-size:23px;font-weight:800;color:var(--gn,#34d399)">' + fmtInt(t.organico) + '</div>'
-        +   '<div style="font-size:11px;color:var(--mt)">' + (100 - pct).toFixed(1).replace('.', ',') + '% do total</div></div>'
+        +   '<div class="u-sub">' + (100 - pct).toFixed(1).replace('.', ',') + '% do total</div></div>'
         + '</div>'
         + '<div style="margin-top:11px;height:13px;border-radius:7px;overflow:hidden;display:flex;background:var(--s2)">'
         +   '<div style="width:' + pct + '%;background:var(--ac)"></div>'
@@ -2026,16 +2032,16 @@ async function salvarVendasMassa() {
   });
 
   if (!itens.length) {
-    msg.innerHTML = '<span style="color:#f87171">Nenhuma linha reconhecida. Use o formato 18/09/2026 - 60</span>';
+    msg.innerHTML = '<span style="color:var(--rd)">Nenhuma linha reconhecida. Use o formato 18/09/2026 - 60</span>';
     return;
   }
 
   var d = await vdApi('save_daily_sales', {itens: itens});
-  if (!d.success) { msg.innerHTML = '<span style="color:#f87171">' + (d.error || 'Erro') + '</span>'; return; }
+  if (!d.success) { msg.innerHTML = '<span style="color:var(--rd)">' + (d.error || 'Erro') + '</span>'; return; }
 
   msg.innerHTML = '<span style="color:var(--gn,#34d399)">✓ ' + d.salvos + ' dia(s) importado(s).</span>'
     + (ruins.length ? '<br><span style="color:var(--yw,#fbbf24)">' + ruins.length + ' linha(s) ignorada(s): ' + ruins.slice(0,3).join(' · ') + '</span>' : '')
-    + ((d.erros && d.erros.length) ? '<br><span style="color:#f87171">' + d.erros.slice(0,3).join(' · ') + '</span>' : '');
+    + ((d.erros && d.erros.length) ? '<br><span style="color:var(--rd)">' + d.erros.slice(0,3).join(' · ') + '</span>' : '');
   if (d.salvos) document.getElementById('vdMassa').value = '';
   loadVendas();
 }
@@ -2173,7 +2179,7 @@ async function loadEventConversions() {
 
       rc.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
         + '<b style="font-size:14px">🎯 O que fazer agora</b>'
-        + '<span style="font-size:11px;color:var(--mt)">comparado com este evento' + (refs.length ? ' · ' + refs.join(' · ') : '') + '</span>'
+        + '<span class="u-sub">comparado com este evento' + (refs.length ? ' · ' + refs.join(' · ') : '') + '</span>'
         + '</div>'
         + grupos.map(function(g){
             var lista = R[g[0]] || [];
@@ -3309,7 +3315,7 @@ async function openLinkCampaigns() {
   modal.innerHTML = '<div style="background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:24px;width:100%;max-width:560px;max-height:85vh;overflow-y:auto">'+
     '<div style="font-family:Inter,sans-serif;font-size:16px;font-weight:700;color:var(--tx);margin-bottom:4px">📣 Vincular Campanhas</div>'+
     '<div style="font-size:11px;color:var(--mt);margin-bottom:12px">'+allCamps.length+' campanha(s) em '+(campD.accounts||1)+' conta(s) do evento'+
-      ((campD.erros && campD.erros.length) ? ' <span style="color:#f87171">· erro em: '+esc(campD.erros.join(' | '))+'</span>' : '')+'</div>'+
+      ((campD.erros && campD.erros.length) ? ' <span style="color:var(--rd)">· erro em: '+esc(campD.erros.join(' | '))+'</span>' : '')+'</div>'+
     '<input type="text" placeholder="Buscar..." oninput="filterModalCamps(this)" style="width:100%;padding:8px 12px;background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-family:Inter,sans-serif;font-size:13px;outline:none;margin-bottom:10px">'+
     '<div id="modalCampList" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:6px">'+
       allCamps.map(function(camp) {
@@ -3443,9 +3449,9 @@ async function loadFinancial() {
         +   '<a href="refunds.php?event='+EVENT_ID+'" style="font-size:12px;color:var(--ac);text-decoration:none">gerenciar →</a>'
         + '</div>'
         + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:10px">'
-        +   '<div><div style="font-size:10px;color:var(--mt);text-transform:uppercase">Cobrado pela Meta</div><div style="font-size:17px;font-weight:800">'+brl(r.bruto)+'</div></div>'
-        +   '<div><div style="font-size:10px;color:var(--mt);text-transform:uppercase">Já reembolsado</div><div style="font-size:17px;font-weight:800;color:var(--gn,#34d399)">'+brl(r.pago)+'</div></div>'
-        +   '<div><div style="font-size:10px;color:var(--mt);text-transform:uppercase">Em aberto</div><div style="font-size:17px;font-weight:800;color:'+(quit?'var(--gn,#34d399)':'#f87171')+'">'+(quit?'quitado':brl(r.aberto))+'</div></div>'
+        +   '<div><div class="u-cap">Cobrado pela Meta</div><div style="font-size:17px;font-weight:800">'+brl(r.bruto)+'</div></div>'
+        +   '<div><div class="u-cap">Já reembolsado</div><div style="font-size:17px;font-weight:800;color:var(--gn,#34d399)">'+brl(r.pago)+'</div></div>'
+        +   '<div><div class="u-cap">Em aberto</div><div style="font-size:17px;font-weight:800;color:'+(quit?'var(--gn,#34d399)':'#f87171')+'">'+(quit?'quitado':brl(r.aberto))+'</div></div>'
         + '</div>'
         + '<div style="height:7px;background:var(--s2);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+r.pct+'%;background:var(--gn,#34d399)"></div></div>'
         + '<div style="font-size:11px;color:var(--mt);margin-top:5px">'+r.pct+'% reembolsado · '+r.cobrancas+' cobrança(s) da Meta neste evento</div>'
