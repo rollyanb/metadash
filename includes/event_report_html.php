@@ -92,10 +92,10 @@ h3{font-family:'DM Serif Display',serif;font-weight:400;font-size:18px;margin:18
 .ct{font-weight:700;font-size:13px;margin-bottom:10px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
 .bscroll{overflow-x:auto;padding-bottom:4px}
-.bars{display:flex;align-items:flex-end;gap:4px;min-width:100%;width:max-content}
-.col{flex:1 0 28px;text-align:center}
-.col .track{height:215px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-.col .track b{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;white-space:nowrap;margin-bottom:5px;font-variant-numeric:tabular-nums}
+.bars{display:flex;align-items:flex-end;gap:0;min-width:100%;width:max-content}
+.col{flex:1 0 68px;text-align:center}
+.col .track{height:215px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 3px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0 52px,var(--line) 52px 53px)}
+.col .track b{font-size:10.5px;white-space:nowrap;margin-bottom:5px;font-variant-numeric:tabular-nums;background:var(--card);padding:0 2px}
 .col .track b.zero{color:var(--muted);font-weight:400}
 .col .track span{flex:none;width:100%;max-width:34px;border-radius:5px 5px 0 0}
 .col em{display:block;font-style:normal;font-size:9.5px;color:var(--muted);white-space:nowrap;margin-top:5px}

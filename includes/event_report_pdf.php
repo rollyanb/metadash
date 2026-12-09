@@ -269,6 +269,7 @@ class ReportPdf extends tFPDF
             $base = $y + $H - ($wide ? 8 : 11);
             $area = $wide ? $H - 24 : $H - 11 - 11 - 17;   // sobra no topo para o valor
             $slot = $w / max($per, 1); $bw = min($wide ? 12 : 4.4, $slot * .72);
+            for ($g = 1; $g <= 3; $g++) $this->rule($x0, $base - $area * $g / 3, $w, 'soft', .25); // grade leve, antes das barras
             $this->rule($x0, $base, $w, 'line');
             foreach ($chunk as $i => $p) {
                 $bh = $p[1] > 0 ? max(.8, $p[1] / $max * $area) : 0;
