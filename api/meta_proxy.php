@@ -12,6 +12,8 @@ ini_set('display_errors', '0');
 require_once __DIR__ . '/../includes/meta_api.php';
 
 const PROXY_ALLOWED_ACCOUNTS = ['1735480781048311'];
+// POST só em criação/edição de objetos de anúncio (ou em um ID numérico, para editar).
+const PROXY_POST_LAST_SEGMENTS = ['campaigns', 'adsets', 'ads', 'adcreatives', 'adimages', 'advideos', 'customaudiences'];
 const PROXY_BLOCKED_SEGMENTS = [
     'me', 'users', 'assigned_users', 'system_users', 'permissions', 'roles',
     'business', 'businesses', 'owned_businesses', 'client_businesses',
@@ -81,6 +83,12 @@ if ($path === '' || !preg_match('#^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*$#', $path) || 
     proxyErr('path inválido', 400, substr($path, 0, 200), $method);
 }
 $segments = explode('/', strtolower($path));
+if ($method === 'POST') {
+    $last = end($segments);
+    if (!preg_match('/^\d+$/', $last) && !in_array($last, PROXY_POST_LAST_SEGMENTS, true)) {
+        proxyErr('POST não permitido neste path', 403, $path, $method);
+    }
+}
 foreach ($segments as $s) {
     if (in_array($s, PROXY_BLOCKED_SEGMENTS, true)) proxyErr('path bloqueado', 403, $path, $method);
 }

@@ -70,7 +70,7 @@ function eventAccounts($db, $eventId, $fallback = null) {
         $rows = $db->fetchAll("SELECT account_id FROM event_accounts WHERE event_id=? ORDER BY id ASC", [$eventId]);
         $ids = array_column($rows, 'account_id');
         if ($ids) return $ids;
-    } catch (Exception $e) {}
+    } catch (Exception $e) { error_log("events.php: " . $e->getMessage()); }
     return $fallback ? [$fallback] : [];
 }
 
@@ -339,7 +339,7 @@ if ($action === 'create_event') {
         foreach ($accIds as $aid) {
             $db->execute("INSERT IGNORE INTO event_accounts (event_id, account_id) VALUES (?,?)", [$eventId, $aid]);
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { error_log("events.php: " . $e->getMessage()); }
 
         if (!empty($body['user_ids'])) {
             foreach ($body['user_ids'] as $userId) {
@@ -362,12 +362,28 @@ if ($action === 'delete_event') {
     if (!$isAdmin) { echo json_encode(['error'=>'Sem permissao']); exit; }
     $id = intval($body['id'] ?? 0);
     if (!$id) { echo json_encode(['error'=>'ID invalido']); exit; }
-    $db->execute("DELETE FROM event_user_access WHERE event_id=?", [$id]);
-    $db->execute("DELETE FROM event_tasks WHERE event_id=?", [$id]);
-    $db->execute("DELETE FROM event_materials WHERE event_id=?", [$id]);
-    $db->execute("DELETE FROM event_lots WHERE event_id=?", [$id]);
-    $db->execute("DELETE FROM events WHERE id=?", [$id]);
-    echo json_encode(['success'=>true]);
+    // Tudo ou nada: se um DELETE falhar, volta tudo e o evento fica inteiro.
+    // Tabelas filhas obrigatórias primeiro; as opcionais (migração pode não ter rodado) toleram "tabela não existe".
+    try {
+        $db->execute("START TRANSACTION");
+        foreach (['event_user_access', 'event_tasks', 'event_materials', 'event_lots'] as $t) {
+            $db->execute("DELETE FROM $t WHERE event_id=?", [$id]);
+        }
+        foreach (['event_accounts', 'event_campaigns', 'event_financial_entries', 'event_suggestions', 'event_tags'] as $t) {
+            try { $db->execute("DELETE FROM $t WHERE event_id=?", [$id]); }
+            catch (Exception $e) {
+                // só ignora tabela inexistente (SQLSTATE 42S02); qualquer outro erro desfaz tudo
+                if ($e->getCode() !== '42S02') throw $e;
+            }
+        }
+        $db->execute("DELETE FROM events WHERE id=?", [$id]);
+        $db->execute("COMMIT");
+        echo json_encode(['success'=>true]);
+    } catch (Exception $e) {
+        try { $db->execute("ROLLBACK"); } catch (Exception $e2) {}
+        error_log('delete_event ' . $id . ': ' . $e->getMessage());
+        echo json_encode(['error'=>'Erro ao apagar evento; nada foi apagado.']);
+    }
     exit;
 }
 
@@ -401,14 +417,14 @@ if ($action === 'duplicate_event') {
         foreach ($accs as $a) {
             $db->execute("INSERT IGNORE INTO event_accounts (event_id, account_id) VALUES (?,?)", [$newId, $a['account_id']]);
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { error_log("events.php: " . $e->getMessage()); }
 
     try {
         $usList = $db->fetchAll("SELECT user_id FROM event_user_access WHERE event_id=?", [$id]);
         foreach ($usList as $u) {
             $db->execute("INSERT IGNORE INTO event_user_access (event_id, user_id) VALUES (?,?)", [$newId, $u['user_id']]);
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { error_log("events.php: " . $e->getMessage()); }
 
     echo json_encode(['success'=>true,'id'=>$newId]);
     exit;
