@@ -16,6 +16,10 @@ require_once __DIR__ . '/../includes/logger.php';
 require_once __DIR__ . '/../includes/billing_sync.php';
 
 Auth::requireLogin();   // também valida o CSRF, via startSession()
+if (!Auth::isAdmin()) {   // mesma regra da tela import_invoice.php
+    http_response_code(403);
+    exit(json_encode(['error' => 'Acesso não autorizado']));
+}
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -67,6 +71,10 @@ $daApi = $db->fetchAll(
     "SELECT id, transaction_id, amount, transaction_date FROM transactions
       WHERE account_id = ? AND description = ?", [$accountId, BILLING_ORIGEM]);
 
+// Primeiro reserva as linhas que casam pelo ID, para outra transação do mesmo valor não consumi-las.
+$idsPdf = array_flip(array_map(fn($t) => is_array($t) ? trim((string)($t['txnId'] ?? '')) : '', $txs));
+$daApi = array_filter($daApi, fn($l) => !isset($idsPdf[$l['transaction_id']]));
+
 foreach ($txs as $tx) {
     if (!is_array($tx)) { $ignoradas++; continue; }
 
@@ -100,10 +108,7 @@ foreach ($txs as $tx) {
         );
 
         $par = null;
-        if ($existe) {
-            // a própria linha não pode ser consumida de novo por outra transação do PDF
-            $daApi = array_filter($daApi, fn($l) => $l['id'] != $existe['id']);
-        } elseif ($status === 'SETTLED' && $daApi) {
+        if (!$existe && $status === 'SETTLED' && $daApi) {
             $par = billingPegarPar($daApi, $data, $valor);
         }
 
