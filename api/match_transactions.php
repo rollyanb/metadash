@@ -125,6 +125,12 @@ foreach ($items as $item) {
     $params = array_merge([$dateFrom, $dateTo, $item['amount']], $accountParams);
     $matches = $db->fetchAll($sql, $params);
 
+    // Linhas vindas da API têm o imposto calculado aqui e podem diferir 1 centavo da cobrança.
+    if (empty($matches)) {
+        $sqlApi = str_replace('< 0.005', "< 0.015 AND t.description = 'api_meta'", $sql);
+        $matches = $db->fetchAll($sqlApi, $params);
+    }
+
     if (empty($matches)) {
         $notFound[] = $item;
         $results[] = [
