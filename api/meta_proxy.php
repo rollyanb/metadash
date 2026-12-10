@@ -11,7 +11,7 @@ ini_set('display_errors', '0');
 
 require_once __DIR__ . '/../includes/meta_api.php';
 
-const PROXY_ALLOWED_ACCOUNTS = ['1735480781048311'];
+const PROXY_ALLOWED_ACCOUNTS = ['1735480781048311', '638703921506633'];
 // POST só em criação/edição de objetos de anúncio (ou em um ID numérico, para editar).
 const PROXY_POST_LAST_SEGMENTS = ['campaigns', 'adsets', 'ads', 'adcreatives', 'adimages', 'advideos', 'customaudiences'];
 const PROXY_BLOCKED_SEGMENTS = [
