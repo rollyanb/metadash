@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tax_helper.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/tx_events.php';
 
 Auth::requireLogin();
 
@@ -92,6 +93,8 @@ if ($action === 'get_financial_summary') {
     $taxPisCofins= $metaTax['pis_cofins'];
     $taxTotal    = $metaTax['total'];
     $totalDespesas += $taxTotal;
+    $tiktokSpend = tiktokEventSpend($db, $eventId);   // transações TikTok vinculadas ao evento
+    $totalDespesas += $tiktokSpend;
     foreach ($entries as $e) {
         if ($e['type'] === 'entrada') $totalEntradas += floatval($e['amount']);
         else $totalDespesas += floatval($e['amount']);
@@ -117,6 +120,7 @@ if ($action === 'get_financial_summary') {
             'label' => 'Todo o período das campanhas',
         ],
         'meta_spend'      => $metaSpend,
+        'tiktok_spend'    => $tiktokSpend,
         'tax_iss'         => $taxIss,
         'tax_pis_cofins'  => $taxPisCofins,
         'tax_total'       => $taxTotal,

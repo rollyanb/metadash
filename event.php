@@ -3587,7 +3587,16 @@ function renderFinancial() {
     }
   }
 
-  if (!despesas.length && !parseFloat(d.meta_spend)) {
+  // TikTok: transações vinculadas ao evento na tela Transações
+  if (parseFloat(d.tiktok_spend) > 0) {
+    html += '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--bd,var(--border))">';
+    html += '<span style="font-size:16px">🎵</span>';
+    html += '<div style="flex:1"><div style="font-size:13px;font-weight:500">TikTok Ads</div><div style="font-size:10px;color:var(--mt2)">Transações vinculadas</div></div>';
+    html += '<span style="font-family:Inter,sans-serif;font-weight:700;color:var(--rd)">'+fmtR(d.tiktok_spend)+'</span>';
+    html += '</div>';
+  }
+
+  if (!despesas.length && !parseFloat(d.meta_spend) && !parseFloat(d.tiktok_spend)) {
     html += '<div style="text-align:center;padding:20px;color:var(--mt2);font-size:12px">Nenhuma despesa registrada</div>';
   } else {
     despesas.forEach(function(e) {

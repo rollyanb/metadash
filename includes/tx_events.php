@@ -1,0 +1,34 @@
+<?php
+// includes/tx_events.php
+// Vínculo opcional entre uma transação do TikTok (tabela transactions) e um evento.
+// As cobranças da Meta continuam vinculadas pelos recibos (paid_transaction_items).
+// TikTok entra sem imposto, e só em BRL (o total do evento não converte moeda).
+
+function txEventsEnsure($db): void {
+    static $feito = false;
+    if ($feito) return;
+    $db->execute("CREATE TABLE IF NOT EXISTS transaction_events (
+        transaction_id INT NOT NULL PRIMARY KEY,
+        event_id INT UNSIGNED NOT NULL,
+        created_by INT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_event (event_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $feito = true;
+}
+
+const TX_EVENTS_TIKTOK = "FROM transaction_events te
+    JOIN transactions t ON t.id = te.transaction_id AND t.platform = 'tiktok' AND t.status = 'SETTLED'
+         AND COALESCE(NULLIF(t.currency, ''), 'BRL') = 'BRL'";
+
+/** Total de TikTok vinculado ao evento (todo o período). Falha não derruba o financeiro. */
+function tiktokEventSpend($db, int $eventId): float {
+    try {
+        txEventsEnsure($db);
+        $r = $db->fetch("SELECT COALESCE(SUM(t.amount), 0) total " . TX_EVENTS_TIKTOK . " WHERE te.event_id = ?", [$eventId]);
+        return round((float)($r['total'] ?? 0), 2);
+    } catch (Throwable $e) {
+        error_log('tiktokEventSpend: ' . $e->getMessage());
+        return 0.0;
+    }
+}

@@ -171,6 +171,9 @@ function eventFinancialData($db, array $event) {
         $out[] = ['desc'=>'Meta Ads (tráfego)', 'cat'=>'Tráfego · automático', 'date'=>'Todo o período', 'amount'=>$spend];
         $out[] = ['desc'=>'Impostos Meta (ISS, PIS e COFINS)', 'cat'=>'Fiscal · automático', 'date'=>'Todo o período', 'amount'=>$tax['total']];
     }
+    require_once __DIR__ . '/tx_events.php';
+    $tiktok = tiktokEventSpend($db, (int)$event['id']);
+    if ($tiktok > 0) $out[] = ['desc'=>'TikTok Ads', 'cat'=>'Tráfego · automático', 'date'=>'Todo o período', 'amount'=>$tiktok];
     foreach ($rows as $e) {
         $item = ['desc'=>$e['description'] ?: ($e['category_name'] ?: ($e['type'] === 'entrada' ? 'Entrada' : 'Despesa')),
                  'cat'=>$e['category_name'] ?: '—', 'date'=>$e['entry_date'] ? rDate($e['entry_date']) : '—', 'amount'=>(float)$e['amount']];

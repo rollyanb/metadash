@@ -192,7 +192,35 @@ try {
     }
 } catch (Exception $e) { /* tabelas de recibos ainda não migradas — segue sem vínculo */ }
 
-// Filtro por evento: mantém só as linhas cujo recibo contém aquele evento
+// TikTok: vínculo escolhido na própria linha (sem imposto)
+$podeVincular = in_array(Auth::getRole(), ['admin','chefe','financeiro']);
+$txLink = [];          // id da transação => event_id
+$linkEventos = [];     // opções do seletor
+try {
+    require_once __DIR__ . '/includes/tx_events.php';
+    txEventsEnsure($db);
+    $ttIds = [];
+    foreach ($transactions as $idx => $txn) if (($txn['platform'] ?? '') === 'tiktok') $ttIds[(int)$txn['id']] = $idx;
+    if ($ttIds) {
+        $ph = implode(',', array_fill(0, count($ttIds), '?'));
+        foreach ($db->fetchAll("SELECT te.transaction_id, te.event_id, e.name FROM transaction_events te
+            JOIN events e ON e.id = te.event_id WHERE te.transaction_id IN ($ph)", array_keys($ttIds)) as $l) {
+            $idx = $ttIds[(int)$l['transaction_id']];
+            $txLink[(int)$l['transaction_id']] = (int)$l['event_id'];
+            $t = $transactions[$idx];
+            if ($t['status'] === 'SETTLED' && ($t['currency'] ?: 'BRL') === 'BRL')
+                $txEvents[$idx][(int)$l['event_id']] = ['name' => $l['name'], 'value' => (float)$t['amount']];
+        }
+        if ($podeVincular) {
+            $linkEventos = Auth::isAdmin()
+                ? $db->fetchAll("SELECT id, name, status FROM events ORDER BY status = 'active' DESC, date_event DESC")
+                : $db->fetchAll("SELECT e.id, e.name, e.status FROM events e JOIN event_user_access a ON a.event_id = e.id AND a.user_id = ?
+                                 ORDER BY e.status = 'active' DESC, e.date_event DESC", [Auth::getUserId()]);
+        }
+    }
+} catch (Exception $e) { error_log('transactions.php vínculo TikTok: ' . $e->getMessage()); }
+
+// Filtro por evento: mantém só as linhas cujo recibo (ou vínculo TikTok) contém aquele evento
 if ($eventFilter && !Auth::isAdmin()) {
     $temAcesso = $db->fetch("SELECT 1 FROM event_user_access WHERE event_id = ? AND user_id = ?",
         [$eventFilter, Auth::getUserId()]);
@@ -633,6 +661,17 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
                     : $db->fetchAll($evBase . " JOIN event_user_access eua ON eua.event_id = e.id AND eua.user_id = ?
                                     ORDER BY e.name", array_merge($evPeriod, [Auth::getUserId()]));
             } catch (Exception $e) { $eventOptions = []; } // tabelas de recibos ainda não migradas
+            // Eventos que só têm TikTok vinculado no período
+            try {
+                $sqlTt = "SELECT DISTINCT e.id, e.name FROM events e
+                          JOIN transaction_events te ON te.event_id = e.id
+                          JOIN transactions t ON t.id = te.transaction_id AND t.transaction_date BETWEEN ? AND ?";
+                $extra = Auth::isAdmin()
+                    ? $db->fetchAll($sqlTt, $evPeriod)
+                    : $db->fetchAll($sqlTt . " JOIN event_user_access eua ON eua.event_id = e.id AND eua.user_id = ?",
+                        array_merge($evPeriod, [Auth::getUserId()]));
+                foreach ($extra as $x) if (!in_array($x['id'], array_column($eventOptions, 'id'))) $eventOptions[] = $x;
+            } catch (Exception $e) {}
             // Evento já selecionado permanece na lista mesmo sem movimento no período
             if ($eventFilter && !in_array($eventFilter, array_column($eventOptions, 'id'))) {
                 $sel = $db->fetch("SELECT id, name FROM events WHERE id = ?", [$eventFilter]);
@@ -844,6 +883,16 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
                 </span>
               </div>
               <?php endforeach; ?>
+              <?php if ($plat === 'tiktok' && $podeVincular && (Auth::getAllowedAccounts() === null || in_array($txn['account_id'], Auth::getAllowedAccounts()))): $atual = $txLink[(int)$txn['id']] ?? 0; ?>
+              <div style="margin-top:4px">
+                <select aria-label="Evento desta transação TikTok" data-tx="<?= (int)$txn['id'] ?>" data-atual="<?= $atual ?>" onchange="vincularEvento(this)" style="max-width:230px;font-size:11px;padding:3px 6px">
+                  <option value="0">— sem evento —</option>
+                  <?php foreach ($linkEventos as $le): ?>
+                  <option value="<?= (int)$le['id'] ?>" <?= $atual === (int)$le['id'] ? 'selected' : '' ?>><?= htmlspecialchars($le['name']) . ($le['status'] === 'active' ? '' : ' (encerrado)') ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <?php endif; ?>
               <?php if (isset($txMeta[$idx])): ?>
                 <?php foreach ($txMeta[$idx]['others'] as $olabel => $oval): if ($oval < 0.011) continue;
                   $oImp = $txMeta[$idx]['others_imposto'][$olabel] ?? 0;
@@ -1034,6 +1083,22 @@ document.getElementById('btnMatchSearch').addEventListener('click', async functi
 
 function fmtBRL(v) { return Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function esc(s) { var d=document.createElement('div'); d.textContent=s==null?'':String(s); return d.innerHTML; }
+</script>
+<script>
+async function vincularEvento(sel) {
+  sel.disabled = true;
+  try {
+    const r = await fetch('api/transaction_event.php', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id: +sel.dataset.tx, event_id: +sel.value})});
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'Erro ao salvar');
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+    sel.value = sel.dataset.atual;
+    sel.disabled = false;
+  }
+}
 </script>
 </body>
 </html>

@@ -369,7 +369,7 @@ if ($action === 'delete_event') {
         foreach (['event_user_access', 'event_tasks', 'event_materials', 'event_lots'] as $t) {
             $db->execute("DELETE FROM $t WHERE event_id=?", [$id]);
         }
-        foreach (['event_accounts', 'event_campaigns', 'event_financial_entries', 'event_suggestions', 'event_tags'] as $t) {
+        foreach (['event_accounts', 'event_campaigns', 'event_financial_entries', 'event_suggestions', 'event_tags', 'transaction_events'] as $t) {
             try { $db->execute("DELETE FROM $t WHERE event_id=?", [$id]); }
             catch (Exception $e) {
                 // só ignora tabela inexistente (SQLSTATE 42S02); qualquer outro erro desfaz tudo
