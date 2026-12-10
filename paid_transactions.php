@@ -250,7 +250,7 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
 <html lang="pt-BR" data-theme="<?= getTheme() ?>">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Transações pagas — MetaDash</title>
 <?php echoThemeAssets(); ?>
 <style>

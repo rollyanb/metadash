@@ -186,7 +186,7 @@ $mesesDesc = array_reverse($meses);
 <html lang="pt-BR" class="<?= h(getThemeClass()) ?>">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Trajetória — MetaDash</title>
   <?php echoThemeAssets(''); ?>
   <style>

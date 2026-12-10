@@ -27,6 +27,8 @@ function getThemeClass() {
 
 function echoThemeAssets($sidebarBase = '') {
     $theme = getTheme();
+    require_once __DIR__ . '/pwa.php';
+    pwaHead();
 ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
