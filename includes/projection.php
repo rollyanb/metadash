@@ -23,6 +23,25 @@ if (!function_exists('statusRealCampanha')) {
 }
 
 /**
+ * Olha os conjuntos de uma campanha ligada (sem orçamento na própria campanha).
+ * 'entregando' | 'pausados' | 'encerrada' | 'indefinido' (não dá para afirmar nada).
+ */
+if (!function_exists('estadoConjuntos')) {
+    function estadoConjuntos(array $conjuntos, bool $temMaisPaginas, int $agora) {
+        $vencidos = 0; $duvida = $temMaisPaginas;
+        foreach ($conjuntos as $a) {
+            $eff = strtoupper((string)($a['effective_status'] ?? '')) ?: strtoupper((string)($a['status'] ?? ''));
+            if (in_array($eff, ['IN_PROCESS', 'WITH_ISSUES'])) { $duvida = true; continue; }
+            if (!in_array($eff, ['ACTIVE', 'PENDING_REVIEW', 'PREAPPROVED'])) continue;
+            if (!empty($a['end_time']) && strtotime($a['end_time']) < $agora) { $vencidos++; continue; }
+            return 'entregando';
+        }
+        if ($duvida) return 'indefinido';
+        return $vencidos ? 'encerrada' : 'pausados';
+    }
+}
+
+/**
  * Calcula a projeção e grava em projection_cache.
  * Retorna o array de saída (mesmo formato da API).
  */
@@ -147,6 +166,7 @@ function calcularProjecao($db, $eventId) {
     }
 
     $metaBudgets = [];
+    $naoConsultado = [];   // campanhas cujos conjuntos a Meta não respondeu
     if (!empty($activeCampaignIds) && $token) {
         // Busca em lote via batch request — orçamento no nível da campanha (CBO)
         // Graph API limita a 50 IDs por chamada, então quebramos em chunks.
@@ -154,7 +174,7 @@ function calcularProjecao($db, $eventId) {
         foreach (array_chunk($activeCampaignIds, 50) as $chunk) {
             $ids = implode(',', $chunk);
             $url = "https://graph.facebook.com/{$ver}/?ids={$ids}"
-                 . "&fields=id,status,lifetime_budget,daily_budget,budget_remaining,account_id"
+                 . "&fields=id,status,effective_status,stop_time,lifetime_budget,daily_budget,budget_remaining,account_id"
                  . "&access_token={$token}";
 
             $ch = curl_init();
@@ -168,6 +188,14 @@ function calcularProjecao($db, $eventId) {
 
             if ($r && !isset($r['error'])) {
                 foreach ($r as $cid => $data) {
+                    // Status ao vivo vale mais que o do último sync (campanha pausada depois dele)
+                    if (!empty($data['effective_status'])) {
+                        foreach ($campaigns as $i => $c) {
+                            if ((string)$c['campaign_id'] !== (string)$cid) continue;
+                            list($campaigns[$i]['status_label'], $campaigns[$i]['is_active']) = statusRealCampanha($data);
+                            $campaigns[$i]['status'] = $data['status'] ?? $c['status'];
+                        }
+                    }
                     // A Meta diz de qual conta a campanha é. Isso é mais
                     // confiável do que qualquer dedução nossa — principalmente
                     // para campanha nova, que ainda não tem snapshot.
@@ -212,7 +240,7 @@ function calcularProjecao($db, $eventId) {
             $handles = [];
             foreach ($bloco as $cid) {
                 $asUrl = "https://graph.facebook.com/{$ver}/{$cid}/adsets"
-                       . "?fields=id,status,effective_status,lifetime_budget,daily_budget"
+                       . "?fields=id,status,effective_status,end_time,lifetime_budget,daily_budget"
                        . "&limit=200&access_token={$token}";
                 $ch = curl_init();
                 curl_setopt_array($ch, [
@@ -235,7 +263,20 @@ function calcularProjecao($db, $eventId) {
                 curl_close($ch);
 
                 $asResp = $rawAs !== false ? json_decode($rawAs, true) : null;
-                if (!$asResp || isset($asResp['error']) || empty($asResp['data'])) continue;
+                // Falha da Meta: não muda status nem inventa orçamento
+                if (!$asResp || isset($asResp['error']) || !isset($asResp['data'])) { $naoConsultado[$cid] = true; continue; }
+
+                $estado = estadoConjuntos($asResp['data'], !empty($asResp['paging']['next']), time());
+                if ($estado === 'pausados' || $estado === 'encerrada') {
+                    foreach ($campaigns as $i => $c) {
+                        if ((string)$c['campaign_id'] !== (string)$cid) continue;
+                        $campaigns[$i]['is_active']    = false;
+                        // a consulta ao vivo da campanha, quando já disse que parou, vence
+                        if ($campaigns[$i]['status_label'] === 'ATIVA') {
+                            $campaigns[$i]['status_label'] = $estado === 'encerrada' ? 'ENCERRADA' : 'PAUSADA';
+                        }
+                    }
+                }
 
                 $aboLifetime = 0; $aboDaily = 0;
                 $hasLifetime = false; $hasDaily = false;
@@ -248,6 +289,9 @@ function calcularProjecao($db, $eventId) {
                     $conf = strtoupper((string)($adset['status'] ?? ''));
                     $entregando = $eff !== '' ? in_array($eff, ['ACTIVE', 'PENDING_REVIEW', 'PREAPPROVED'])
                                               : ($conf === 'ACTIVE');
+                    // campanha pausada: o conjunto ligado segue com o orçamento dele
+                    if ($conf === 'ACTIVE' && $eff === 'CAMPAIGN_PAUSED') $entregando = true;
+                    if (!empty($adset['end_time']) && strtotime($adset['end_time']) < time()) $entregando = false;
                     if (!$entregando) continue;
 
                     if (isset($adset['lifetime_budget']) && floatval($adset['lifetime_budget']) > 0) {
@@ -292,11 +336,12 @@ function calcularProjecao($db, $eventId) {
         $isAbo     = $meta['is_abo'] ?? false;
         $projected = $spentReal; // pausada: não vai mais gastar
 
-        if ($isActive && $meta) {
+        // orçamento aparece mesmo na pausada; projeção só cresce na ativa
+        if ($meta) {
             if ($meta['lifetime_budget'] !== null) {
                 $budgetMeta = $meta['lifetime_budget'];
                 $budgetType = $isAbo ? 'lifetime (ABO)' : 'lifetime';
-                $projected  = $budgetMeta; // vai gastar até o lifetime
+                if ($isActive) $projected = $budgetMeta; // vai gastar até o lifetime
             } elseif ($meta['daily_budget'] !== null) {
                 $budgetMeta = $meta['daily_budget'];
                 $budgetType = $isAbo ? 'daily (ABO)' : 'daily';
@@ -304,7 +349,7 @@ function calcularProjecao($db, $eventId) {
                 $daysLeft   = $event['date_event']
                     ? max(1, ceil((strtotime($event['date_event']) - time()) / 86400))
                     : 7;
-                $projected  = $spentReal + ($budgetMeta * $daysLeft);
+                if ($isActive) $projected = $spentReal + ($budgetMeta * $daysLeft);
             }
         }
 
@@ -317,8 +362,10 @@ function calcularProjecao($db, $eventId) {
             'status'        => $c['status'],
             'status_label'  => $c['status_label'] ?? null,
             'is_active'     => $isActive,
-            'no_budget_reason' => ($isActive && !$meta)
-                ? 'A Meta não retornou orçamento para esta campanha (nem na campanha, nem nos conjuntos ativos). Projeção usa só o gasto real.'
+            'no_budget_reason' => ($isActive && $budgetMeta === null)
+                ? (isset($naoConsultado[$cid])
+                    ? 'Orçamento não consultado: a Meta não respondeu agora. Projeção usa só o gasto real.'
+                    : 'A Meta não retornou orçamento para esta campanha (nem na campanha, nem nos conjuntos ativos). Projeção usa só o gasto real.')
                 : null,
             'currency'      => $moedaCampanha[$cid] ?? 'BRL',
             'fx_rate'       => $taxaDe($cid),
