@@ -6,7 +6,7 @@ RewriteEngine On
 RewriteBase /
 
 # pastas internas nunca são acessadas pelo navegador
-RewriteRule ^(config|includes|migrations)(/|$) - [F,L]
+RewriteRule ^(config|includes|migrations|tests)(/|$) - [F,L]
 
 # /index.php -> /
 RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$

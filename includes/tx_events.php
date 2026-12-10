@@ -63,3 +63,33 @@ function tiktokMergeDaily(array $daily, array $dias): array {
     ksort($porDia);
     return array_values($porDia);
 }
+
+/**
+ * Vincula (ou desvincula, com $eventId = 0) várias transações TikTok. Cada item é conferido:
+ * tem de ser TikTok, de uma conta liberada, e o usuário precisa ter acesso ao evento atual
+ * da cobrança e ao novo. $contas e $eventos: null = todos (admin).
+ * Retorna ['salvas' => n, 'recusadas' => n].
+ */
+function txEventsSet($db, array $ids, int $eventId, ?array $contas, $userId, ?array $eventos): array {
+    $contas  = $contas  === null ? null : array_map('strval', $contas);
+    $eventos = $eventos === null ? null : array_map('intval', $eventos);
+    $salvas = 0; $recusadas = 0;
+    foreach (array_unique(array_map('intval', $ids)) as $id) {
+        $tx = $db->fetch("SELECT account_id FROM transactions WHERE id = ? AND platform = 'tiktok'", [$id]);
+        if (!$tx || ($contas !== null && !in_array((string)$tx['account_id'], $contas, true))) { $recusadas++; continue; }
+        if ($eventos !== null) {
+            $atual = $db->fetch("SELECT event_id FROM transaction_events WHERE transaction_id = ?", [$id]);
+            if (($atual && !in_array((int)$atual['event_id'], $eventos, true))
+                || ($eventId && !in_array($eventId, $eventos, true))) { $recusadas++; continue; }
+        }
+        if ($eventId) {
+            $db->execute("INSERT INTO transaction_events (transaction_id, event_id, created_by) VALUES (?,?,?)
+                          ON DUPLICATE KEY UPDATE event_id = VALUES(event_id), created_by = VALUES(created_by)",
+                [$id, $eventId, $userId]);
+        } else {
+            $db->execute("DELETE FROM transaction_events WHERE transaction_id = ?", [$id]);
+        }
+        $salvas++;
+    }
+    return ['salvas' => $salvas, 'recusadas' => $recusadas];
+}

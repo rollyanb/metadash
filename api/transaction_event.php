@@ -13,14 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') sair('Método não permitido', 405);
 if (!in_array(Auth::getRole(), ['admin', 'chefe', 'financeiro'])) sair('Sem permissão', 403);
 
 $body    = json_decode(file_get_contents('php://input'), true) ?: [];
-$txId    = (int)($body['id'] ?? 0);
+$ids     = isset($body['ids']) && is_array($body['ids']) ? $body['ids'] : [$body['id'] ?? 0];   // um ou vários
 $eventId = (int)($body['event_id'] ?? 0);
 $db      = Database::getInstance();
-
-$tx = $db->fetch("SELECT id, account_id FROM transactions WHERE id = ? AND platform = 'tiktok'", [$txId]);
-if (!$tx) sair('Transação TikTok não encontrada', 404);
-$contas = Auth::getAllowedAccounts();
-if ($contas !== null && !in_array($tx['account_id'], $contas)) sair('Conta não liberada', 403);
+if (!$ids || count($ids) > 500) sair('Selecione de 1 a 500 transações', 400);
 
 if ($eventId) {
     if (!$db->fetch("SELECT id FROM events WHERE id = ?", [$eventId])) sair('Evento não encontrado', 404);
@@ -29,11 +25,9 @@ if ($eventId) {
 }
 
 txEventsEnsure($db);
-if ($eventId) {
-    $db->execute("INSERT INTO transaction_events (transaction_id, event_id, created_by) VALUES (?,?,?)
-                  ON DUPLICATE KEY UPDATE event_id = VALUES(event_id), created_by = VALUES(created_by)",
-        [$txId, $eventId, Auth::getUserId()]);
-} else {
-    $db->execute("DELETE FROM transaction_events WHERE transaction_id = ?", [$txId]);
-}
-echo json_encode(['success' => true]);
+// null = admin; os demais só mexem em cobrança cujo evento atual (e o novo) está liberado
+$eventos = Auth::isAdmin() ? null : array_column(
+    $db->fetchAll("SELECT event_id FROM event_user_access WHERE user_id = ?", [Auth::getUserId()]), 'event_id');
+$r = txEventsSet($db, $ids, $eventId, Auth::getAllowedAccounts(), Auth::getUserId(), $eventos);
+if (!$r['salvas']) sair('Nada alterado: sem permissão para a conta ou o evento da cobrança', 403);
+echo json_encode(['success' => true] + $r);
