@@ -13,6 +13,7 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/logger.php';
+require_once __DIR__ . '/../includes/billing_sync.php';
 
 Auth::requireLogin();   // também valida o CSRF, via startSession()
 
@@ -61,6 +62,11 @@ $db = Database::getInstance();
 $importadas = $atualizadas = $ignoradas = 0;
 $motivos = [];
 
+// Cobranças já trazidas pela API: o PDF não duplica, só completa o cartão.
+$daApi = $db->fetchAll(
+    "SELECT id, transaction_id, amount, transaction_date FROM transactions
+      WHERE account_id = ? AND description = ?", [$accountId, BILLING_ORIGEM]);
+
 foreach ($txs as $tx) {
     if (!is_array($tx)) { $ignoradas++; continue; }
 
@@ -93,7 +99,21 @@ foreach ($txs as $tx) {
             [$accountId, $txnId]
         );
 
+        $par = null;
         if ($existe) {
+            // a própria linha não pode ser consumida de novo por outra transação do PDF
+            $daApi = array_filter($daApi, fn($l) => $l['id'] != $existe['id']);
+        } elseif ($status === 'SETTLED' && $daApi) {
+            $par = billingPegarPar($daApi, $data, $valor);
+        }
+
+        if ($par) {
+            if ($last4 !== null || $fund !== null) {
+                $db->execute("UPDATE transactions SET card_display = ?, card_last4 = ?, fund_type = ? WHERE id = ?",
+                    [$card, $last4, $fund, $par['id']]);
+            }
+            $atualizadas++;
+        } elseif ($existe) {
             $db->execute(
                 "UPDATE transactions
                     SET amount = ?, transaction_date = ?, status = ?, card_display = ?,

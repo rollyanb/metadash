@@ -74,6 +74,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 
 <main class="main">
   <h1 class="page-title">📄 Importar Faturas PDF</h1>
+  <div class="tip"><strong>Contingência:</strong> as cobranças da Meta entram sozinhas todo dia. Use o PDF só se faltar alguma ou para corrigir o cartão.</div>
   <p class="page-sub">PDF lido direto no browser — sem servidor, sem timeout</p>
 
   <div class="tip">
