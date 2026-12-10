@@ -32,3 +32,34 @@ function tiktokEventSpend($db, int $eventId): float {
         return 0.0;
     }
 }
+
+/** TikTok vinculado ao evento, por dia: ['AAAA-MM-DD' => valor]. Sem datas = tudo. */
+function tiktokEventDaily($db, int $eventId, ?string $de = null, ?string $ate = null): array {
+    try {
+        txEventsEnsure($db);
+        $sql = "SELECT DATE(t.transaction_date) dia, SUM(t.amount) total " . TX_EVENTS_TIKTOK . " WHERE te.event_id = ?";
+        $p = [$eventId];
+        if ($de !== null) { $sql .= " AND DATE(t.transaction_date) BETWEEN ? AND ?"; $p[] = $de; $p[] = $ate; }
+        $dias = [];
+        foreach ($db->fetchAll($sql . " GROUP BY DATE(t.transaction_date)", $p) as $r) $dias[$r['dia']] = (float)$r['total'];
+        return $dias;
+    } catch (Throwable $e) {
+        error_log('tiktokEventDaily: ' . $e->getMessage());
+        return [];
+    }
+}
+
+/** Soma o TikTok nas linhas diárias do link do cliente (cria o dia se a Meta não teve gasto). */
+function tiktokMergeDaily(array $daily, array $dias): array {
+    if (!$dias) return $daily;
+    $porDia = [];
+    foreach ($daily as $d) $porDia[$d['snapshot_date']] = $d;
+    foreach ($dias as $dia => $v) {
+        if (!isset($porDia[$dia])) $porDia[$dia] = ['snapshot_date' => $dia, 'purchases' => 0, 'revenue' => 0, 'spend' => 0,
+            'leads' => 0, 'views' => 0, 'add_to_cart' => 0, 'checkout' => 0, 'impressions' => 0, 'clicks' => 0, 'reach' => 0];
+        $porDia[$dia]['spend'] += $v;
+        $porDia[$dia]['tiktok'] = $v;
+    }
+    ksort($porDia);
+    return array_values($porDia);
+}

@@ -257,6 +257,28 @@ $ctr   = $impressions > 0 ? round($clicks / $impressions * 100, 2) : 0;
 $cpm   = $impressions > 0 ? round($spend / $impressions * 1000, 2) : 0;
 $freq  = $reachCount > 0 ? round($impressions / $reachCount, 1) : 0;
 
+// TikTok vinculado ao evento (sem imposto, só BRL). CTR e CPM acima continuam só da Meta.
+$tiktok = 0.0;
+if ($isEventReport) {
+    require_once __DIR__ . '/includes/tx_events.php';
+    $eventId = (int)$tokenRow['event_id'];
+    $todo    = $periodKey === 'tudo';
+    $ttDias  = tiktokEventDaily($db, $eventId, $todo ? null : $dateStart, $todo ? null : $dateEnd);
+    $tiktok  = round(array_sum($ttDias), 2);
+    if ($tiktok > 0) {
+        $spend += $tiktok;
+        $roas = round($revenue / $spend, 2);
+        $roi  = round(($revenue - $spend) / $spend * 100, 1);
+        $cpa  = $purchases > 0 ? round($spend / $purchases, 2) : 0;
+        $cpl  = $leads > 0 ? round($spend / $leads, 2) : 0;
+        $daily = tiktokMergeDaily($daily, $ttDias);
+    }
+    if ($showCompare) {
+        $prevTt = array_sum(tiktokEventDaily($db, $eventId, $prevStart, $prevEnd));
+        if ($prevTt > 0) $prevTotals['spend'] = floatval($prevTotals['spend'] ?? 0) + $prevTt;
+    }
+}
+
 // Taxas de funil
 $rateViewsToCart     = $views > 0 && $addToCart > 0 ? round($addToCart / $views * 100, 1) : 0;
 $rateViewsToCheckout = $views > 0 && $checkout > 0  ? round($checkout  / $views * 100, 1) : 0;
@@ -308,7 +330,7 @@ $data = clientReportData([
     'addToCart' => $addToCart, 'checkout' => $checkout, 'impressions' => $impressions, 'clicks' => $clicks, 'reachCount' => $reachCount,
     'roas' => $roas, 'roi' => $roi, 'cpa' => $cpa, 'cpl' => $cpl, 'ctr' => $ctr, 'cpm' => $cpm, 'freq' => $freq,
     'show' => $showCompare, 'cmp' => ['revenue' => $cmpRevenue, 'spend' => $cmpSpend, 'impressions' => $cmpImpr],
-    'daily' => $daily, 'creatives' => $creatives, 'assets' => $assetsByAd,
+    'daily' => $daily, 'tiktok' => $tiktok, 'creatives' => $creatives, 'assets' => $assetsByAd,
 ]);
 
 header('Cache-Control: private, no-store');

@@ -21,12 +21,15 @@ function crCompare($show, $v) {
 /** $x: variáveis calculadas por report.php. */
 function clientReportData(array $x) {
     $s = $x['spend']; $rev = $x['revenue']; $p = $x['purchases']; $l = $x['leads'];
-    $tax = calcMetaTax((float)$s);
+    $tt = (float)($x['tiktok'] ?? 0);           // já incluído em $s; não paga o imposto da Meta
+    $tax = calcMetaTax((float)$s - $tt);
+    if ($tt > 0) $tax['total_geral'] += $tt;
     $taxCards = [
         ['Gasto em anúncios', rMoney($s), 'Valor que vai para a divulgação', 'ink'],
         ['Impostos da Meta', rMoney($tax['total']), 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins']), 'ink'],
         ['Total com impostos', rMoney($tax['total_geral']), 'Gasto em anúncios + impostos', 'ink'],
     ];
+    if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
     $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
@@ -63,7 +66,8 @@ function clientReportData(array $x) {
     $daily = [];
     foreach ($x['daily'] as $d) $daily[] = ['date' => $d['snapshot_date'], 'm' => rDerived([
         'spend' => $d['spend'], 'revenue' => $d['revenue'], 'purchases' => $d['purchases'], 'leads' => $d['leads'],
-        'impressions' => $d['impressions'], 'clicks' => $d['clicks']]) + ['add_to_cart' => (int)$d['add_to_cart']]];
+        'impressions' => $d['impressions'], 'clicks' => $d['clicks']]) + ['add_to_cart' => (int)$d['add_to_cart']]
+        + (!empty($d['tiktok']) ? ['tiktok' => (float)$d['tiktok']] : [])];
 
     $period = ($x['all'] ? 'Campanha completa: ' : '') . rDate($x['dateStart']) . ' a ' . rDate($x['dateEnd']);
     $updated = $x['syncedAt'] ? date('d/m/Y \à\s H:i', strtotime($x['syncedAt'])) : 'sem dados no período';
@@ -81,6 +85,8 @@ function clientReportData(array $x) {
         ['Funil', 'Etapas registradas pelo pixel no site de vendas. As contagens podem não ser exatamente sequenciais.'],
     ];
 
+    if ($tt > 0) $glossary[] = ['TikTok Ads', 'Cobranças do TikTok ligadas ao evento, somadas ao investimento, sem imposto. Impressões, cliques, CTR e CPM são só da Meta.'];
+
     return [
         'typeLabel' => 'Relatório ao vivo', 'name' => $x['name'], 'period' => $period, 'generated' => date('d/m/Y H:i'),
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
@@ -90,6 +96,12 @@ function clientReportData(array $x) {
         'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
         'totals' => ['spend' => $s, 'revenue' => $rev, 'purchases' => $p, 'leads' => $l, 'roas' => $x['roas']],
     ];
+}
+
+/** Gasto do dia com o imposto da Meta; a parte TikTok entra sem imposto. */
+function crComImposto(array $m) {
+    $tt = $m['tiktok'] ?? 0;
+    return calcMetaTax($m['spend'] - $tt)['total_geral'] + $tt;
 }
 
 /** Métricas disponíveis no gráfico diário: chave => [rótulo, cor, é dinheiro]. */
@@ -114,7 +126,7 @@ function crDailyTable(array $d) {
     if ($h['cart']) $cols[] = 'Carrinho';
     $rows = [];
     foreach (array_reverse($d['daily']) as $r) {
-        $m = $r['m']; $c = [rDate($r['date']), rMoney($m['spend']), rMoney(calcMetaTax($m['spend'])['total_geral'])]; $colors = [];
+        $m = $r['m']; $c = [rDate($r['date']), rMoney($m['spend']), rMoney(crComImposto($m))]; $colors = [];
         if ($h['purchases'] || $h['revenue']) {
             array_push($c, rInt($m['purchases']), rMoney($m['revenue']), $m['spend'] > 0 && $m['revenue'] > 0 ? rX($m['roas']) : '—');
             $colors[4] = $m['revenue'] > 0 ? 'revenue' : 'muted';
@@ -289,7 +301,7 @@ function renderClientReportPdf(array $d) {
     if ($d['extra']) $pdf->cards($d['extra'], max(2, count($d['extra'])), 27);
     if ($d['has']['spend']) {
         $pdf->section('Investimento e impostos', 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
-        $pdf->cards($d['taxCards'], 3, 27);
+        $pdf->cards($d['taxCards'], count($d['taxCards']), 27);
     }
     $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
     $pdf->cards($d['delivery'], min(5, max(2, count($d['delivery']))), 27);
@@ -319,7 +331,7 @@ function renderClientReportPdf(array $d) {
         $pdf->section('Dia a dia', 'Do mais recente para o mais antigo.', 40);
         $rows = [];
         foreach (array_reverse($d['daily']) as $r) { $m = $r['m'];
-            $rows[] = ['cells' => [rDate($r['date']), rMoney($m['spend']), rMoney(calcMetaTax($m['spend'])['total_geral']), rInt($m['purchases']), rMoney($m['revenue']), $m['spend'] > 0 && $m['revenue'] > 0 ? rX($m['roas']) : '—', rInt($m['leads']), rInt($m['impressions'])], 'colors' => [4 => $m['revenue'] > 0 ? 'revenue' : 'muted']];
+            $rows[] = ['cells' => [rDate($r['date']), rMoney($m['spend']), rMoney(crComImposto($m)), rInt($m['purchases']), rMoney($m['revenue']), $m['spend'] > 0 && $m['revenue'] > 0 ? rX($m['roas']) : '—', rInt($m['leads']), rInt($m['impressions'])], 'colors' => [4 => $m['revenue'] > 0 ? 'revenue' : 'muted']];
         }
         $t = $d['totals'];
         $rows[] = ['total' => true, 'cells' => ['Total', rMoney($t['spend']), rMoney($d['tax']['total_geral']), rInt($t['purchases']), rMoney($t['revenue']), $t['roas'] > 0 ? rX($t['roas']) : '—', rInt($t['leads']), rInt(array_sum(array_map(function ($r) { return $r['m']['impressions']; }, $d['daily'])))]];
