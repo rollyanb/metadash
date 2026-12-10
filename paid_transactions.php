@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/receipt_parser.php';
+require_once __DIR__ . '/includes/tx_events.php';
 
 Auth::requireLogin();
 if (!Auth::isAdmin()) { header('Location: index.php'); exit; } // página só do admin
@@ -177,6 +178,37 @@ $porEvento = $db->fetchAll("
     GROUP BY e.id, e.name ORDER BY pago DESC", $sumParams);
 
 $eventos = $db->fetchAll("SELECT id, name FROM events ORDER BY name");
+
+// ── TikTok importado (tiktok_import.php): não tem recibo; o vínculo é por cobrança ──
+$tiktok = [];
+try {
+    txEventsEnsure($db);
+    // O import só grava cobrança paga, então Falha/Pendente não têm TikTok.
+    if (in_array($fStatus, ['Pago', 'todos', ''], true)) {
+        $ttWhere = "t.platform = 'tiktok' AND t.status = 'SETTLED'"; $ttParams = [];
+        if ($fMonth !== '' && preg_match('/^\d{4}-\d{2}$/', $fMonth)) { $ttWhere .= " AND DATE_FORMAT(t.transaction_date, '%Y-%m') = ?"; $ttParams[] = $fMonth; }
+        $ttFrom = "FROM transactions t
+            LEFT JOIN transaction_events te ON te.transaction_id = t.id
+            LEFT JOIN events e ON e.id = te.event_id
+            LEFT JOIN tiktok_accounts ta ON ta.account_id = t.account_id
+            WHERE $ttWhere";
+        // Somas por evento (sem LIMIT), antes do filtro da lista; mesma regra do total do evento.
+        foreach ($db->fetchAll("SELECT e.id AS event_id, e.name AS ev, SUM(t.amount) AS pago $ttFrom
+                AND e.id IS NOT NULL AND COALESCE(NULLIF(t.currency, ''), 'BRL') = 'BRL' GROUP BY e.id, e.name", $ttParams) as $s) {
+            $achou = false;
+            foreach ($porEvento as &$pe) {
+                if ((int)$pe['event_id'] === (int)$s['event_id']) { $pe['pago'] += $s['pago']; $pe['tiktok'] = $s['pago']; $achou = true; }
+            }
+            unset($pe);
+            if (!$achou) $porEvento[] = $s + ['tiktok' => $s['pago']];
+        }
+        usort($porEvento, function ($a, $b) { return $b['pago'] <=> $a['pago']; });
+
+        $ttFiltro = $semEvento ? ' AND e.id IS NULL' : ($fEvent ? ' AND e.id = ' . (int)$fEvent : '');
+        $tiktok = $db->fetchAll("SELECT t.id, t.account_id, t.transaction_id, t.amount, t.currency, t.transaction_date,
+                ta.name AS conta, e.id AS event_id $ttFrom $ttFiltro ORDER BY t.transaction_date DESC LIMIT 300", $ttParams);
+    }
+} catch (Exception $e) { error_log('paid_transactions.php TikTok: ' . $e->getMessage()); }
 $tags    = $db->fetchAll("SELECT et.*, e.name AS event_name FROM event_tags et JOIN events e ON e.id = et.event_id ORDER BY et.tag");
 // Mesmo recorte de $porEvento, senão o contador e a lista discordam.
 $pendentes = $db->fetch("SELECT COUNT(*) c, COALESCE(SUM(i.value),0) v
@@ -284,7 +316,7 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
           <?php else: ?>
             <a href="<?= htmlspecialchars($urlSemEvento) ?>" style="color:var(--mt);text-decoration:underline" title="Mostrar só estas linhas para atribuir">(sem evento) →</a>
           <?php endif; ?></td>
-        <td style="text-align:right;font-weight:700"><?= $fmt($pe['pago']) ?></td>
+        <td style="text-align:right;font-weight:700"><?= $fmt($pe['pago']) ?><?php if (!empty($pe['tiktok'])): ?><div style="font-size:10px;font-weight:400;color:var(--mt)">inclui TikTok <?= $fmt($pe['tiktok']) ?></div><?php endif; ?></td>
       </tr>
       <?php endforeach; ?>
     </table>
@@ -312,7 +344,30 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
       <input type="month" name="month" value="<?= htmlspecialchars($fMonth) ?>" onchange="this.form.submit()"></div>
   </form>
 
-  <?php if (!$txs): ?>
+  <?php if ($tiktok): ?>
+  <div class="card">
+    <div class="card-title">🎵 TikTok (importado)</div>
+    <p style="font-size:12px;color:var(--mt);margin-bottom:8px">Escolha o evento de cada cobrança, ou "sem evento" para desvincular. Sem recibo, entra sem imposto.</p>
+    <div class="tx-items">
+      <?php foreach ($tiktok as $tt): $moeda = $tt['currency'] ?: 'BRL'; ?>
+      <div class="tx-item">
+        <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="ID <?= htmlspecialchars($tt['transaction_id']) ?>">
+          <?= $tt['transaction_date'] ? date('d/m/Y H:i', strtotime($tt['transaction_date'])) : '—' ?> · <?= htmlspecialchars($tt['conta'] ?: $tt['account_id']) ?>
+        </div>
+        <div style="min-width:90px;text-align:right;font-weight:600"><?= $moeda === 'BRL' ? $fmt($tt['amount']) : htmlspecialchars($moeda) . ' ' . number_format($tt['amount'], 2, ',', '.') ?></div>
+        <div style="min-width:220px;text-align:right">
+          <select aria-label="Evento desta cobrança TikTok" data-tx="<?= (int)$tt['id'] ?>" data-atual="<?= (int)$tt['event_id'] ?>" onchange="vincularTiktok(this)" style="width:190px;font-size:11px;padding:3px 6px">
+            <option value="0">— sem evento —</option>
+            <?php foreach ($eventos as $ev): ?><option value="<?= $ev['id'] ?>" <?= (int)$tt['event_id'] === (int)$ev['id'] ? 'selected' : '' ?>><?= htmlspecialchars($ev['name']) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+      </div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <?php if (!$txs && !$tiktok): ?>
     <?php if ($semEvento): ?>
       <div style="color:var(--mt);text-align:center;padding:40px 0">✅ Nada pendente<?= $fMonth ? ' em ' . htmlspecialchars($fMonth) : '' ?> — todas as linhas já têm evento.</div>
     <?php else: ?>
@@ -406,6 +461,27 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
 var SEM_MODE = <?= $semEvento ? 'true' : 'false' ?>;
 
 function bloco(el) { return el.closest('.tx-card'); }
+
+async function vincularTiktok(sel) {
+  // Recarregar descartaria atribuições da Meta ainda não salvas.
+  if ([...document.querySelectorAll('.item-event')].some(function(s){ return s.value; })) {
+    alert('Salve as atribuições pendentes antes de vincular o TikTok.');
+    sel.value = sel.dataset.atual;
+    return;
+  }
+  sel.disabled = true;
+  try {
+    const r = await fetch('api/transaction_event.php', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id: +sel.dataset.tx, event_id: +sel.value})});
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'Erro ao salvar');
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+    sel.value = sel.dataset.atual;
+    sel.disabled = false;
+  }
+}
 
 function marcarAlterado(sel) {
   sel.style.borderColor = sel.value ? 'var(--ac)' : '';
