@@ -271,10 +271,8 @@ if ($action === 'update_budget') {
     $budget  = floatval($body['budget'] ?? 0);
     $accountId = $body['account_id'] ?? null;
 
-    $db->execute(
-        "UPDATE events SET budget=?, account_id=? WHERE id=?",
-        [$budget, $accountId, $eventId]
-    );
+    require_once __DIR__ . '/../includes/event_accounts.php';
+    salvarBudgetDoEvento($db, $eventId, $budget, $accountId);
     echo json_encode(['success'=>true], JSON_UNESCAPED_UNICODE);
     exit;
 }

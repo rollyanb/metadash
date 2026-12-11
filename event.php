@@ -536,13 +536,14 @@ require __DIR__ . '/includes/sidebar.php';
           <div id="cfgAccounts" style="max-height:190px;overflow:auto;border:1px solid var(--bd);border-radius:10px;padding:6px 8px">
             <?php
             try {
-              $allAccounts = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status IN ('ACTIVE','INACTIVE') ORDER BY account_name");
+              require_once __DIR__ . '/includes/event_accounts.php';
+              $allAccounts = contasParaConfiguracao($db, $eventId);
             } catch (Exception $e) { $allAccounts = []; }
             foreach ($allAccounts as $acc):
             ?>
             <label style="display:flex;align-items:center;gap:9px;padding:5px 6px;cursor:pointer;font-size:13px">
               <input type="checkbox" class="cfg-acc" value="<?= htmlspecialchars($acc['account_id']) ?>" style="width:16px;height:16px;accent-color:var(--ac);cursor:pointer">
-              <span><?= htmlspecialchars($acc['account_name']) ?></span>
+              <span><?= htmlspecialchars($acc['account_name']) ?><?php if ($acc['status'] === 'PAYMENT_REQUIRED'): ?> <small style="color:var(--yw)">⚠️ pagamento pendente</small><?php endif; ?></span>
               <span style="margin-left:auto;font-size:10px;color:var(--mt2);font-family:'JetBrains Mono',monospace"><?= htmlspecialchars($acc['account_id']) ?></span>
             </label>
             <?php endforeach; ?>
@@ -1026,7 +1027,7 @@ async function saveSettings() {
     budget: parseFloat(document.getElementById('cfgBudget').value) || 0
   });
   if (d.error) { alert(d.error); return; }
-  alert('✅ Configurações salvas!');
+  alert('✅ Configurações salvas!' + (d.aviso ? '\n\n⚠️ ' + d.aviso : ''));
   location.reload();
 }
 

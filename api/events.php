@@ -436,24 +436,21 @@ if ($action === 'update_event') {
     if (!$id) { echo json_encode(['error'=>'ID inválido']); exit; }
 
     $db->execute(
-        "UPDATE events SET name=?, description=?, date_event=?, date_campaign_start=?, date_campaign_end=?, status=?, account_id=?, budget=? WHERE id=?",
-        [$body['name'], $body['description']??'', $body['date_event'], $body['date_campaign_start']??null, $body['date_campaign_end']??null, $body['status']??'active', $body['account_id']??null, floatval($body['budget']??0), $id]
+        "UPDATE events SET name=?, description=?, date_event=?, date_campaign_start=?, date_campaign_end=?, status=?, budget=? WHERE id=?",
+        [$body['name'], $body['description']??'', $body['date_event'], $body['date_campaign_start']??null, $body['date_campaign_end']??null, $body['status']??'active', floatval($body['budget']??0), $id]
     );
 
-    // Atualiza contas de anúncio do evento (a primeira vira a principal)
-    $accIds = $body['account_ids'] ?? null;
-    if (is_array($accIds)) {
-        $accIds = array_values(array_filter(array_map('trim', $accIds)));
-        try {
-            $db->execute("DELETE FROM event_accounts WHERE event_id=?", [$id]);
-            foreach ($accIds as $aid) {
-                $db->execute("INSERT IGNORE INTO event_accounts (event_id, account_id) VALUES (?,?)", [$id, $aid]);
-            }
-            // mantém a conta principal preenchida — o cron de campanhas depende dela
-            if (!empty($accIds)) {
-                $db->execute("UPDATE events SET account_id=? WHERE id=?", [$accIds[0], $id]);
-            }
-        } catch (Exception $e) { /* migração pendente: mantém a conta única já gravada acima */ }
+    // Contas de anúncio (a primeira vira a principal). Nada marcado = mantém o vínculo atual.
+    require_once __DIR__ . '/../includes/event_accounts.php';
+    $aviso = null;
+    try {
+        if (!salvarContasDoEvento($db, $id, $body['account_ids'] ?? null) && eventAccounts($db, $id,
+                $db->fetch("SELECT account_id FROM events WHERE id=?", [$id])['account_id'] ?? null)) {
+            $aviso = 'Nenhuma conta foi marcada: as contas que já estavam no evento foram mantidas.';
+        }
+    } catch (Exception $e) {
+        error_log("events.php: " . $e->getMessage());
+        $aviso = 'Não foi possível trocar as contas de anúncios; o vínculo anterior foi mantido.';
     }
 
     // Atualiza acessos
@@ -464,7 +461,7 @@ if ($action === 'update_event') {
         }
     }
 
-    echo json_encode(['success'=>true], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success'=>true, 'aviso'=>$aviso], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
