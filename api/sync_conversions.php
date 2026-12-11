@@ -26,7 +26,10 @@ $ver       = metaApiVersion();
 $dateStart = date('Y-m-d', strtotime('-32 days'));
 $dateEnd   = date('Y-m-d');
 
-$allAccounts = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status = 'ACTIVE'");
+require_once __DIR__ . '/../includes/sync_alvos.php';
+$allAccounts = contasParaConversoes($db);
+// os lotes são pedidos um a um: a ordem precisa ser a mesma em todos
+usort($allAccounts, function ($a, $b) { return strcmp($a['account_id'], $b['account_id']); });
 $total   = count($allAccounts);
 $slice   = array_slice($allAccounts, $offset, $batchSize);
 

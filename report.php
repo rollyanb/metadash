@@ -87,8 +87,8 @@ if ($isEventReport) {
     $dateStart = date('Y-m-d', strtotime("-{$period} days"));
 }
 // Período anterior para comparativo
-$prevEnd   = date('Y-m-d', strtotime($dateStart.' -1 day'));
-$prevStart = date('Y-m-d', strtotime($prevEnd." -{$period} days"));
+require_once __DIR__ . '/includes/periodo.php';
+list($prevStart, $prevEnd) = periodoAnterior($dateStart, $dateEnd);
 // "Todo o período" não tem período anterior para comparar
 $showCompare = !($isEventReport && $periodKey === 'tudo');
 if ($isEventReport && $eventStart && $prevStart < $eventStart) $showCompare = $showCompare && $prevEnd >= $eventStart;
@@ -117,7 +117,8 @@ $reach = $db->fetch("
 
 // Se conversion_snapshots vazio, usa ad_creative_snapshots como fallback para KPIs
 $hasTotals = ($totals['spend'] ?? 0) > 0 || ($totals['leads'] ?? 0) > 0 || ($totals['purchases'] ?? 0) > 0;
-if (!$hasTotals) {
+// Só no relatório de CONTA: no de evento isso somaria anúncios de fora do evento.
+if (!$hasTotals && !$isEventReport) {
     $totals = $db->fetch("
         SELECT SUM(spend) AS spend, SUM(revenue) AS revenue,
                SUM(purchases) AS purchases, SUM(leads) AS leads,

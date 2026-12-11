@@ -46,6 +46,23 @@ function eventCampaignRunUpdate($db, $runId, array $values) {
     $db->execute('UPDATE event_sync_runs SET ' . implode(',', $sets) . ', updated_at=NOW() WHERE id=?', $params);
 }
 
+/**
+ * Publica atomicamente só esta campanha. Campanhas com erro conservam os dados da execução anterior,
+ * e uma resposta vazia da Meta (200 sem linhas) também não apaga o que já existe.
+ */
+function publicarSnapshotsDaCampanha($db, $runId, $campaignId, $dateStart, $dateEnd, $rows) {
+    if ($rows < 1) return false;
+    $pdo = $db->getConnection();
+    $pdo->beginTransaction();
+    $db->execute('DELETE FROM campaign_snapshots WHERE campaign_id=? AND snapshot_date BETWEEN ? AND ?', [$campaignId,$dateStart,$dateEnd]);
+    $db->execute(
+        'INSERT INTO campaign_snapshots (campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate) SELECT campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate FROM event_campaign_sync_stage WHERE run_id=? AND campaign_id=? ON DUPLICATE KEY UPDATE account_id=VALUES(account_id),impressions=VALUES(impressions),clicks=VALUES(clicks),spend=VALUES(spend),purchases=VALUES(purchases),leads=VALUES(leads),revenue=VALUES(revenue),roas=VALUES(roas),spend_original=VALUES(spend_original),revenue_original=VALUES(revenue_original),currency=VALUES(currency),fx_rate=VALUES(fx_rate),synced_at=NOW()',
+        [$runId,$campaignId]
+    );
+    $pdo->commit();
+    return true;
+}
+
 function runEventCampaignSpendSync($db, array $run) {
     $runId = (int)$run['id'];
     $event = $db->fetch('SELECT * FROM events WHERE id=?', [(int)$run['event_id']]);
@@ -175,15 +192,7 @@ function runEventCampaignSpendSync($db, array $run) {
             }
             if ($url && $page >= 100) throw new RuntimeException('Limite de paginação atingido.');
 
-            // Publica atomicamente apenas esta campanha. Campanhas com erro
-            // conservam os dados válidos da execução anterior.
-            $pdo->beginTransaction();
-            $db->execute('DELETE FROM campaign_snapshots WHERE campaign_id=? AND snapshot_date BETWEEN ? AND ?', [$campaignId,$dateStart,$dateEnd]);
-            $db->execute(
-                'INSERT INTO campaign_snapshots (campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate) SELECT campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate FROM event_campaign_sync_stage WHERE run_id=? AND campaign_id=? ON DUPLICATE KEY UPDATE account_id=VALUES(account_id),impressions=VALUES(impressions),clicks=VALUES(clicks),spend=VALUES(spend),purchases=VALUES(purchases),leads=VALUES(leads),revenue=VALUES(revenue),roas=VALUES(roas),spend_original=VALUES(spend_original),revenue_original=VALUES(revenue_original),currency=VALUES(currency),fx_rate=VALUES(fx_rate),synced_at=NOW()',
-                [$runId,$campaignId]
-            );
-            $pdo->commit();
+            publicarSnapshotsDaCampanha($db, $runId, $campaignId, $dateStart, $dateEnd, $rows);
 
             $outcome['status'] = $spendOriginalPositive ? 'ok' : 'no_delivery';
             $outcome['rows'] = $rows;

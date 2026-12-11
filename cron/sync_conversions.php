@@ -24,15 +24,15 @@ require_once ROOT_PATH . '/config/database.php';
 require_once ROOT_PATH . '/includes/logger.php';
 require_once ROOT_PATH . '/includes/meta_api.php';
 require_once ROOT_PATH . '/includes/fx.php';
+require_once ROOT_PATH . '/includes/sync_alvos.php';
+require_once ROOT_PATH . '/includes/conv_insights.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 ini_set('memory_limit', '256M');
 set_time_limit(0);
 
 const MAX_RUNTIME  = 1500;   // 25 min — abaixo do intervalo de 30 min do agendador
-const MAX_PAGES    = 100;    // teto de paginação por janela
 const DIAS         = 32;
-const CHUNK_DIAS   = 7;      // tamanho da janela quando precisa fatiar
 
 $db  = Database::getInstance();
 $api = new MetaAPI();
@@ -66,8 +66,9 @@ $ver       = metaApiVersion();
 $dateStart = date('Y-m-d', strtotime('-' . DIAS . ' days'));
 $dateEnd   = date('Y-m-d');
 
-$accounts = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status = 'ACTIVE'");
-log_msg('Iniciando conversões: ' . count($accounts) . ' conta(s) ACTIVE, ' . $dateStart . ' a ' . $dateEnd);
+$accounts = contasParaConversoes($db);
+$GLOBALS['CONV_PRAZO'] = $startTime + MAX_RUNTIME;
+log_msg('Iniciando conversões: ' . count($accounts) . ' conta(s), ' . $dateStart . ' a ' . $dateEnd);
 
 /**
  * Soma as ações do pixel de um dia devolvido pela Graph API.
@@ -90,70 +91,6 @@ function somarAcoes(array $day) {
         }
     }
     return $t;
-}
-
-/**
- * Uma requisição, com uma repetição em falha de rede.
- */
-function pedir($url) {
-    $r = metaGet($url, 25);
-    if ($r && !isset($r['error'])) return $r;
-    if (!$r) { usleep(800000); $r = metaGet($url, 25); }   // provável timeout: tenta de novo
-    return $r;
-}
-
-/**
- * Busca insights de uma janela inteira, garantindo que nenhum dia fique de fora.
- *
- * A Graph API devolve insights em ordem cronológica CRESCENTE, então uma
- * resposta truncada perde justamente os dias mais recentes. Pior: com este
- * token a URL de paginação volta "(#200) Provide valid app ID" a partir da
- * segunda página, o que deixava contas grandes congeladas no passado.
- * Por isso, quando a janela inteira não cabe numa página, ela é refeita em
- * fatias de CHUNK_DIAS dias — cada fatia cabe numa resposta só.
- *
- * $montarUrl recebe (since, until) e devolve a URL pronta.
- */
-function buscarInsights(callable $montarUrl, $ini, $fim, &$erro = null, &$fatiado = false) {
-    $erro = null;
-    $r = pedir($montarUrl($ini, $fim));
-
-    if ($r && !isset($r['error']) && empty($r['paging']['next'])) {
-        return $r['data'] ?? [];   // coube numa página: está completo
-    }
-    if ($r && isset($r['error'])) {
-        // Falta de permissão ou credencial não melhora fatiando.
-        $erro = $r['error']['message'] ?? 'erro desconhecido';
-        return [];
-    }
-
-    // Ou truncou (e a paginação não é confiável), ou a janela inteira é pesada
-    // demais e estourou o tempo. Fatiar resolve os dois casos.
-    $fatiado = true;
-    $linhas  = [];
-    $cursor  = strtotime($ini);
-    $limite  = strtotime($fim);
-    $voltas  = 0;
-
-    while ($cursor <= $limite && $voltas < MAX_PAGES) {
-        $a = date('Y-m-d', $cursor);
-        $b = date('Y-m-d', min($limite, strtotime('+' . (CHUNK_DIAS - 1) . ' days', $cursor)));
-
-        $rr = pedir($montarUrl($a, $b));
-        if (!$rr || isset($rr['error'])) {
-            $erro = ($rr['error']['message'] ?? 'sem resposta') . " (janela {$a}..{$b})";
-        } else {
-            foreach ($rr['data'] ?? [] as $row) $linhas[] = $row;
-            if (!empty($rr['paging']['next'])) {
-                $erro = "janela {$a}..{$b} ainda truncada — reduzir CHUNK_DIAS";
-            }
-        }
-
-        $cursor = strtotime('+' . CHUNK_DIAS . ' days', $cursor);
-        $voltas++;
-        usleep(120000);
-    }
-    return $linhas;
 }
 
 $convSynced = $convErrors = 0;

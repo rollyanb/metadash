@@ -8,17 +8,11 @@ if (PHP_SAPI !== 'cli') {
 date_default_timezone_set('America/Sao_Paulo');
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/includes/event_campaign_sync.php';
+require_once dirname(__DIR__) . '/includes/sync_alvos.php';
 
 $db = Database::getInstance();
 $pdo = $db->getConnection();
-$events = $db->fetchAll(
-    "SELECT e.* FROM events e WHERE e.status='active'
-       AND (e.date_campaign_start IS NULL OR e.date_campaign_start <= CURDATE())
-       AND (e.date_campaign_end IS NULL OR e.date_campaign_end >= CURDATE())
-       AND EXISTS (
-       SELECT 1 FROM event_campaigns ec WHERE ec.event_id=e.id
-     ) ORDER BY e.date_event"
-);
+$events = eventosParaSincronizar($db);
 $queued = 0;
 $skipped = 0;
 
@@ -30,6 +24,10 @@ foreach ($events as $event) {
             "SELECT id FROM event_sync_runs WHERE event_id=? AND status IN ('queued','running') LIMIT 1",
             [$event['id']]
         );
+        // evento encerrado: no máximo uma rodada a cada 6 horas, tenha ela dado certo ou não
+        if (!$active && $lockedEvent && eventoJaTerminou($lockedEvent)) {
+            $active = sincronizadoHaPouco($db, $event['id']);
+        }
         if (!$lockedEvent || $active) {
             $pdo->commit();
             $skipped++;
