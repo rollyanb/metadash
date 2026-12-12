@@ -1,0 +1,23 @@
+// Desenho do funil: a faixa nunca alarga. Rodar: node tests/funil_view_test.js
+const fs = require('fs');
+const src = fs.readFileSync(__dirname + '/../includes/funil_view.php', 'utf8').split('<script>\n')[1].split('\n</script>')[0];
+const window = {};
+new Function('window', src)(window);
+let ok = 0, falhou = 0;
+const t = (nome, c) => { c ? ok++ : (falhou++, console.log('FALHOU: ' + nome)); };
+const nunca = h => { const k = h.filter(x => x !== null); return k.every((x, i) => !i || x <= k[i - 1]); };
+const A = window.mdFunilAlturas;
+t('etapa maior que a anterior não alarga', nunca(A([1454, 912, 1383, 208, 300])));
+t('primeira ocupa a largura toda', A([10, 100])[0] === 92 && A([10, 100])[1] === 92);
+t('sem dado no meio continua sem dado e não alarga', A([100, null, 500])[1] === null && A([100, null, 500])[2] === 92);
+t('sem dado no começo parte da primeira conhecida', A([null, 50, 25])[1] === 92 && A([null, 50, 25])[2] === 46);
+t('zero fecha a faixa e não reabre', A([100, 0, 40]).join() === '92,0,0');
+t('começa em zero', A([0, 5]).join() === '0,0');
+t('tudo sem dado', A([null, null]).every(x => x === null));
+const el = { querySelector: () => ({ style: {}, offsetTop: 0, offsetHeight: 0 }) };
+window.mdFunil(el, [1454, 912, 1383, 208, 105, 48]);
+t('cinco etapas, sem conteúdo', (el.innerHTML.match(/class="fn-et"/g) || []).length === 5 && !el.innerHTML.includes('conteúdo'));
+t('números reais mantidos', ['1.454', '912', '208', '105', '48'].every(n => el.innerHTML.includes('<b>' + n + '</b>')));
+t('compra sobre clique usa a última etapa', el.innerHTML.includes('3,3%'));
+console.log(ok + ' passou, ' + falhou + ' falhou');
+process.exit(falhou ? 1 : 0);
