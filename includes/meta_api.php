@@ -298,7 +298,7 @@ class MetaAPI {
         return "https://www.facebook.com/" . metaApiVersion() . "/dialog/oauth"
              . "?client_id=" . META_APP_ID
              . "&redirect_uri=" . urlencode($redirectUri)
-             . "&scope=ads_read,ads_management,business_management"
+             . "&scope=ads_read,ads_management,business_management,pages_show_list,pages_read_engagement,instagram_basic"
              . "&response_type=code";
     }
 
