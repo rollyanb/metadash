@@ -127,10 +127,12 @@ function evContexto($db, int $eventId, string $de, string $ate): array {
     };
     $c = $periodo($de, $ate);
 
-    // dia com gasto e sem registro de conversão é buraco na coleta
+    // dia com gasto e sem registro de conversão é buraco na coleta; hoje fica de fora
+    // (as duas coletas rodam em horas diferentes)
+    $fechado = min($ate, date('Y-m-d', strtotime('-1 day')));
     $falta = $db->fetch("SELECT COUNT(*) n FROM campaign_snapshots s WHERE s.campaign_id IN ($ph) AND s.spend > 0
                          AND s.snapshot_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM campaign_conversion_snapshots k
-                         WHERE k.campaign_id = s.campaign_id AND k.snapshot_date = s.snapshot_date)", array_merge($ids, [$de, $ate]));
+                         WHERE k.campaign_id = s.campaign_id AND k.snapshot_date = s.snapshot_date)", array_merge($ids, [$de, $fechado]));
     $c['incompleto'] = (int)($falta['n'] ?? 0) > 0;
     // coleta parada: campanha ativa, período chega até ontem e ontem não tem nenhum registro
     $ontem = date('Y-m-d', strtotime('-1 day'));

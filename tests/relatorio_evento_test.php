@@ -107,6 +107,10 @@ $b->execute("INSERT INTO event_campaigns VALUES (1,'x','Alcance','OUTCOME_AWAREN
 $b->execute("INSERT INTO campaign_conversion_snapshots VALUES ('x','2026-12-01',0,0,0,0,9999,9999)");
 vale('alcance não entra no funil', evFunilEvento($b, 1, '2026-12-01', '2026-12-10')[0]['cliques'] === 4200);
 $b->execute("DELETE FROM campaign_conversion_snapshots WHERE campaign_id='c1' AND snapshot_date='2026-12-04'");
+$h = new BancoEvento;
+$h->execute("UPDATE event_campaigns SET status='PAUSED'");
+$h->execute("INSERT INTO campaign_snapshots VALUES ('c1','1',?,500,6,0,600,31000,510)", [date('Y-m-d')]);
+vale('hoje sem conversão ainda não é buraco', !evContexto($h, 1, '2026-12-01', date('Y-m-d'))['incompleto']);
 vale('dia com gasto sem registro: incompleto', evContexto($b, 1, '2026-12-01', '2026-12-10')['incompleto']);
 $amostra = renderEventPerfPdf($real, ['rodape' => 'AMOSTRA · dados fictícios']);
 vale('PDF do caminho real', strncmp($amostra, '%PDF', 4) === 0);
