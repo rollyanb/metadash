@@ -18,6 +18,14 @@ try {
     foreach (['local_report_notes', 'local_report_config', 'local_report_queue', 'local_ad_daily'] as $t) $db->fetchAll("SELECT 1 FROM $t LIMIT 1");
 } catch (Throwable $e) { $pronto = false; }
 
+// PDF de um período livre (ano, datas, últimos dias): só a prévia, nunca e-mail.
+if ($pronto && ($_GET['previa'] ?? '') === '1' && isset($_GET['p'])) {
+    $per = lrPeriodo($_GET);
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="relatorio-' . $per['de'] . '-a-' . $per['ate'] . ($per['parcial'] ? '-parcial' : '') . '.pdf"');
+    header('Cache-Control: private, no-store');
+    echo lrPdfComImagens(lrDadosDoPeriodo($db, $id, $per)); exit;
+}
 if ($pronto && ($_GET['previa'] ?? '') === '1') {
     try {
         list($pdf, , , $nome) = lrGeradorPadrao($db)($id, $mes);

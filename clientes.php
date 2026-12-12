@@ -10,6 +10,8 @@ $db      = Database::getInstance();
 $uid     = Auth::getUserId();
 $isAdmin = Auth::isAdmin();
 require_once __DIR__ . '/includes/local_report_data.php';
+require_once __DIR__ . '/includes/local_followers.php';
+$comSeguidores = lrTemSeguidores($db);
 $mesFechado = lrMesAnterior(date('Y-m'));
 
 $msg = ''; $msgTipo = 'ok';
@@ -45,6 +47,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
                 $db->execute("INSERT IGNORE INTO local_client_accounts (client_id, account_id) VALUES (?,?)", [$id, $acc]);
             }
             $msg = 'Cliente salvo. As métricas aparecem após a próxima sincronização.';
+            if ($comSeguidores) {
+                $pagina = trim($_POST['page_id'] ?? '');
+                if ($pagina === '' || ctype_digit($pagina)) {
+                    $db->execute("DELETE FROM local_client_social WHERE client_id=?", [$id]);
+                    if ($pagina !== '') $db->execute("INSERT INTO local_client_social (client_id,page_id) VALUES (?,?)", [$id, $pagina]);
+                } else { $msg = 'Cliente salvo, mas o ID da página tem só números e não foi gravado.'; $msgTipo = 'erro'; }
+                $dataSeg = lrData($_POST['seg_data'] ?? null);
+                foreach (LR_REDES as $canal => $rotulo) {
+                    $v = str_replace('.', '', trim($_POST['seg_' . $canal] ?? ''));
+                    if ($v === '') continue;
+                    if (!ctype_digit($v) || !$dataSeg || $dataSeg > date('Y-m-d')) { $msg = 'Cliente salvo, mas os seguidores não: informe número e uma data até hoje.'; $msgTipo = 'erro'; continue; }
+                    lrGravarSeguidores($db, (int)$id, $canal, $dataSeg, (int)$v, 'manual');
+                }
+            }
         } elseif (isset($_POST['excluir'])) {
             $db->execute("DELETE FROM local_clients WHERE id=?", [(int)$_POST['excluir']]);
             $msg = 'Cliente removido.';
@@ -53,12 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
 }
 
 // ── PERÍODO ───────────────────────────────────────────────────
-// Padrão: mês corrente, comparado com o mesmo número de dias do mês anterior.
-$mesIni = date('Y-m-01');
-$hoje   = date('Y-m-d');
-$diasCorridos = (int)date('j');
-$antIni = date('Y-m-01', strtotime('-1 month'));
-$antFim = date('Y-m-d', strtotime($antIni . ' +' . ($diasCorridos - 1) . ' days'));
+// Padrão: mês atual (parcial), comparado com os mesmos dias do mês anterior.
+$per = lrPeriodo($_GET);
+$desde = null;
+try { $desde = $db->fetchAll('SELECT MIN(snapshot_date) m FROM local_snapshots')[0]['m'] ?? null; } catch (Exception $e) {}
 
 // ── CLIENTES VISÍVEIS ─────────────────────────────────────────
 if ($isAdmin) {
@@ -87,9 +101,10 @@ if ($clientes) {
         try {
             foreach ($db->fetchAll("
                 SELECT lca.client_id,
+                       COUNT(s.snapshot_date)             AS linhas,
+                       MIN(s.snapshot_date)               AS primeiro,
                        COALESCE(SUM(s.spend),0)           AS spend,
                        COALESCE(SUM(s.conversations),0)   AS conversas,
-                       COALESCE(SUM(s.reach),0)           AS alcance,
                        COALESCE(SUM(s.impressions),0)     AS impressoes,
                        COALESCE(SUM(s.post_engagement),0) AS engajamento,
                        COALESCE(SUM(s.page_likes),0)      AS curtidas,
@@ -105,12 +120,20 @@ if ($clientes) {
         } catch (Exception $e) {}
         return $out;
     };
-    $atual    = $agrega($mesIni, $hoje);
-    $anterior = $agrega($antIni, $antFim);
+    $atual    = $per['vazio'] ? [] : $agrega($per['de'], $per['ate']);
+    $anterior = $per['vazio'] ? [] : $agrega($per['ant_de'], $per['ant_ate']);
+    // Quando os dados de cada cliente começam: sem isso o período anterior pode estar pela metade.
+    $inicio = [];
+    try {
+        foreach ($db->fetchAll("SELECT lca.client_id, MIN(s.snapshot_date) m FROM local_client_accounts lca
+            JOIN local_snapshots s ON s.account_id=lca.account_id WHERE lca.client_id IN ($ph) GROUP BY lca.client_id", $ids) as $r)
+            $inicio[(int)$r['client_id']] = $r['m'];
+    } catch (Exception $e) {}
 
     foreach ($clientes as $c) {
         $a = $atual[$c['id']]    ?? [];
-        $b = $anterior[$c['id']] ?? [];
+        $ini = $inicio[$c['id']] ?? null;
+        $b = $ini && $ini <= $per['ant_de'] ? ($anterior[$c['id']] ?? []) : [];
         $spend = (float)($a['spend'] ?? 0);
         $conv  = (int)($a['conversas'] ?? 0);
         $spendB = (float)($b['spend'] ?? 0);
@@ -120,8 +143,10 @@ if ($clientes) {
             'spend'      => $spend,
             'conversas'  => $conv,
             'custo_conv' => $conv > 0 ? $spend / $conv : 0,
-            'alcance'    => (int)($a['alcance'] ?? 0),
-            'freq'       => ($a['alcance'] ?? 0) > 0 ? ($a['impressoes'] / $a['alcance']) : 0,
+            'tem'        => !empty($a['linhas']),
+            'desde'      => $ini,
+            'alcance'    => $alc = lrAlcanceConsultado($db, array_column($contasPorCliente[$c['id']] ?? [], 'account_id'), $per),
+            'freq'       => $alc ? (($a['impressoes'] ?? 0) / $alc) : 0,
             'engajamento'=> (int)($a['engajamento'] ?? 0),
             'seguidores' => (int)($a['seguidores'] ?? 0) + (int)($a['curtidas'] ?? 0),
             'cpm'        => ($a['impressoes'] ?? 0) > 0 ? $spend / $a['impressoes'] * 1000 : 0,
@@ -141,6 +166,8 @@ if ($isAdmin) {
                                       WHERE status IN ('ACTIVE','INACTIVE') ORDER BY account_name");
     } catch (Exception $e) {}
 }
+$paginas = [];
+if ($isAdmin && $comSeguidores) foreach ($db->fetchAll('SELECT client_id,page_id FROM local_client_social') as $r) $paginas[(int)$r['client_id']] = $r['page_id'];
 $brl = function ($v, $d = 2) { return 'R$ ' . number_format((float)$v, $d, ',', '.'); };
 $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
 ?>
@@ -186,7 +213,8 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px">
     <div>
       <h1 class="page-title">🏪 Negócios locais</h1>
-      <p class="page-sub">Clientes recorrentes · <?= date('m/Y') ?> (dia 1 a <?= $diasCorridos ?>) vs mesmo período do mês anterior</p>
+      <p class="page-sub">Clientes recorrentes · <?= htmlspecialchars($per['rotulo']) ?><?= $per['parcial'] ? ' (parcial)' : '' ?><?php if (!$per['vazio']): ?> · <?= lrBr($per['de']) ?> a <?= lrBr($per['ate']) ?> vs <?= lrBr($per['ant_de']) ?> a <?= lrBr($per['ant_ate']) ?><?php endif; ?></p>
+      <?= lrFormPeriodo($per) ?>
     </div>
     <?php if ($isAdmin): ?>
     <button type="button" class="btn btn-p" onclick="abrirCliente()">➕ Novo cliente</button>
@@ -224,25 +252,28 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
         <button type="button" onclick='abrirCliente(<?= json_encode([
             "id" => $c["id"], "name" => $c["name"], "segment" => $c["segment"], "icon" => $c["icon"],
             "monthly_budget" => $c["monthly_budget"], "monthly_fee" => $c["monthly_fee"],
-            "whatsapp" => $c["whatsapp"], "status" => $c["status"],
+            "whatsapp" => $c["whatsapp"], "status" => $c["status"], "page_id" => $paginas[$c["id"]] ?? "",
             "accounts" => array_column($contas, "account_id"),
         ], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
                 style="background:none;border:none;color:var(--mt);cursor:pointer;font-size:14px" title="Editar">✏️</button>
         <?php endif; ?>
       </div>
 
+      <?php if (empty($m['tem'])): ?>
+      <div style="font-size:12px;color:var(--mt);margin-bottom:8px">Sem dados neste período<?= !empty($m['desde']) ? ' · há dados desde ' . lrBr($m['desde']) : '' ?></div>
+      <?php endif; ?>
       <!-- métrica principal: conversas -->
       <div class="destaque">
         <div class="l">💬 Conversas iniciadas</div>
         <div style="display:flex;align-items:baseline;gap:9px;flex-wrap:wrap">
-          <span class="n"><?= $num($m['conversas'] ?? 0) ?></span>
+          <span class="n"><?= empty($m['tem']) ? '—' : $num($m['conversas']) ?></span>
           <?php if (isset($m['d_conversas']) && $m['d_conversas'] !== null):
             $d = $m['d_conversas']; $cls = $d > 2 ? 'up' : ($d < -2 ? 'down' : 'flat'); ?>
-          <span class="delta <?= $cls ?>"><?= ($d >= 0 ? '▲ +' : '▼ ') . number_format($d, 0, ',', '.') ?>% vs mês passado</span>
+          <span class="delta <?= $cls ?>"><?= ($d >= 0 ? '▲ +' : '▼ ') . number_format($d, 0, ',', '.') ?>% vs período anterior</span>
           <?php endif; ?>
         </div>
         <div style="font-size:12px;color:var(--mt);margin-top:4px">
-          <?= ($m['conversas'] ?? 0) > 0 ? $brl($m['custo_conv']) . ' por conversa' : 'nenhuma conversa no período' ?>
+          <?= empty($m['tem']) ? 'sem dados' : (($m['conversas'] ?? 0) > 0 ? $brl($m['custo_conv']) . ' por conversa' : 'nenhuma conversa no período') ?>
           <?php if (isset($m['d_custo']) && $m['d_custo'] !== null):
             $dc = $m['d_custo']; ?>
             · <span class="<?= $dc < -2 ? 'up' : ($dc > 2 ? 'down' : 'flat') ?>">
@@ -253,14 +284,14 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
       </div>
 
       <div class="mini">
-        <div><div class="l">Investido</div><div class="v"><?= $brl($m['spend'] ?? 0) ?></div></div>
-        <div><div class="l">Alcance</div><div class="v"><?= $num($m['alcance'] ?? 0) ?></div></div>
-        <div><div class="l">Engajamento</div><div class="v"><?= $num($m['engajamento'] ?? 0) ?></div></div>
+        <div><div class="l">Investido</div><div class="v"><?= empty($m['tem']) ? '—' : $brl($m['spend']) ?></div></div>
+        <div><div class="l">Alcance</div><div class="v"<?= empty($m['alcance']) ? ' title="Sem consulta de alcance para este período"' : '' ?>><?= !empty($m['alcance']) ? $num($m['alcance']) : '—' ?></div></div>
+        <div><div class="l">Engajamento</div><div class="v"><?= empty($m['tem']) ? '—' : $num($m['engajamento']) ?></div></div>
         <div>
-          <div class="l">Seguidores ganhos</div>
+          <div class="l">Seguidores vindos dos anúncios</div>
           <div class="v"><?= ($m['seguidores'] ?? 0) > 0 ? '+' . $num($m['seguidores']) : '—' ?></div>
         </div>
-        <div><div class="l">CPM</div><div class="v"><?= $brl($m['cpm'] ?? 0) ?></div></div>
+        <div><div class="l">CPM</div><div class="v"><?= empty($m['tem']) ? '—' : $brl($m['cpm']) ?></div></div>
         <div>
           <div class="l">Frequência</div>
           <div class="v" style="color:<?= $freq >= 3.5 ? '#f87171' : ($freq >= 2.5 ? 'var(--yw)' : 'inherit') ?>">
@@ -275,7 +306,7 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
       </div>
       <?php endif; ?>
 
-      <?php if ($pctVerba !== null): ?>
+      <?php if ($pctVerba !== null && $per['tipo'] === 'mes'): ?>
       <div style="margin-top:12px">
         <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mt)">
           <span>Verba do mês</span>
@@ -293,6 +324,7 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
           <?php foreach ([[$mesFechado, ''], [date('Y-m'), ' (parcial)']] as $o): ?>
           <a class="btn btn-o btn-sm" target="_blank" rel="noopener" href="relatorio_local.php?id=<?= (int)$c['id'] ?>&mes=<?= $o[0] ?>&previa=1"><?= ucfirst(lrNomeMes($o[0])) . $o[1] ?></a>
           <?php endforeach; ?>
+          <a class="btn btn-o btn-sm" target="_blank" rel="noopener" href="<?= htmlspecialchars(lrLinkPdf((int)$c['id'], $per)) ?>">Período escolhido</a>
         </div>
         <?php endif; ?>
       </div>
@@ -358,6 +390,20 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
         </div>
       </div>
 
+      <?php if ($comSeguidores): ?>
+      <div class="campo">
+        <label>ID da página do Facebook (para ler o total de seguidores)</label>
+        <input type="text" name="page_id" id="cliPagina" inputmode="numeric" placeholder="só números">
+      </div>
+      <div class="campo"><label>Seguidores informados à mão (opcional)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" name="seg_instagram" id="cliSegIg" inputmode="numeric" placeholder="Instagram" style="flex:1;min-width:110px">
+          <input type="text" name="seg_facebook" id="cliSegFb" inputmode="numeric" placeholder="Facebook" style="flex:1;min-width:110px">
+          <input type="date" name="seg_data" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" aria-label="Data da contagem">
+        </div>
+      </div>
+      <?php endif; ?>
+
       <div class="campo">
         <label>Contas de anúncios</label>
         <div class="lista-contas">
@@ -393,6 +439,9 @@ function abrirCliente(c) {
   document.getElementById('cliFee').value    = c && c.monthly_fee ? String(c.monthly_fee).replace('.', ',') : '';
   document.getElementById('cliZap').value    = c ? (c.whatsapp || '') : '';
   document.getElementById('cliStatus').value = c ? (c.status || 'active') : 'active';
+
+  var pag = document.getElementById('cliPagina');
+  if (pag) { pag.value = c ? (c.page_id || '') : ''; document.getElementById('cliSegIg').value = ''; document.getElementById('cliSegFb').value = ''; }
 
   var contas = (c && c.accounts) ? c.accounts : [];
   document.querySelectorAll('.cli-acc').forEach(function (cb) { cb.checked = contas.indexOf(cb.value) !== -1; });

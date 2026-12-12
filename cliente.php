@@ -21,14 +21,16 @@ if (!$isAdmin) {
 $contas = array_column($db->fetchAll("SELECT account_id FROM local_client_accounts WHERE client_id=?", [$id]), 'account_id');
 
 // ── período ───────────────────────────────────────────────────
-$periodos = ['7' => '7 dias', '15' => '15 dias', '30' => '30 dias', 'mes' => 'Este mês'];
-$per = $_GET['p'] ?? 'mes';
-if (!isset($periodos[$per])) $per = 'mes';
-if ($per === 'mes') { $de = date('Y-m-01'); } else { $de = date('Y-m-d', strtotime('-' . ((int)$per - 1) . ' days')); }
-$ate = date('Y-m-d');
-$dias = (int)max(1, floor((strtotime($ate) - strtotime($de)) / 86400) + 1);
-$deAnt  = date('Y-m-d', strtotime($de . ' -' . $dias . ' days'));
-$ateAnt = date('Y-m-d', strtotime($de . ' -1 day'));
+require_once __DIR__ . '/includes/local_periodo.php';
+require_once __DIR__ . '/includes/local_followers.php';
+$per = lrPeriodo($_GET);
+$de = $per['de']; $ate = $per['ate']; $deAnt = $per['ant_de']; $ateAnt = $per['ant_ate'];
+$desde = null;
+if ($contas) {
+    try { $desde = $db->fetchAll('SELECT MIN(snapshot_date) m FROM local_snapshots WHERE account_id IN (' . implode(',', array_fill(0, count($contas), '?')) . ')', $contas)[0]['m'] ?? null; }
+    catch (Exception $e) {}
+}
+$seguidores = lrTemSeguidores($db) ? lrResumoSeguidores($db, $id, $de, max($ate, $de)) : [];
 
 $vazio = ['spend'=>0,'conversations'=>0,'reach'=>0,'impressions'=>0,'post_engagement'=>0,
           'page_likes'=>0,'follows'=>0,'link_clicks'=>0,'first_replies'=>0,'saves'=>0,'video_views'=>0];
@@ -53,7 +55,8 @@ function soma($db, $contas, $de, $ate, $vazio) {
 }
 
 $t  = soma($db, $contas, $de, $ate, $vazio);
-$ta = soma($db, $contas, $deAnt, $ateAnt, $vazio);
+// Anterior só entra se os dados já existiam no começo dele.
+$ta = $desde && $desde <= $deAnt ? soma($db, $contas, $deAnt, $ateAnt, $vazio) : $vazio;
 
 $diario = [];
 if ($contas) {
@@ -72,7 +75,8 @@ if ($contas) {
 
 $custoConv    = $t['conversations'] > 0 ? $t['spend'] / $t['conversations'] : 0;
 $custoConvAnt = $ta['conversations'] > 0 ? $ta['spend'] / $ta['conversations'] : 0;
-$freq         = $t['reach'] > 0 ? $t['impressions'] / $t['reach'] : 0;
+$alcance      = lrAlcanceConsultado($db, $contas, $per);
+$freq         = $alcance ? $t['impressions'] / $alcance : 0;
 $cpm          = $t['impressions'] > 0 ? $t['spend'] / $t['impressions'] * 1000 : 0;
 $segTotal     = $t['follows'] + $t['page_likes'];
 $segAnt       = $ta['follows'] + $ta['page_likes'];
@@ -145,20 +149,36 @@ foreach ($diario as $d) {
     </div>
   </div>
 
-  <div style="display:flex;gap:7px;flex-wrap:wrap;margin:16px 0 18px">
-    <?php foreach ($periodos as $k => $lbl): ?>
-    <a href="?id=<?= $id ?>&p=<?= $k ?>" class="pbtn <?= $per === $k ? 'on' : '' ?>"><?= $lbl ?></a>
-    <?php endforeach; ?>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 18px">
+    <?= lrFormPeriodo($per, ['id' => $id]) ?>
+    <?php if ($isAdmin): ?><a href="<?= htmlspecialchars(lrLinkPdf($id, $per)) ?>" target="_blank" rel="noopener" class="pbtn">PDF deste período</a><?php endif; ?>
     <span style="flex:1"></span>
-    <span style="font-size:11.5px;color:var(--mt);align-self:center">
-      <?= date('d/m', strtotime($de)) ?> a <?= date('d/m', strtotime($ate)) ?> · comparado com os <?= (int)$dias ?> dias anteriores
+    <span style="font-size:11.5px;color:var(--mt)">
+      <?= htmlspecialchars($per['rotulo']) ?><?= $per['parcial'] ? ' · parcial' : '' ?><?php if (!$per['vazio']): ?> · <?= lrBr($de) ?> a <?= lrBr($ate) ?> · comparado com <?= lrBr($deAnt) ?> a <?= lrBr($ateAnt) ?><?php endif; ?>
     </span>
   </div>
+
+  <?php if ($seguidores): ?>
+  <div class="kpis">
+    <?php foreach ($seguidores as $s): ?>
+    <div class="kpi">
+      <div class="l">Seguidores no <?= $s['nome'] ?> (total)</div>
+      <div class="v"><?= $num($s['total']) ?></div>
+      <div class="s">
+        em <?= lrBr($s['data']) ?><?= $s['manual'] ? ' · informado à mão' : '' ?><br>
+        <?= $s['cresceu'] === null ? 'acompanhando desde ' . date('d/m', strtotime($s['desde'])) : ($s['cresceu'] >= 0 ? '+' : '−') . $num(abs($s['cresceu'])) . ' desde ' . date('d/m', strtotime($s['desde'])) ?>
+      </div>
+    </div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
 
   <?php if (!$contas): ?>
   <div style="padding:14px 16px;border-radius:12px;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.3);color:#f87171;font-size:13.5px">
     Este cliente ainda não tem conta de anúncios vinculada. Edite-o na lista de clientes para vincular.
   </div>
+  <?php elseif (!$diario): ?>
+  <div class="card" style="text-align:center;color:var(--mt)">Sem dados neste período<?= $desde ? ' · há dados desde ' . lrBr($desde) : '' ?>.</div>
   <?php else: ?>
 
   <div class="kpis">
@@ -179,11 +199,11 @@ foreach ($diario as $d) {
     </div>
     <div class="kpi">
       <div class="l">Alcance</div>
-      <div class="v"><?= $num($t['reach']) ?></div>
-      <div class="s"><?= $delta($t['reach'], $ta['reach']) ?> · <?= $num($t['impressions']) ?> impressões</div>
+      <div class="v"><?= $alcance ? $num($alcance) : '—' ?></div>
+      <div class="s"><?= $alcance ? '' : 'sem consulta para este período · ' ?><?= $num($t['impressions']) ?> impressões</div>
     </div>
     <div class="kpi">
-      <div class="l">👥 Seguidores ganhos</div>
+      <div class="l">👥 Seguidores vindos dos anúncios</div>
       <div class="v" style="color:<?= $segTotal > 0 ? 'var(--gn,#34d399)' : 'inherit' ?>"><?= $segTotal > 0 ? '+' . $num($segTotal) : '—' ?></div>
       <div class="s">
         <?= $segTotal > 0 ? $delta($segTotal, $segAnt) . ' · antes +' . $num($segAnt) : 'nenhum no período' ?>
@@ -200,7 +220,7 @@ foreach ($diario as $d) {
     <div class="kpi">
       <div class="l">Frequência</div>
       <div class="v" style="color:<?= $freq >= 3.5 ? '#f87171' : ($freq >= 2.5 ? 'var(--yw)' : 'inherit') ?>"><?= $freq > 0 ? number_format($freq, 1, ',', '.') . 'x' : '—' ?></div>
-      <div class="s"><?= $freq >= 3.5 ? 'público saturado' : ($freq >= 2.5 ? 'começando a saturar' : 'saudável') ?></div>
+      <div class="s"><?= !$freq ? 'sem alcance do período' : ($freq >= 3.5 ? 'público saturado' : ($freq >= 2.5 ? 'começando a saturar' : 'saudável')) ?></div>
     </div>
     <div class="kpi">
       <div class="l">CPM</div>
@@ -243,7 +263,7 @@ foreach ($diario as $d) {
           <tr>
             <th>Dia</th><th class="n">Investido</th><th class="n">Conversas</th>
             <th class="n">Custo/conversa</th><th class="n">Alcance</th>
-            <th class="n">Engajamento</th><th class="n">Seguidores</th>
+            <th class="n">Engajamento</th><th class="n">Seguidores dos anúncios</th>
           </tr>
         </thead>
         <tbody>

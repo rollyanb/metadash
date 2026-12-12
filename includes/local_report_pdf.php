@@ -70,9 +70,13 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     $duas = $d['anuncios'] || $planos || $temExtra;
 
     $parcial = !empty($d['parcial']);
-    $titulo = 'Relatório de ' . $d['mes_nome'] . ($parcial ? ' (parcial)' : '');
-    $mesmoPeriodo = $parcial ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior'];
-    $pdf = new LocalReportPdf(['typeLabel' => $titulo, 'name' => $d['nome'], 'mes' => $d['mes_nome'] . ' de ' . $d['ano'] . ($parcial ? ' · parcial' : ''), 'paginas' => $duas ? 2 : 1]);
+    $livre = ($d['periodo'] ?? 'mes') !== 'mes';
+    $intervalo = $livre ? ($d['de'] === $d['ate_data'] ? lrBr($d['de']) : lrBr($d['de']) . ' a ' . lrBr($d['ate_data'])) : '';
+    $neste = !$livre ? 'neste mês' : ($d['periodo'] === 'ano' ? 'neste ano' : 'neste período');
+    $titulo = ($livre ? 'Relatório do período' : 'Relatório de ' . $d['mes_nome']) . ($parcial ? ' (parcial)' : '');
+    $quando = $livre ? $intervalo : $d['mes_nome'] . ' de ' . $d['ano'];
+    $mesmoPeriodo = $livre ? ' que no período anterior' : ($parcial ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior']);
+    $pdf = new LocalReportPdf(['typeLabel' => $titulo, 'name' => $d['nome'], 'mes' => $quando . ($parcial ? ' · parcial' : ''), 'paginas' => $duas ? 2 : 1]);
     $pdf->rodape = $opc['rodape'] ?? '';
     $pdf->AddPage();
     $A = LocalReportPdf::AZUL; $T = LocalReportPdf::TINTA; $C = LocalReportPdf::CINZA; $F = LocalReportPdf::FUNDO;
@@ -80,16 +84,18 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     // ── página 1: a resposta ──
     $pdf->fill($A); $pdf->Rect(0, 0, 210, 119, 'F');
     $pdf->marca(13, 12, '#FFFFFF', $A, '#FFFFFF');
-    $pdf->at(97, 15.5, $titulo . ' · ' . $d['ano'], '', 9, '#FFFFFF', 'R', 100);
-    if ($parcial && $d['ate'] > 0) $pdf->at(97, 20.5, 'Parcial: de 1 a ' . $d['ate'] . ' de ' . $d['mes_nome'], 'bold', 9, '#FFFFFF', 'R', 100);
+    $pdf->at(97, 15.5, $titulo . ($livre ? '' : ' · ' . $d['ano']), '', 9, '#FFFFFF', 'R', 100);
+    if ($livre) $pdf->at(97, 20.5, ($parcial ? 'Parcial: ' : '') . $intervalo, 'bold', 9, '#FFFFFF', 'R', 100);
+    elseif ($parcial && $d['ate'] > 0) $pdf->at(97, 20.5, 'Parcial: de 1 a ' . $d['ate'] . ' de ' . $d['mes_nome'], 'bold', 9, '#FFFFFF', 'R', 100);
     $pdf->fit(13, 33, 184, lrCorta($d['nome'], 40), '', mb_strlen($d['nome']) > 30 ? 13 : 15, '#FFFFFF');
     if (!$d['tem_dados']) {
-        $pdf->at(13, 62, $parcial ? 'Sem dado: nenhum dia fechado neste mês.' : 'Não há dados de anúncios neste mês.', 'bold', 19, '#FFFFFF');
+        $pdf->at(13, 62, $livre ? 'Sem dados neste período.' : ($parcial ? 'Sem dado: nenhum dia fechado neste mês.' : 'Não há dados de anúncios neste mês.'), 'bold', 19, '#FFFFFF');
+        if (!empty($d['desde'])) $pdf->at(13, 73, 'Há dados desde ' . lrBr($d['desde']) . '.', '', 12, '#FFFFFF');
         return $pdf->Output('S');
     }
     $pdf->at(13, 69, lrInt($d['conversas']), 'bold', $d['conversas'] > 999 ? 90 : 112, '#FFFFFF');
     $pdf->at(13, 83.5, $d['conversas'] == 1 ? 'conversa começou com o seu negócio' : 'conversas começaram com o seu negócio', 'bold', 19, '#FFFFFF');
-    $pdf->at(13, 92, $parcial ? 'pelos seus anúncios até agora neste mês' : 'pelos seus anúncios neste mês', 'bold', 19, '#FFFFFF');
+    $pdf->at(13, 92, 'pelos seus anúncios ' . ($parcial ? 'até agora ' : '') . $neste, 'bold', 19, '#FFFFFF');
     if ($d['conversas_ant'] !== null) {
         $dif = $d['conversas'] - $d['conversas_ant'];
         $txt = $dif == 0 ? 'o mesmo' . $mesmoPeriodo
@@ -102,7 +108,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     }
 
     $trio = [];
-    if ($d['investido'] > 0) $trio[] = ['Você investiu', lrReais($d['investido']), '', $d['texto_dolar'] ? '' : ($parcial ? 'Tudo o que foi para os anúncios no período.' : 'Tudo o que foi para os anúncios no mês.')];
+    if ($d['investido'] > 0) $trio[] = ['Você investiu', lrReais($d['investido']), '', $d['texto_dolar'] ? '' : ($parcial || $livre ? 'Tudo o que foi para os anúncios no período.' : 'Tudo o que foi para os anúncios no mês.')];
     if ($d['custo'] > 0) {
         $v = '';
         if ($d['custo_ant'] !== null && abs($d['custo'] - $d['custo_ant']) >= 0.005)
@@ -126,17 +132,19 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     $larg = $d['canais'] ? 89.5 : 184;
     if ($d['semanas']) {
         $pdf->box(13, 162, $larg, 74, 5, $F);
-        $pdf->at(18, 171, 'Conversas por semana', 'bold', 11.5, $T);
+        $pdf->at(18, 171, !$livre || count($d['semanas']) < 1 ? 'Conversas por semana' : 'Conversas no período', 'bold', 11.5, $T);
         $max = max(1, max(array_column($d['semanas'], 1)));
-        $cw = ($larg - 10 - 9) / 4;
+        $qtd = $livre ? count($d['semanas']) : 4;
+        $gap = $qtd > 6 ? 1 : 3;
+        $cw = ($larg - 10 - $gap * ($qtd - 1)) / $qtd;
         foreach ($d['semanas'] as $i => $s) {
-            $x = 18 + $i * ($cw + 3); $h = $s[1] / $max * 46;
+            $x = 18 + $i * ($cw + $gap); $h = $s[1] / $max * 46;
             if ($h > 0) {
                 $pdf->box($x, 226 - $h, $cw, $h, 2, $A);
                 $pdf->fill($A); $pdf->Rect($x, 226 - min($h, 2.2), $cw, min($h, 2.2), 'F');    // base reta
             }
-            $pdf->at($x, 224 - $h, lrInt($s[1]), 'bold', 12, $T, 'C', $cw);
-            $pdf->at($x, 231, $s[0], '', 8, $C, 'C', $cw);
+            $pdf->at($x, 224 - $h, lrInt($s[1]), 'bold', $qtd > 6 ? 7 : 12, $T, 'C', $cw);
+            $pdf->at($x, 231, $s[0], '', $qtd > 6 ? 6 : 8, $C, 'C', $cw);
         }
         if ($d['canal_unico']) $pdf->at(92, 171, 'Os anúncios chamaram pelo ' . $d['canal_unico'] . '.', '', 8.5, $C, 'R', 100);
     }
@@ -166,15 +174,16 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
             $pdf->at(19.5, 266.5, lrReais($d['gasto_conversa']) . ' em anúncios de conversa ÷ ' . lrInt($d['vendas']) . ($d['vendas'] == 1 ? ' venda' : ' vendas'), '', 8.5, $C);
         }
     } else {
-        $pdf->at(19.5, 258, 'Nenhuma venda informada como fechada neste mês.', 'bold', 14, $T);
+        $pdf->at(19.5, 258, 'Nenhuma venda informada como fechada ' . $neste . '.', 'bold', 14, $T);
     }
+    if ($livre && !empty($d['desde']) && $d['desde'] > $d['de']) $d['sem_dado'][] = 'dias antes de ' . lrBr($d['desde']) . ' (há dados desde então)';
     if (!empty($d['sem_dado'])) $pdf->para(13, 277, 184, 'Sem dado neste período: ' . implode(', ', $d['sem_dado']) . '.', 8.5, $C, 3.8);
     if (!$duas) return $pdf->Output('S');
 
     // ── página 2: por quê e o que vem ──
     $pdf->AddPage();
     $pdf->marca(13, 12, $A, '#FFFFFF', $T);
-    $pdf->fit(97, 17, 100, $d['nome'] . ' · ' . $d['mes_nome'] . ' de ' . $d['ano'], '', 9, $C, 'R');
+    $pdf->fit(97, 17, 100, $d['nome'] . ' · ' . $quando, '', 9, $C, 'R');
     $pdf->rule(13, 22, 184, LocalReportPdf::LINHA);
     $y = 30;
     if ($d['anuncios']) {

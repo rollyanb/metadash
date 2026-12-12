@@ -86,6 +86,12 @@ function lrContasCompartilhadas($db, int $cliente): array {
 }
 
 /** Por que o relatório deste mês não pode sair para o cliente? null = pode. */
+/** Dados do PDF de um período escolhido na tela. Os textos e vendas são do mês: só entram quando o período é um mês. */
+function lrDadosDoPeriodo($db, int $cliente, array $per, ?string $hoje = null): array {
+    if ($per['tipo'] === 'mes') return lrDadosDoCliente($db, $cliente, $per['mes'], $hoje);
+    $c = $db->fetch("SELECT name FROM local_clients WHERE id=?", [$cliente]);
+    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), '', [], $hoje, $per);
+}
 function lrImpedimento($db, int $cliente, string $mes, ?string $hoje = null): ?string {
     if (lrContasCompartilhadas($db, $cliente)) return 'conta de anúncio ligada a mais de um cliente';
     $d = lrDadosDoCliente($db, $cliente, $mes, $hoje);
@@ -222,16 +228,21 @@ function lrResultadoFalha(string $codigo): array {
 }
 
 /** PDF e texto do e-mail de um cliente. */
+/** PDF com as miniaturas dos anúncios. */
+function lrPdfComImagens(array $d): string {
+    require_once __DIR__ . '/local_report_pdf.php';
+    $temp = [];
+    foreach ($d['anuncios'] as &$a) if ($f = lrBaixarImagem($a['thumb_url'])) $a['thumb_file'] = $temp[] = $f;
+    unset($a);
+    $pdf = renderLocalReportPdf($d);
+    foreach ($temp as $f) @unlink($f);
+    return $pdf;
+}
 function lrGeradorPadrao($db): callable {
     return function (int $cliente, string $mes) use ($db) {
-        require_once __DIR__ . '/local_report_pdf.php';
         $d = lrDadosDoCliente($db, $cliente, $mes);
         if (!$d['tem_dados']) throw new RuntimeException('Sem dados no mês.');
-        $temp = [];
-        foreach ($d['anuncios'] as &$a) if ($f = lrBaixarImagem($a['thumb_url'])) $a['thumb_file'] = $temp[] = $f;
-        unset($a);
-        $pdf = renderLocalReportPdf($d);
-        foreach ($temp as $f) @unlink($f);
+        $pdf = lrPdfComImagens($d);
         $p = $d['parcial'] ? ' parcial' : '';
         return [$pdf, 'Relatório' . $p . ' de ' . $d['mes_nome'] . ' · ' . $d['nome'],
                 "Olá!\n\nSegue em anexo o relatório$p dos anúncios de {$d['mes_nome']}.\n", "relatorio-$mes" . ($d['parcial'] ? '-parcial' : '') . '.pdf'];
