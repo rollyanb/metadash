@@ -1,6 +1,7 @@
 # Configurações com credenciais reais
 config/config.php
 config/database.php
+config/.enc_key
 
 # Uploads de usuários (arquivos grandes, não são código)
 uploads/estudio/

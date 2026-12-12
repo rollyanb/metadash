@@ -39,6 +39,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if (isset($_POST['save_smtp'])) {
+        require_once __DIR__ . '/includes/local_report_mail.php';
+        $erro = lrSalvarSmtp($db, $_POST);
+        $message = $erro ? '❌ ' . htmlspecialchars($erro) : '✅ E-mail do relatório mensal salvo.';
+        $msgType = $erro ? 'error' : 'success';
+    }
+
     if (isset($_POST['rodar_fx'])) {
         // roda o mesmo trabalho do cron, em bloco curto para não estourar o tempo
         ob_start();
@@ -137,6 +144,9 @@ code{background:var(--s2);border:1px solid var(--bd);padding:2px 7px;border-radi
 
 /* BOTÕES */
 .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:8px;font-family:'Inter',sans-serif;font-weight:600;font-size:13px;cursor:pointer;border:none;transition:all .15s;text-decoration:none}
+.ops{border:0;padding:0;margin:4px 0 0;display:flex;gap:4px 22px;flex-wrap:wrap}.ops legend{font-size:12px;color:var(--mt);padding:0;margin-bottom:2px}
+.op{display:flex;align-items:center;gap:10px;min-height:36px;font-size:13px;color:var(--tx);cursor:pointer}.op input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--ac)}
+.op-geral{margin:8px 0 14px;padding-top:12px;border-top:1px solid var(--bd)}
 .btn-p{background:var(--ac);color:#fff}.btn-p:hover{opacity:.85}
 .btn-d{background:rgba(240,100,90,.1);border:1px solid rgba(240,100,90,.2);color:var(--rd)}.btn-d:hover{background:rgba(240,100,90,.2)}
 .btn-o{background:var(--s2);border:1px solid var(--bd);color:var(--mt2)}.btn-o:hover{border-color:var(--ac);color:var(--ac)}
@@ -284,6 +294,25 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
       <button type="submit" name="save_sem_imposto" value="1" class="btn btn-p" style="margin-top:8px">Salvar</button>
     </form>
     <?php endif; ?>
+  </div>
+
+  <!-- E-MAIL DO RELATÓRIO MENSAL -->
+  <div class="card">
+    <div class="card-title">✉️ E-mail do relatório mensal (SMTP)</div>
+    <?php require_once __DIR__ . '/includes/local_report_mail.php'; ?>
+    <form method="POST" autocomplete="off">
+      <?= Auth::csrfField() ?>
+      <?php foreach (['smtp_host'=>'Servidor SMTP', 'smtp_port'=>'Porta', 'smtp_user'=>'Usuário', 'smtp_from'=>'E-mail remetente', 'email_dono'=>'E-mail do dono (recebe os testes)', 'dia_envio'=>'Dia do envio automático (8 a 28)'] as $k => $rotulo): ?>
+      <div class="fg"><label><?= $rotulo ?></label><input type="text" name="<?= $k ?>" value="<?= htmlspecialchars(lrConfig($db, $k, ['smtp_port'=>'587','dia_envio'=>'8'][$k] ?? '')) ?>"></div>
+      <?php endforeach; ?>
+      <div class="fg"><label>Senha <?= lrConfig($db, 'smtp_pass') !== '' ? '(gravada; deixe em branco para manter)' : '' ?></label><input type="password" name="smtp_pass" value="" autocomplete="new-password" <?= Crypto::enabled() ? '' : 'disabled' ?>><?= Crypto::enabled() ? '' : '<small>Não dá para guardar a senha com segurança neste servidor.</small>' ?></div>
+      <fieldset class="ops"><legend>Segurança da conexão</legend>
+      <label class="op"><input type="radio" name="smtp_secure" value="tls" <?= lrConfig($db, 'smtp_secure', 'tls') !== 'ssl' ? 'checked' : '' ?>> STARTTLS</label>
+      <label class="op"><input type="radio" name="smtp_secure" value="ssl" <?= lrConfig($db, 'smtp_secure', 'tls') === 'ssl' ? 'checked' : '' ?>> SSL</label>
+      </fieldset>
+      <label class="op op-geral"><input type="checkbox" name="auto_geral" value="1" <?= lrConfig($db, 'auto_geral', '0') === '1' ? 'checked' : '' ?>> Ligar o envio automático (vale só para os clientes marcados)</label>
+      <button type="submit" name="save_smtp" value="1" class="btn btn-p">Salvar</button>
+    </form>
   </div>
 
   <!-- MOEDAS -->

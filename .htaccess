@@ -7,6 +7,8 @@ RewriteBase /
 
 # pastas internas nunca são acessadas pelo navegador
 RewriteRule ^(config|includes|migrations|tests)(/|$) - [F,L]
+# bibliotecas: os .js são públicos, os .php só são incluídos pelo sistema
+RewriteRule ^lib/.*\.php(/|$) - [F,L]
 
 # /index.php -> /
 RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$

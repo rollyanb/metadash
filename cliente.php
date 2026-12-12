@@ -118,6 +118,8 @@ foreach ($diario as $d) {
 .tabela td { padding:8px 9px; border-bottom:1px solid var(--bd) }
 .tabela td.n { text-align:right; font-variant-numeric:tabular-nums }
 .pbtn { padding:6px 13px; border-radius:8px; font-size:12.5px; font-weight:600; text-decoration:none; border:1px solid var(--bd); color:var(--mt2) }
+.topo-cli { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap }
+.pbtn { display:inline-block }
 .pbtn.on { background:var(--ac); border-color:var(--ac); color:#fff }
 </style>
 </head>
@@ -126,7 +128,10 @@ foreach ($diario as $d) {
 <?php $currentPage = 'clientes'; require __DIR__ . '/includes/sidebar.php'; ?>
 <main class="main">
 
+  <div class="topo-cli">
   <a href="clientes.php" style="font-size:12.5px;color:var(--mt);text-decoration:none">← Voltar aos clientes</a>
+  <?php if ($isAdmin): ?><a href="relatorio_local.php?id=<?= $id ?>" class="pbtn">Relatório mensal (PDF)</a><?php endif; ?>
+  </div>
 
   <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px">
     <span style="font-size:28px"><?= htmlspecialchars($cliente['icon'] ?: '🏪') ?></span>
