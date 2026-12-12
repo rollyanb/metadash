@@ -55,9 +55,8 @@ function lrInt($v) { return number_format((int)$v, 0, ',', '.'); }
 
 /** $opc: rodape (texto). $d['anuncios'][i]['thumb_file'] é opcional. */
 function renderLocalReportPdf(array $d, array $opc = []): string {
-    $extras = $d['tem_dados'] ? lrPaginasExtra($d['extra'] ?? null) : [];
-    // Cada número aparece uma vez só: com o funil de vídeo nas páginas novas, o resumo dele sai da página 2.
-    foreach ($extras['Quanto foi visto'] ?? [] as $b) if ($b[0] === 'barras') $d['video'] = null;
+    // Páginas novas só no relatório de um mês.
+    $extras = $d['tem_dados'] && ($d['periodo'] ?? 'mes') === 'mes' ? lrPaginasExtra($d) : [];
     $temExtra = [];
     if ($d['alcance'] !== null) $temExtra[] = [lrInt($d['alcance']), 'pessoas viram seus anúncios', lrDiferenca($d['alcance'], $d['alcance_ant'], !empty($d['parcial']) ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior'])];
     if ($d['interacoes'] !== null) $temExtra[] = [lrInt($d['interacoes']), 'curtidas, comentários, envios e salvos', lrDiferenca($d['interacoes'], $d['interacoes_ant'])];

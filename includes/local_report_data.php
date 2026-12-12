@@ -242,7 +242,10 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
         }
     }
 
-    if (!$per && $d['cambio_ok']) $d['extra'] = lrLerExtra($db, $contas, $mes, $d['ate_data']);
+    if (!$per) {
+        if ($d['cambio_ok']) $d['extra'] = lrLerExtra($db, $contas, $mes, $d['ate_data']);
+        $d['historico'] = lrHistorico($db, $contas, $mes, $d['ate_data'], $parcial);
+    }
 
     // O que não dá para mostrar, dito pelo nome.
     $mesmos = $parcial ? ' nos mesmos dias' : '';

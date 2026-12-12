@@ -26,7 +26,7 @@ vale('sem destino, sem custo nem canal; sem campo, sem seguidores', $s['custo'] 
 vale('duas contas: sem alcance somado e incompleto', $s['alcance'] === null && !$s['completo']);
 vale('imagem só de servidor da Meta por https', lrBaixarImagem('http://scontent.fbcdn.net/a.jpg') === null && lrBaixarImagem('https://exemplo.com/a.jpg') === null && lrBaixarImagem('https://fbcdn.net.exemplo.com/a.jpg') === null);
 $pdf = renderLocalReportPdf($d, ['rodape' => 'AMOSTRA · negócio e números inventados']);
-vale('PDF de duas páginas', strpos($pdf, '%PDF') === 0 && preg_match_all('#/Type /Page\b#', $pdf) === 2);
+vale('com dois meses de dado: as duas páginas e o mês a mês', strpos($pdf, '%PDF') === 0 && preg_match_all('#/Type /Page\b#', $pdf) === 3);
 if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/amostra-servidor.pdf', $pdf);
     $queda = ['conversas'=>1234, 'conversas_ant'=>1242, 'vendas'=>12, 'precisamos'=>array_fill(0, 3, 'Item com setenta letras para conferir a quebra dentro da coluna certa.'), 'proximo'=>array_fill(0, 3, 'Item com setenta letras para conferir a quebra dentro da coluna certa.'), 'nome'=>'Padaria e Confeitaria Exemplo do Bairro Novo',
