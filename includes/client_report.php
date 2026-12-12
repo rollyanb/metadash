@@ -37,7 +37,7 @@ function clientReportData(array $x) {
         ['Anúncios em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
         ['Anúncios em real', rMoney($partes['real']), 'Parte com imposto', 'ink'],
         ['Valor gasto em imposto', rMoney($partes['imposto']), 'Só sobre a parte em real', 'ink'],
-        ['Total com impostos', rMoney($tax['total_geral']), 'Dólar + real + imposto', 'ink'],
+        ['Total com impostos', rMoney($tax['total_geral']), $tt > 0 ? 'Dólar + real + TikTok + imposto' : 'Dólar + real + imposto', 'ink'],
     ];
     if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };

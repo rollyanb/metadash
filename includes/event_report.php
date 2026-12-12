@@ -179,7 +179,8 @@ function eventFinancialData($db, array $event) {
     }
     $tax = calcMetaTaxParcial($spend, array_sum(gastoSemImpostoPorDia($db, $ids)),
         escopoTodoSemImposto($db, contasDoEvento($db, (int)$event['id'], $ids)));
-    $misto = !$tax['sem_imposto'] && $tax['isento'] > 0;
+    $semImp = semQuadroImposto($tax);
+    $misto = !$semImp && $tax['isento'] > 0;
     $rows = $db->fetchAll(
         "SELECT efe.*, fc.name category_name FROM event_financial_entries efe
          LEFT JOIN financial_categories fc ON fc.id = efe.category_id
@@ -187,7 +188,7 @@ function eventFinancialData($db, array $event) {
     $in = []; $out = [];
     if ($spend > 0) {
         $out[] = ['desc'=>'Meta Ads (tráfego)', 'cat'=>'Tráfego · automático', 'date'=>'Todo o período', 'amount'=>$spend];
-        if (!$tax['sem_imposto']) $out[] = ['desc'=>'Impostos Meta (ISS, PIS e COFINS)' . ($misto ? ' · só sobre as contas em real' : ''), 'cat'=>'Fiscal · automático', 'date'=>'Todo o período', 'amount'=>$tax['total']];
+        if (!$semImp) $out[] = ['desc'=>'Impostos Meta (ISS, PIS e COFINS)' . ($misto ? ' · só sobre as contas em real' : ''), 'cat'=>'Fiscal · automático', 'date'=>'Todo o período', 'amount'=>$tax['total']];
     }
     require_once __DIR__ . '/tx_events.php';
     $tiktok = tiktokEventSpend($db, (int)$event['id']);
@@ -207,7 +208,7 @@ function eventFinancialData($db, array $event) {
     return [
         'name'=>$event['name'], 'accounts'=>rAccountNames($db, $event), 'eventDate'=>rDate($event['date_event']),
         'period'=>'Todo o período', 'generated'=>date('d/m/Y \à\s H:i'), 'typeLabel'=>'Relatório financeiro',
-        'sem_imposto'=>(bool)$tax['sem_imposto'], 'in'=>$in, 'out'=>$out, 'totalIn'=>$ti, 'totalOut'=>$to, 'result'=>$res, 'cats'=>$cats,
+        'sem_imposto'=>$semImp, 'in'=>$in, 'out'=>$out, 'totalIn'=>$ti, 'totalOut'=>$to, 'result'=>$res, 'cats'=>$cats,
         'headline'=>[
             ['Entradas', rMoney($ti), count($in) . ' lançamento(s) de receita', $ti > 0 ? 'revenue' : 'ink'],
             ['Despesas', rMoney($to), count($out) . ' lançamento(s), incluindo Meta Ads', 'ink'],
@@ -219,7 +220,7 @@ function eventFinancialData($db, array $event) {
                        : 'O evento registra ' . rMoney($to) . ' em despesas e nenhuma entrada lançada. O resultado abaixo ainda considera apenas os custos.',
         'glossary'=>[
             ['Entradas', 'Receitas lançadas manualmente na aba Financeiro do evento.'],
-            ['Despesas', $tax['sem_imposto'] ? 'Lançamentos manuais somados ao gasto de Meta Ads, calculado automaticamente.' : 'Lançamentos manuais somados ao gasto de Meta Ads e aos impostos, calculados automaticamente.' . ($misto ? ' O imposto incide só sobre as contas pagas em real.' : '')],
+            ['Despesas', $semImp ? 'Lançamentos manuais somados ao gasto de Meta Ads, calculado automaticamente.' : 'Lançamentos manuais somados ao gasto de Meta Ads e aos impostos, calculados automaticamente.' . ($misto ? ' O imposto incide só sobre as contas pagas em real.' : '')],
             ['Resultado', 'Entradas menos despesas, considerando todo o período do evento.'],
             ['Margem', 'Parte das entradas que sobra como resultado.'],
         ],

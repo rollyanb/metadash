@@ -25,7 +25,7 @@ function semQuadroImposto(array $tax): bool {
 function marcacaoPreservada(array $contas): string {
     $h = '';
     foreach ($contas as $c)
-        if (($c['currency'] ?? '') === 'USD' && !empty($c['sem_imposto_meta']))
+        if (strtoupper((string)($c['currency'] ?? '')) === 'USD' && !empty($c['sem_imposto_meta']))
             $h .= '<input type="hidden" name="sem_imposto[]" value="' . htmlspecialchars($c['account_id']) . '">';
     return $h;
 }
@@ -155,8 +155,10 @@ function salvarContasSemImposto($db, array $ids): void {
  * Só lê o que o sync guardou; não cria cotação. null = nada em dólar ou banco sem as colunas.
  */
 function dolarValores($db, string $tabela, string $onde, array $args): ?array {
+    // ad_creative_snapshots guarda só o gasto original: sem faturamento em dólar nem cotação
+    $cols = $tabela === 'ad_creative_snapshots' ? '0 AS revenue, 0 AS revenue_original, NULL AS fx_rate' : 'revenue, revenue_original, fx_rate';
     try {
-        $linhas = $db->fetchAll("SELECT account_id, snapshot_date, spend, revenue, spend_original, revenue_original, currency, fx_rate
+        $linhas = $db->fetchAll("SELECT account_id, snapshot_date, spend, spend_original, currency, {$cols}
                                  FROM {$tabela} WHERE {$onde}", $args);
     } catch (PDOException $e) {
         if (preg_match('/no such column|Unknown column|no such table|doesn\'t exist/i', $e->getMessage())) return null;
@@ -218,7 +220,11 @@ function frasesDolar(?array $v): string {
     $taxas = array_filter($v['dias']);
     if (!$taxas) return $t . '. Cotação usada não registrada.';
     $a = $n(min($taxas), 4); $b = $n(max($taxas), 4);
-    $t .= '. Cada dia foi convertido pela cotação daquele dia: ' . ($a === $b ? "R$ $a por US$." : "de R$ $a a R$ $b por US$.");
+    // só afirma "cotação daquele dia" quando todos os dias têm registro próprio em fx_rates
+    $comprovado = count($taxas) === count($v['dias'])
+        && !array_diff(array_keys($v['fontes']), ['busca automática de câmbio (API)', 'cotação informada manualmente']);
+    $t .= ($comprovado ? '. Cada dia foi convertido pela cotação registrada para aquele dia: ' : '. Cotação usada na conversão: ')
+        . ($a === $b ? "R$ $a por US$." : "de R$ $a a R$ $b por US$.");
     if (count($taxas) < count($v['dias'])) $t .= ' Há dias sem cotação registrada.';
     $f = [];
     foreach ($v['fontes'] as $nome => $q) $f[] = count($v['fontes']) > 1 ? "$nome ($q dia(s))" : $nome;

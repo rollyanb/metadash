@@ -193,6 +193,17 @@ $bd->execute("UPDATE campaign_snapshots SET spend_original=NULL WHERE snapshot_d
 $pend = eventReportData($bd, $evMisto, 'parcial', '2026-12-01', '2026-12-10')['dolarFrase'];
 vale('câmbio pendente: avisa e não mostra US$', strpos($pend, 'Câmbio pendente em 1 dia') !== false && strpos($pend, 'US$') === false);
 
+vale('fonte não registrada: não afirma cotação do dia', strpos($usd['dolarFrase'], 'aquele dia') === false && strpos($usd['dolarFrase'], 'Cotação usada na conversão') !== false);
+$so = ['gasto_brl'=>5.4,'gasto_usd'=>1,'receita_brl'=>0,'receita_usd'=>0,'pendentes'=>[],'outra_moeda'=>false,'dias'=>['2026-12-01'=>5.4]];
+vale('cotação do dia só com registro', strpos(frasesDolar($so + ['fontes'=>['busca automática de câmbio (API)'=>1]]), 'para aquele dia') !== false
+    && strpos(frasesDolar($so + ['fontes'=>['cotação fixa definida nas Configurações'=>1]]), 'aquele dia') === false
+    && strpos(frasesDolar($so + ['fontes'=>['última cotação repetida (fim de semana ou feriado)'=>1]]), 'aquele dia') === false);
+$ca = new BancoEvento;
+$ca->execute("UPDATE ad_accounts SET currency='usd'");
+$ca->execute('CREATE TABLE ad_creative_snapshots (account_id TEXT, snapshot_date TEXT, spend REAL, spend_original REAL, currency TEXT)');
+$ca->execute("INSERT INTO ad_creative_snapshots VALUES ('1','2026-12-01',50,10,'usd')");
+vale('anúncios sem cotação gravada: US$ do gasto', strpos(frasesDolar(dolarValores($ca, 'ad_creative_snapshots', 'account_id=?', ['1'])), 'gasto US$ 10,00 = R$ 50,00. Cotação usada não registrada') !== false);
+
 // quadro de investimento nos três casos (tela; o PDF usa a mesma condição)
 $quadro = function (array $d) { $h = renderEventReportHtml($d); $i = strpos($h, 'Investimento e orçamento'); return substr($h, $i, strpos($h, 'Alcance e entrega', $i) - $i); };
 // tudo em real: a segunda conta também em BRL (moeda USD entra sozinha como isenta)

@@ -144,5 +144,11 @@ vale('orçamento em dólar sem "sem imposto"', strpos(renderEventReportHtml($orc
 $orc['tax'] = calcMetaTaxParcial(500, 0);
 vale('orçamento em real mantém o rótulo', strpos(renderEventReportHtml($orc), 'tráfego sem imposto') !== false);
 
+// gasto todo em dólar com uma conta em real zerada: financeiro sem linha de imposto
+$zeroReal = (new Banco)->evento([['1', 'usd', 1000, 0], ['2', 'brl', 0, 0]]);
+salvarContasSemImposto($zeroReal, ['usd']);
+$z2 = eventFinancialData($zeroReal, $EV);
+vale('financeiro: conta BRL com gasto 0 não cria imposto', !preg_grep('/Impostos/', array_column($z2['out'], 'desc')) && $z2['sem_imposto']);
+
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

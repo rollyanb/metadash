@@ -287,9 +287,9 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
       <?= Auth::csrfField() ?>
       <?php foreach ($contasImposto as $ci): ?>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px;cursor:pointer">
-        <input type="checkbox" name="sem_imposto[]" value="<?= htmlspecialchars($ci['account_id']) ?>" <?= $ci['sem_imposto_meta'] ? 'checked' : '' ?><?= ($ci['currency'] ?? '') === 'USD' ? ' checked disabled' : '' ?> style="width:auto">
+        <input type="checkbox" name="sem_imposto[]" value="<?= htmlspecialchars($ci['account_id']) ?>" <?= $ci['sem_imposto_meta'] ? 'checked' : '' ?><?= strtoupper((string)($ci['currency'] ?? '')) === 'USD' ? ' checked disabled' : '' ?> style="width:auto">
         <?= htmlspecialchars($ci['account_name']) ?>
-        <?php if (($ci['currency'] ?? 'BRL') === 'USD'): ?><span style="color:var(--yw);font-size:11.5px">moeda USD na Meta · automático</span><?php endif; ?>
+        <?php if (strtoupper((string)($ci['currency'] ?? '')) === 'USD'): ?><span style="color:var(--yw);font-size:11.5px">moeda USD na Meta · automático</span><?php endif; ?>
       </label>
       <?php endforeach; ?>
       <?= marcacaoPreservada($contasImposto) ?>

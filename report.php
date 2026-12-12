@@ -327,7 +327,9 @@ require_once __DIR__ . '/includes/client_report.php';
 // Contas pagas em dólar: a parte delas não leva o imposto da Meta.
 require_once __DIR__ . '/includes/tax_accounts.php';
 try {
-    $dolarFrase = frasesDolar(dolarValores($db, $convTable, "{$scopeSql} AND snapshot_date BETWEEN ? AND ?", array_merge($scopeArgs, [$dateStart, $dateEnd])));
+    $dolarFrase = frasesDolar($usingCreativeAsSource
+        ? dolarValores($db, 'ad_creative_snapshots', 'account_id=? AND snapshot_date BETWEEN ? AND ?', [$accountId, $dateStart, $dateEnd])
+        : dolarValores($db, $convTable, "{$scopeSql} AND snapshot_date BETWEEN ? AND ?", array_merge($scopeArgs, [$dateStart, $dateEnd])));
     $escopoIsento = escopoTodoSemImposto($db, $isEventReport ? contasDoEvento($db, (int)$tokenRow['event_id'], $eventCampaignIds) : [$accountId]);
 } catch (PDOException $e) {
     showError('Relatório indisponível', 'Não foi possível calcular os valores agora. Tente novamente em alguns minutos.');

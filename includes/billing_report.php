@@ -56,6 +56,20 @@ function billingReportData(array $x) {
             : 'Nenhuma cobrança no período com estes filtros.';
     }
 
+    $glossario = [
+        ['Cobrança', 'Dinheiro efetivamente cobrado no cartão ou debitado do saldo da conta. É o que soma no total cobrado.'],
+        ['Crédito adicionado', 'Depósito que entrou na conta (PIX ou boleto). Não é gasto, por isso fica fora do total. Aparece com sinal +.'],
+        ['Pago com crédito', 'Cobrança debitada do saldo da conta, sem cartão. Conta como gasto.'],
+        ['Estorno', 'Valor devolvido pela plataforma. Fica fora do total e aparece com sinal -.'],
+        ['Mídia', 'Gasto das campanhas dentro da fatura.'],
+        ['Impostos', 'Tributo que vem no recibo da fatura, rateado entre os eventos na proporção da mídia de cada um. Recibo em dólar não traz esse imposto.'],
+        ['A cobrar', 'Fatia da cobrança atribuída ao evento: mídia + parte dos impostos.'],
+    ];
+    if ($x['evCobranca'] && $si <= 0.005) {          // evento sem imposto nos recibos
+        $glossario[6][1] = 'Fatia da cobrança atribuída ao evento: a mídia.';
+        array_splice($glossario, 5, 1);
+    }
+
     $m = ['accounts' => $names];
     $accTxt = !$names ? '—' : (count($names) <= 4 ? implode(' · ', $names) : count($names) . ' contas (lista dentro do relatório)');
     $filtTxt = implode(' · ', array_map(function ($f) { return $f[0] . ': ' . $f[1]; }, array_values(array_filter($x['filtros'], function ($f) { return $f[0] !== 'Evento'; }))));
@@ -73,15 +87,7 @@ function billingReportData(array $x) {
         'sums'      => [$sm, $si, $st],
         'cards4'    => [$total, $count, $funded, $refund],
         'colorLegend' => BILLING_COLOR_LEGEND,
-        'glossary'  => [
-            ['Cobrança', 'Dinheiro efetivamente cobrado no cartão ou debitado do saldo da conta. É o que soma no total cobrado.'],
-            ['Crédito adicionado', 'Depósito que entrou na conta (PIX ou boleto). Não é gasto, por isso fica fora do total. Aparece com sinal +.'],
-            ['Pago com crédito', 'Cobrança debitada do saldo da conta, sem cartão. Conta como gasto.'],
-            ['Estorno', 'Valor devolvido pela plataforma. Fica fora do total e aparece com sinal -.'],
-            ['Mídia', 'Gasto das campanhas dentro da fatura.'],
-            ['Impostos', 'Tributo que vem no recibo da fatura, rateado entre os eventos na proporção da mídia de cada um. Recibo em dólar não traz esse imposto.'],
-            ['A cobrar', 'Fatia da cobrança atribuída ao evento: mídia + parte dos impostos.'],
-        ],
+        'glossary'  => $glossario,
     ];
 }
 

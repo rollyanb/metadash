@@ -67,6 +67,9 @@ function cobranca($imp) {
 $s = cobranca(0); $c = cobranca(60);
 vale('cobrança em dólar: sem cartão, soma nem coluna de imposto', !in_array('Impostos rateados', array_column($s['headline'], 0)) && strpos($s['summary'], '+ impostos') === false
     && !in_array('Impostos', array_column(billingTables($s)[0][2], 0)));
+vale('glossário sem imposto no evento em dólar', !in_array('Impostos', array_column($s['glossary'], 0)) && in_array('Impostos', array_column($c['glossary'], 0)));
+$leg = array_column(cliente(600, 200, false, 100)['taxCards'], 2, 0);
+vale('misto com TikTok citado no total', $leg['Total com impostos'] === 'Dólar + real + TikTok + imposto');
 vale('cobrança com imposto: nada muda', in_array('Impostos rateados', array_column($c['headline'], 0)) && in_array('Impostos', array_column(billingTables($c)[0][2], 0)));
 foreach (['paid_transactions.php' => "\$t['taxes'] > 0.005 ?", 'refunds.php' => 'valor cheio da cobrança<'] as $arq => $trecho)
     vale("$arq não afirma imposto sem ter", strpos(file_get_contents(__DIR__ . "/../$arq"), $trecho) !== false);
