@@ -3,6 +3,18 @@
 // A marcação é feita pelo admin em Configurações; nada é deduzido de nome ou moeda.
 require_once __DIR__ . '/tax_helper.php';
 
+// Explicação ao cliente, junto ao valor investido (texto do dono).
+const TEXTO_CONTA_DOLAR = 'Este é o valor investido nos anúncios. Como a conta é paga em dólar, não há imposto da Meta. O único imposto é o do seu cartão de crédito, cobrado diretamente na fatura.';
+// Valor com uma parte em dólar e outra não: a frase vale só para a parte em dólar.
+const TEXTO_CONTA_DOLAR_MISTO = 'Parte deste valor é paga em dólar. Sobre essa parte não há imposto da Meta: o único imposto é o do seu cartão de crédito, cobrado diretamente na fatura.';
+
+/** $tax: retorno de calcMetaTaxParcial. $outraFonte: o valor soma gasto que não é da conta Meta (TikTok). '' = nada a explicar. */
+function textoContaDolar(array $tax, bool $outraFonte = false): string {
+    $todo = !empty($tax['sem_imposto']) || (($tax['isento'] ?? 0) > 0 && $tax['total'] <= 0);
+    if ($todo) return $outraFonte ? TEXTO_CONTA_DOLAR_MISTO : TEXTO_CONTA_DOLAR;
+    return ($tax['isento'] ?? 0) > 0 ? TEXTO_CONTA_DOLAR_MISTO : '';
+}
+
 /** IDs marcados. Sem a migração (coluna ausente) devolve vazio: tudo tributado, como antes. */
 function contasSemImposto($db): array {
     try {

@@ -4,6 +4,8 @@
 
 date_default_timezone_set('America/Sao_Paulo');   // telas e tarefas do relatório no mesmo fuso
 
+require_once __DIR__ . '/tax_accounts.php';
+
 const LR_MESES = [1=>'janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const LR_CANAIS = ['whatsapp'=>'WhatsApp', 'direct'=>'Direct do Instagram', 'messenger'=>'Messenger', 'varios'=>'Vários canais'];
 
@@ -18,7 +20,7 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
     $d = ['nome' => $nome, 'mes' => $mes, 'mes_nome' => lrNomeMes($mes), 'ano' => substr($mes, 0, 4),
           'mes_anterior' => lrNomeMes($ant), 'mes_seguinte' => lrNomeMes(lrMesSeguinte($mes)),
           'tem_dados' => false, 'completo' => false, 'cambio_ok' => true, 'conversas' => 0, 'conversas_ant' => null,
-          'investido' => null, 'custo' => null, 'custo_ant' => null, 'gasto_conversa' => null, 'conversas_custo' => 0,
+          'investido' => null, 'texto_dolar' => '', 'custo' => null, 'custo_ant' => null, 'gasto_conversa' => null, 'conversas_custo' => 0,
           'primeiras' => null, 'semanas' => [], 'canais' => [], 'canal_unico' => null, 'anuncios' => [], 'novas' => null,
           'alcance' => null, 'alcance_ant' => null, 'interacoes' => null, 'interacoes_ant' => null, 'seguidores' => null, 'video' => null,
           'vendas' => isset($notas['vendas']) && $notas['vendas'] !== '' ? (int)$notas['vendas'] : null];
@@ -63,6 +65,11 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
     // Sem cotação real, nenhum valor em reais aparece como se fosse exato.
     if ($semCambio($antes)) $d['custo_ant'] = null;
     if ($semCambio($atual)) { $d['cambio_ok'] = false; $d['investido'] = $d['custo'] = $d['custo_ant'] = $d['gasto_conversa'] = null; }
+    if ($d['investido'] > 0) {
+        $isentas = contasSemImposto($db); $isento = 0;
+        foreach ($atual as $l) if (in_array($l['account_id'], $isentas, true)) $isento += $l['spend'];
+        if ($isento > 0) $d['texto_dolar'] = $isento >= $a['spend'] - 0.005 ? TEXTO_CONTA_DOLAR : TEXTO_CONTA_DOLAR_MISTO;
+    }
     if ($a['primeiras'] > 0) $d['primeiras'] = $a['primeiras'];
     if ($a['inter'] > 0) { $d['interacoes'] = $a['inter']; $d['interacoes_ant'] = $b ? $b['inter'] : null; }
     if ($a['seg_ok'] && $a['seg'] > 0) $d['seguidores'] = $a['seg'];

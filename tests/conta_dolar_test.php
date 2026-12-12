@@ -58,7 +58,7 @@ $db = (new Banco)->evento([['1', 'usd', 1000, 0], ['2', 'brl', 500, 3000]]);
 salvarContasSemImposto($db, ['usd']);
 $m = eventReportData($db, $EV, 'final');
 vale('misto: imposto só sobre o real', $igual($m['tax']['total'], calcMetaTax(500)['total']) && $igual($m['tax']['total_geral'], 1000 + calcMetaTax(500)['total_geral']));
-vale('misto: card aparece e explica', strpos(renderEventReportHtml($m), 'Impostos da Meta') !== false && strpos(renderEventReportHtml($m), 'só sobre as contas pagas em real') !== false);
+vale('misto: card aparece e explica', strpos(renderEventReportHtml($m), 'Impostos da Meta') !== false && substr_count(renderEventReportHtml($m), h(TEXTO_CONTA_DOLAR_MISTO)) === 1);
 
 // sem a migração
 $velho = (new Banco(false))->evento([['1', 'usd', 3390.62, 0]]);
@@ -118,7 +118,7 @@ salvarContasSemImposto($db, ['usd']);
 $fm = eventFinancialData($db, $EV);
 vale('financeiro misto explica na linha e no glossário', (bool)preg_grep('/só sobre as contas em real/', array_column($fm['out'], 'desc')) && (bool)preg_grep('/só sobre as contas pagas em real/', array_column($fm['glossary'], 1)));
 $textos = implode(' ', array_column(cliente(1500, 1000)['glossary'], 1));
-vale('cliente misto não revela forma de pagamento', strpos($textos, 'parte do investimento') !== false && !preg_match('/dólar|em real/u', $textos));
+vale('cliente misto: frase mista junto ao valor, glossário sem repetir', cliente(1500, 1000)['textoDolar'] === TEXTO_CONTA_DOLAR_MISTO && strpos($textos, 'parte do investimento') === false && !preg_match('/dólar/u', $textos));
 vale('cliente isento não fala em dólar', !preg_match('/dólar/u', implode(' ', array_column($c['glossary'], 1))));
 
 // só admin grava

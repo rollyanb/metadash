@@ -5,6 +5,7 @@
 // vermelho é apenas ROI negativo.
 require_once __DIR__ . '/event_report.php';
 require_once __DIR__ . '/event_report_html.php';
+require_once __DIR__ . '/tax_accounts.php';
 
 const CLIENT_COLOR_LEGEND = [
     ['spend',   'Grafite',  'Investimento e demais números'],
@@ -79,8 +80,8 @@ function clientReportData(array $x) {
     $info[] = ['Dados atualizados em', $updated];
 
     $glossary = [
-        ['Investimento', $sem ? 'Valor gasto nos anúncios no período. Não há imposto da Meta sobre este valor.' : 'Valor gasto nos anúncios no período, antes dos impostos.'],
-        ['Impostos da Meta', 'ISS 2,90%, PIS 1,65% e COFINS 7,60% sobre o total cobrado (12,15%), calculados a partir do gasto, como a Meta faz na fatura.' . ($tax['isento'] > 0 ? ' Incide sobre parte do investimento.' : '')],
+        ['Investimento', $sem ? 'Valor gasto nos anúncios no período.' : 'Valor gasto nos anúncios no período, antes dos impostos.'],
+        ['Impostos da Meta', 'ISS 2,90%, PIS 1,65% e COFINS 7,60% sobre o total cobrado (12,15%), calculados a partir do gasto, como a Meta faz na fatura.'],
         ['Faturamento', 'Valor das compras registradas pelo pixel e atribuídas aos anúncios.'],
         ['ROAS', 'Quantas vezes o gasto em anúncios (sem impostos) voltou em faturamento.'],
         ['ROI', 'Retorno percentual: (faturamento - investimento) ÷ investimento.'],
@@ -94,7 +95,7 @@ function clientReportData(array $x) {
     return [
         'typeLabel' => 'Relatório ao vivo', 'name' => $x['name'], 'period' => $period, 'generated' => date('d/m/Y H:i'),
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
-        'main' => $main, 'extra' => $extra, 'tax' => $tax, 'taxCards' => $taxCards, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
+        'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'taxCards' => $taxCards, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
         'creatives' => $x['creatives'], 'assets' => $x['assets'],
         'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
         'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
@@ -227,7 +228,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
     $b = rhSection(++$n, 'Resumo', 'Os principais números do período.', $sum);
 
     if (!$empty) {
-        if ($d['has']['spend']) $b .= rhSection(++$n, $d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']));
+        if ($d['has']['spend']) $b .= rhSection(++$n, $d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']) . ($d['textoDolar'] ? '<div class="note">' . h($d['textoDolar']) . '</div>' : ''));
         if ($d['daily']) {
             $tabs = ''; $panes = ''; $i = 0;
             foreach (crSeries($d) as $k => $s) {
@@ -314,6 +315,7 @@ function renderClientReportPdf(array $d) {
     if ($d['has']['spend']) {
         $pdf->section($d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
         $pdf->cards($d['taxCards'], count($d['taxCards']), 27);
+        if ($d['textoDolar']) $pdf->note($d['textoDolar']);
     }
     $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
     $pdf->cards($d['delivery'], min(5, max(2, count($d['delivery']))), 27);

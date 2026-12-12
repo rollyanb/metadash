@@ -14,6 +14,7 @@ class BancoFicticio {
 }
 function lrBancoFicticio() {
     $db = new BancoFicticio;
+    $db->execute('CREATE TABLE ad_accounts (account_id, account_name, sem_imposto_meta INT DEFAULT 0)');
     foreach (['CREATE TABLE local_ads (account_id, ad_id, name, piece_key, piece_approx, media, destination, conv_goal, thumb_url, created_date)',
               'CREATE TABLE local_ad_daily (account_id, ad_id, snapshot_date, spend, impressions, conversations, first_replies, interactions, ig_follows, video_p25, video_p100, fx_ok DEFAULT 1)',
               'CREATE TABLE local_month_reach (account_id, month, reach, synced_at)'] as $s) $db->execute($s);

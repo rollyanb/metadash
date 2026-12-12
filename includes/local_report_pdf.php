@@ -98,7 +98,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     }
 
     $trio = [];
-    if ($d['investido'] > 0) $trio[] = ['Você investiu', lrReais($d['investido']), '', 'Tudo o que foi para os anúncios no mês.'];
+    if ($d['investido'] > 0) $trio[] = ['Você investiu', lrReais($d['investido']), '', $d['texto_dolar'] ? '' : 'Tudo o que foi para os anúncios no mês.'];
     if ($d['custo'] > 0) {
         $v = '';
         if ($d['custo_ant'] !== null && abs($d['custo'] - $d['custo_ant']) >= 0.005)
@@ -108,13 +108,16 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     if ($d['primeiras'] !== null) $trio[] = ['Falaram pela 1ª vez', lrInt($d['primeiras']), '', ''];
     foreach ($trio as $i => $t) {
         $col = 187.5 / count($trio); $x = 13 + $i * $col;
-        if ($i) $pdf->rule($x - 5, 126, .25, LocalReportPdf::LINHA, 28);
+        if ($i) $pdf->rule($x - 5, 126, .25, LocalReportPdf::LINHA, $d['texto_dolar'] ? 26 : 28);
         $pdf->at($x, 129.5, $t[0], 'bold', 9.5, $C);
         $pdf->fit($x, 139.5, $col - 8.5, $t[1], 'bold', strlen($t[1]) > 12 ? 20 : 25, $T);
         $y = 144.5;
         if ($t[2] !== '') { $pdf->at($x, $y, $t[2], 'bold', 9.5, strpos($t[2], 'barata') !== false ? LocalReportPdf::VERDE : $T); $y += 4.3; }
         $pdf->para($x, $y, $col - 7, $t[3], 8.5, $C, 3.9);
     }
+
+    // conta paga em dólar: em toda a largura, logo abaixo dos indicadores (até 2 linhas, acima dos quadros)
+    if ($d['texto_dolar']) $pdf->para(13, 156.8, 184, $d['texto_dolar'], 8.5, '#3F4A5C', 3.8);
 
     $larg = $d['canais'] ? 89.5 : 184;
     if ($d['semanas']) {

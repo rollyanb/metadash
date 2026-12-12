@@ -162,10 +162,11 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
 
     $cartoes = [
         ['Gasto em tráfego', rMoney($m['spend']), 'Valor aplicado nos anúncios', 'ink'],
-        ['Investimento total', rMoney($d['tax']['total_geral']), $d['tax']['sem_imposto'] ? 'Sem imposto da Meta' : 'Tráfego + impostos', 'ink'],
+        ['Investimento total', rMoney($d['tax']['total_geral']), $d['tax']['sem_imposto'] ? 'Gasto em tráfego' : 'Tráfego + impostos', 'ink'],
     ];
     if (!$d['tax']['sem_imposto']) array_splice($cartoes, 1, 0, [['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink']]);
     $inv = rhCards($cartoes);
+    if (!empty($d['textoDolar'])) $inv .= '<div class="note">' . h($d['textoDolar']) . '</div>';
     if ($d['budget'] > 0) {
         $pct = $d['budgetPct']; $col = $pct >= 90 ? 'alert' : 'accent'; $left = $d['budget'] - $d['spendAll'];
         $inv .= '<div class="panel budget"><div class="row"><b>Orçamento do evento (todo o período, tráfego sem imposto)</b><b class="c-' . $col . '">' . number_format($pct, 1, ',', '.') . '% utilizado</b></div>'
