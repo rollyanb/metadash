@@ -149,3 +149,78 @@ function salvarContasSemImposto($db, array $ids): void {
     $ph = implode(',', array_fill(0, count($ids), '?'));
     $db->execute("UPDATE ad_accounts SET sem_imposto_meta = CASE WHEN account_id IN ($ph) THEN 1 ELSE 0 END", $ids);
 }
+
+/**
+ * Valores em dólar gravados (spend_original, revenue_original) e a cotação de cada dia.
+ * Só lê o que o sync guardou; não cria cotação. null = nada em dólar ou banco sem as colunas.
+ */
+function dolarValores($db, string $tabela, string $onde, array $args): ?array {
+    try {
+        $linhas = $db->fetchAll("SELECT account_id, snapshot_date, spend, revenue, spend_original, revenue_original, currency, fx_rate
+                                 FROM {$tabela} WHERE {$onde}", $args);
+    } catch (PDOException $e) {
+        if (preg_match('/no such column|Unknown column|no such table|doesn\'t exist/i', $e->getMessage())) return null;
+        throw $e;
+    }
+    $moedas = [];
+    foreach ($db->fetchAll("SELECT account_id, currency FROM ad_accounts") as $c) $moedas[$c['account_id']] = $c['currency'];
+    $v = ['gasto_brl' => 0.0, 'gasto_usd' => 0.0, 'receita_brl' => 0.0, 'receita_usd' => 0.0, 'pendentes' => [], 'dias' => [], 'outra_moeda' => false];
+    foreach ($linhas as $l) {
+        $moeda = strtoupper($l['currency'] ?: ($moedas[$l['account_id']] ?? ''));
+        if ($moeda !== 'USD') { if ($l['spend'] > 0) $v['outra_moeda'] = true; continue; }
+        if ($l['spend_original'] === null) {
+            if ($l['spend'] > 0 || $l['revenue'] > 0) $v['pendentes'][$l['snapshot_date']] = true;
+            continue;
+        }
+        $v['gasto_brl'] += $l['spend']; $v['gasto_usd'] += $l['spend_original'];
+        $v['receita_brl'] += $l['revenue']; $v['receita_usd'] += $l['revenue_original'];
+        if ($l['spend'] > 0 || $l['revenue'] > 0) $v['dias'][$l['snapshot_date']] = (float)$l['fx_rate'];
+    }
+    if (!$v['dias'] && !$v['pendentes']) return null;
+    $v['fontes'] = fontesDoCambio($db, $v['dias']);
+    return $v;
+}
+
+/** De onde veio a cotação de cada dia: confere o valor do snapshot com o de fx_rates e das Configurações. */
+function fontesDoCambio($db, array $dias): array {
+    if (!$dias) return [];
+    $rotulo = ['api' => 'busca automática de câmbio (API)', 'manual' => 'cotação informada manualmente',
+               'fallback' => 'última cotação repetida (fim de semana ou feriado)'];
+    $gravadas = []; $fixa = 0.0;
+    try {
+        foreach ($db->fetchAll("SELECT rate_date, rate, source FROM fx_rates WHERE currency='USD' AND rate_date BETWEEN ? AND ?",
+                [min(array_keys($dias)), max(array_keys($dias))]) as $r) $gravadas[$r['rate_date']] = $r;
+    } catch (PDOException $e) {}
+    try {
+        $c = [];
+        foreach ($db->fetchAll("SELECT `key` k, `value` v FROM system_settings WHERE `key` IN ('fx_mode','fx_fixed_usd')") as $r) $c[$r['k']] = $r['v'];
+        if (($c['fx_mode'] ?? '') === 'manual') $fixa = (float)str_replace(',', '.', $c['fx_fixed_usd'] ?? '0');
+    } catch (PDOException $e) {}
+    $fontes = [];
+    foreach ($dias as $dia => $taxa) {
+        $r = $gravadas[$dia] ?? null;
+        if ($fixa > 0 && abs($taxa - $fixa) < 0.00005) $f = 'cotação fixa definida nas Configurações';
+        elseif ($r && abs($taxa - (float)$r['rate']) < 0.00005) $f = $rotulo[$r['source']] ?? $r['source'];
+        else $f = 'fonte não registrada';
+        $fontes[$f] = ($fontes[$f] ?? 0) + 1;
+    }
+    return $fontes;
+}
+
+/** Frase do relatório com US$, R$ e cotação. '' = nada a mostrar. */
+function frasesDolar(?array $v): string {
+    if (!$v) return '';
+    if ($v['pendentes']) return 'Câmbio pendente em ' . count($v['pendentes']) . ' dia(s): o valor desses dias ainda não foi convertido para real. '
+        . 'Os totais em real podem estar errados até a conversão, por isso os valores em dólar não aparecem.';
+    $n = function ($x, $c = 2) { return number_format($x, $c, ',', '.'); };
+    $t = ($v['outra_moeda'] ? 'Parte em dólar' : 'Conta em dólar') . ': gasto US$ ' . $n($v['gasto_usd']) . ' = R$ ' . $n($v['gasto_brl']);
+    if ($v['receita_usd'] > 0) $t .= '; faturamento US$ ' . $n($v['receita_usd']) . ' = R$ ' . $n($v['receita_brl']);
+    $taxas = array_filter($v['dias']);
+    if (!$taxas) return $t . '. Cotação usada não registrada.';
+    $a = $n(min($taxas), 4); $b = $n(max($taxas), 4);
+    $t .= '. Cada dia foi convertido pela cotação daquele dia: ' . ($a === $b ? "R$ $a por US$." : "de R$ $a a R$ $b por US$.");
+    if (count($taxas) < count($v['dias'])) $t .= ' Há dias sem cotação registrada.';
+    $f = [];
+    foreach ($v['fontes'] as $nome => $q) $f[] = count($v['fontes']) > 1 ? "$nome ($q dia(s))" : $nome;
+    return $t . ' Fonte da cotação: ' . implode('; ', $f) . '.';
+}

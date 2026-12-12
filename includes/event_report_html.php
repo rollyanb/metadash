@@ -192,6 +192,7 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     ];
     $inv = rhCards($cartoes);
     if (!empty($d['textoDolar'])) $inv .= '<div class="note">' . h($d['textoDolar']) . '</div>';
+    if (!empty($d['dolarFrase'])) $inv .= '<div class="note">' . h($d['dolarFrase']) . '</div>';
     if (!empty($d['retorno'])) {
         $r = $d['retorno'];
         if ($r['cartoes']) $inv .= rhCards(array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, $r['cartoes']));
@@ -199,7 +200,7 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     }
     if ($d['budget'] > 0) {
         $pct = $d['budgetPct']; $col = $pct >= 90 ? 'alert' : 'accent'; $left = $d['budget'] - $d['spendAll'];
-        $inv .= '<div class="panel budget"><div class="row"><b>Orçamento do evento (todo o período, tráfego sem imposto)</b><b class="c-' . $col . '">' . number_format($pct, 1, ',', '.') . '% utilizado</b></div>'
+        $inv .= '<div class="panel budget"><div class="row"><b>Orçamento do evento (todo o período' . ($semImp ? '' : ', tráfego sem imposto') . ')</b><b class="c-' . $col . '">' . number_format($pct, 1, ',', '.') . '% utilizado</b></div>'
               . '<div class="track-h"><span class="bg-' . $col . '" style="width:' . round(min(100, $pct), 1) . '%"></span></div>'
               . '<div class="row"><span class="c-muted">Usado ' . h(rMoney($d['spendAll'])) . ' de ' . h(rMoney($d['budget'])) . '</span><b class="c-' . ($left >= 0 ? 'ink' : 'alert') . '">' . ($left >= 0 ? 'Restam ' : 'Excedido em ') . h(rMoney(abs($left))) . '</b></div></div>';
     }
@@ -270,7 +271,7 @@ function renderFinancialReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
         foreach ($d['cats'] as $k => $v) $rows[] = ['cells'=>[$k, rMoney($v), $d['totalOut'] > 0 ? rPct($v / $d['totalOut'] * 100) : '—']];
         $b .= rhSection(++$n, 'Para onde foi o dinheiro', 'Despesas por categoria.', rhTable(['Categoria','Valor','Participação'], $rows));
     }
-    foreach ([['Entradas','Receitas lançadas no evento.','in','totalIn','revenue'], ['Despesas','Custos lançados, incluindo anúncios e impostos.','out','totalOut','ink']] as $s) {
+    foreach ([['Entradas','Receitas lançadas no evento.','in','totalIn','revenue'], ['Despesas',!empty($d['sem_imposto']) ? 'Custos lançados, incluindo anúncios.' : 'Custos lançados, incluindo anúncios e impostos.','out','totalOut','ink']] as $s) {
         if (!$d[$s[2]]) { $b .= rhSection(++$n, $s[0], $s[1], '<div class="note">Nenhum lançamento registrado.</div>'); continue; }
         $rows = [];
         foreach ($d[$s[2]] as $e) $rows[] = ['cells'=>[$e['desc'], $e['cat'], $e['date'], rMoney($e['amount'])], 'colors'=>[3=>$s[4]]];

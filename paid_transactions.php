@@ -427,7 +427,7 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
         </div>
       </div>
       <div style="font-size:11px;color:var(--mt);text-align:right">
-        Subtotal <?= $fmt($t['subtotal']) ?> · Impostos <?= $fmt($t['taxes']) ?><br>
+        Subtotal <?= $fmt($t['subtotal']) ?><?= $t['taxes'] > 0.005 ? ' · Impostos ' . $fmt($t['taxes']) : '' ?><br>
         <span style="font-size:10px">ID <?= htmlspecialchars(substr($t['transaction_id'], 0, 22)) ?>…</span>
       </div>
     </div>

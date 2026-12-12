@@ -102,7 +102,7 @@ function clientReportData(array $x) {
     return [
         'typeLabel' => 'Relatório ao vivo', 'name' => $x['name'], 'period' => $period, 'generated' => date('d/m/Y H:i'),
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
-        'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'taxCards' => $taxCards, 'retorno' => (float)$s > 0 ? quadroRetorno((float)$rev, (float)$s, $tax) : null, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
+        'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'dolarFrase' => (string)($x['dolar_frase'] ?? ''), 'taxCards' => $taxCards, 'retorno' => (float)$s > 0 ? quadroRetorno((float)$rev, (float)$s, $tax) : null, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
         'creatives' => $x['creatives'], 'assets' => $x['assets'],
         'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
         'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
@@ -235,7 +235,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
     $b = rhSection(++$n, 'Resumo', 'Os principais números do período.', $sum);
 
     if (!$empty) {
-        if ($d['has']['spend']) $b .= rhSection(++$n, semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']) . ($d['textoDolar'] ? '<div class="note">' . h($d['textoDolar']) . '</div>' : ''));
+        if ($d['has']['spend']) $b .= rhSection(++$n, semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']) . ($d['textoDolar'] ? '<div class="note">' . h($d['textoDolar']) . '</div>' : '') . (!empty($d['dolarFrase']) ? '<div class="note">' . h($d['dolarFrase']) . '</div>' : ''));
         if ($d['retorno']) $b .= rhSection(++$n, 'ROAS e ROI', 'O que voltou para cada real gasto.', ($d['retorno']['cartoes'] ? rhCards(array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, $d['retorno']['cartoes'])) : '') . '<div class="note">' . h($d['retorno']['nota']) . '</div>');
         if ($d['daily']) {
             $tabs = ''; $panes = ''; $i = 0;
@@ -324,6 +324,7 @@ function renderClientReportPdf(array $d) {
         $pdf->section(semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
         $pdf->cards($d['taxCards'], count($d['taxCards']), 27);
         if ($d['textoDolar']) $pdf->note($d['textoDolar']);
+        if (!empty($d['dolarFrase'])) $pdf->note($d['dolarFrase']);
     }
     if ($d['retorno']) {
         $pdf->section('ROAS e ROI', 'O que voltou para cada real gasto.', 40);

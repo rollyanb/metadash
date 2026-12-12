@@ -331,7 +331,7 @@ function renderFinancialReportPdf(array $d) {
         foreach ($d['cats'] as $k => $v) $rows[] = ['cells'=>[$k, rMoney($v), $d['totalOut'] > 0 ? rPct($v / $d['totalOut'] * 100) : '—']];
         $pdf->table([['Categoria',112,'L'],['Valor',42,'R'],['Participação',28,'R']], $rows);
     }
-    foreach ([['Entradas','Receitas lançadas no evento.','in','totalIn','revenue'], ['Despesas','Custos lançados, incluindo anúncios e impostos calculados automaticamente.','out','totalOut','ink']] as $b) {
+    foreach ([['Entradas','Receitas lançadas no evento.','in','totalIn','revenue'], ['Despesas',!empty($d['sem_imposto']) ? 'Custos lançados, incluindo anúncios, somados automaticamente.' : 'Custos lançados, incluindo anúncios e impostos calculados automaticamente.','out','totalOut','ink']] as $b) {
         $pdf->section($b[0], $b[1], 30);
         if (!$d[$b[2]]) { $pdf->note('Nenhum lançamento registrado.', 'gold'); continue; }
         $rows = [];

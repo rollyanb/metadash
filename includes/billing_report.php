@@ -38,14 +38,16 @@ function billingReportData(array $x) {
     $refund  = ['Estornos', rMoney($x['totalRefunded']), 'Devolvido pela plataforma; fora do total', 'ink'];
     if ($evento !== '') {
         // com filtro de evento o documento é do cliente: o valor dele vem primeiro
+        $temImp = $si > 0.005;
         $headline = [
-            ['Valor a cobrar', rMoney($st), 'Mídia + impostos deste evento', 'accent'],
+            ['Valor a cobrar', rMoney($st), $temImp ? 'Mídia + impostos deste evento' : 'Mídia deste evento', 'accent'],
             ['Mídia do evento', rMoney($sm), 'Gasto das campanhas do evento', 'ink'],
             ['Impostos rateados', rMoney($si), 'Na proporção da mídia', 'ink'],
             ['Cobranças', rInt($n), 'Faturas que contêm o evento', 'ink'],
         ];
-        $summary = 'Valor a cobrar referente a ' . $evento . ': ' . rMoney($st) . ' (mídia ' . rMoney($sm) . ' + impostos ' . rMoney($si)
-                 . '), presente em ' . $n . ' cobrança(s). As faturas inteiras somam ' . rMoney($x['totalAmount'])
+        if (!$temImp) array_splice($headline, 2, 1);
+        $summary = 'Valor a cobrar referente a ' . $evento . ': ' . rMoney($st) . ($temImp ? ' (mídia ' . rMoney($sm) . ' + impostos ' . rMoney($si) . ')' : '')
+                 . ', presente em ' . $n . ' cobrança(s). As faturas inteiras somam ' . rMoney($x['totalAmount'])
                  . ' e podem conter outros eventos e campanhas sem evento.';
     } else {
         $headline = [$total, $count, $funded, $refund];
@@ -77,7 +79,7 @@ function billingReportData(array $x) {
             ['Pago com crédito', 'Cobrança debitada do saldo da conta, sem cartão. Conta como gasto.'],
             ['Estorno', 'Valor devolvido pela plataforma. Fica fora do total e aparece com sinal -.'],
             ['Mídia', 'Gasto das campanhas dentro da fatura.'],
-            ['Impostos', 'Tributo da fatura, rateado entre os eventos na proporção da mídia de cada um.'],
+            ['Impostos', 'Tributo que vem no recibo da fatura, rateado entre os eventos na proporção da mídia de cada um. Recibo em dólar não traz esse imposto.'],
             ['A cobrar', 'Fatia da cobrança atribuída ao evento: mídia + parte dos impostos.'],
         ],
     ];

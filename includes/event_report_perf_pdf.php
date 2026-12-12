@@ -226,7 +226,7 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
     if ($d['budget'] > 0) {
         $pct = $d['budgetPct']; $c = $pct >= 90 ? EV_VERMELHO : $A; $left = $d['budget'] - $d['spendAll'];
         $pdf->box(13, $y, 184, 27, 4, $F);
-        $pdf->at(19, $y + 9, 'Orçamento do evento (todo o período, tráfego sem imposto)', 'bold', 9.5, $T);
+        $pdf->at(19, $y + 9, 'Orçamento do evento (todo o período' . (semQuadroImposto($d['tax']) ? '' : ', tráfego sem imposto') . ')', 'bold', 9.5, $T);
         $pdf->at(100, $y + 9, number_format($pct, 1, ',', '.') . '% utilizado', 'bold', 11, $c, 'R', 91);
         $pdf->box(19, $y + 13, 172, 3.4, 1.7, $L);
         if ($pct > 0) $pdf->box(19, $y + 13, max(3.4, 172 * min(100, $pct) / 100), 3.4, 1.7, $c);
@@ -275,8 +275,8 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
         [rMoney($tax['total_geral']), 'investimento total', 'dólar + real + imposto'],
     ];
     $secao('Investimento', $inv, max(3, count($inv)));
-    if (!empty($d['textoDolar'])) {
-        $lin = $pdf->lines($d['textoDolar'], 172, '', 9);
+    foreach (array_filter([$d['textoDolar'] ?? '', $d['dolarFrase'] ?? '']) as $texto) {
+        $lin = $pdf->lines($texto, 172, '', 9);
         $pdf->box(13, $y, 184, count($lin) * 4.4 + 6, 4, $F);
         $yy = $y + 6.5; foreach ($lin as $l) { $pdf->at(19, $yy, $l, '', 9, $T); $yy += 4.4; }
         $y += count($lin) * 4.4 + 10;

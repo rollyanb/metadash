@@ -340,7 +340,9 @@ if ($isEventReport) {
 $isento = $isEventReport ? array_sum($isentoDias) : (in_array($accountId, contasSemImposto($db), true) ? $spend : 0);
 foreach ($daily as &$d) $d['isento'] = $isentoDias[$d['snapshot_date']] ?? 0;
 unset($d);
+$dolarFrase = frasesDolar(dolarValores($db, $convTable, "{$scopeSql} AND snapshot_date BETWEEN ? AND ?", array_merge($scopeArgs, [$dateStart, $dateEnd])));
 $data = clientReportData([
+    'dolar_frase' => $dolarFrase,
     'name' => $accountName, 'eventDate' => $isEventReport ? ($tokenRow['date_event'] ?? null) : null,
     'dateStart' => $dateStart, 'dateEnd' => $dateEnd, 'all' => $isEventReport && $periodKey === 'tudo', 'syncedAt' => $syncedAt,
     'spend' => $spend, 'revenue' => $revenue, 'purchases' => $purchases, 'leads' => $leads, 'views' => $views,

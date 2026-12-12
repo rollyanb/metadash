@@ -337,7 +337,7 @@ $totAberto = $totCobrado - $totPago;
 
   <div class="kpis">
     <div class="kpi"><div class="lb">Cobrado pela Meta</div><div class="vl"><?= $brl($totCobrado) ?></div>
-      <div class="mut" style="font-size:11px;color:var(--mt)">valor cheio, com impostos</div></div>
+      <div class="mut" style="font-size:11px;color:var(--mt)">valor cheio da cobrança</div></div>
     <div class="kpi"><div class="lb">Já reembolsado</div><div class="vl" style="color:var(--gn,#34d399)"><?= $brl($totPago) ?></div>
       <div style="font-size:11px;color:var(--mt)"><?= $totCobrado>0 ? number_format($totPago/$totCobrado*100,1,',','.') : 0 ?>% do total</div></div>
     <div class="kpi"><div class="lb">Pendente de reembolso</div><div class="vl" style="color:<?= $totAberto>0.01?'#f87171':'var(--gn,#34d399)' ?>"><?= $brl($totAberto) ?></div>

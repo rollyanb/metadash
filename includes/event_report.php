@@ -115,7 +115,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         'eventDate' => rDate($event['date_event']), 'start' => $start, 'end' => $end,
         'period' => rDate($start) . ' a ' . rDate($end),
         'days' => count($daily), 'generated' => date('d/m/Y \à\s H:i'),
-        'm' => $m, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax), 'hasRevenue' => $hasRevenue, 'balance' => $balance,
+        'm' => $m, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax), 'dolarFrase' => $ids ? frasesDolar(dolarValores($db, 'campaign_snapshots', "campaign_id IN ($ph) AND snapshot_date BETWEEN ? AND ?", $range)) : '', 'hasRevenue' => $hasRevenue, 'balance' => $balance,
         'budget' => $budget, 'spendAll' => $spendAll,
         'budgetPct' => $budget > 0 ? $spendAll / $budget * 100 : 0,
         'daily' => array_map(function ($r) { return ['date'=>$r['snapshot_date'], 'm'=>rDerived($r)]; }, $daily),
@@ -207,7 +207,7 @@ function eventFinancialData($db, array $event) {
     return [
         'name'=>$event['name'], 'accounts'=>rAccountNames($db, $event), 'eventDate'=>rDate($event['date_event']),
         'period'=>'Todo o período', 'generated'=>date('d/m/Y \à\s H:i'), 'typeLabel'=>'Relatório financeiro',
-        'in'=>$in, 'out'=>$out, 'totalIn'=>$ti, 'totalOut'=>$to, 'result'=>$res, 'cats'=>$cats,
+        'sem_imposto'=>(bool)$tax['sem_imposto'], 'in'=>$in, 'out'=>$out, 'totalIn'=>$ti, 'totalOut'=>$to, 'result'=>$res, 'cats'=>$cats,
         'headline'=>[
             ['Entradas', rMoney($ti), count($in) . ' lançamento(s) de receita', $ti > 0 ? 'revenue' : 'ink'],
             ['Despesas', rMoney($to), count($out) . ' lançamento(s), incluindo Meta Ads', 'ink'],
