@@ -280,15 +280,15 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
     <div style="font-size:13px;color:var(--mt)">Falta rodar a migração 2026-12-12_conta_sem_imposto.sql no banco.</div>
     <?php else: ?>
     <div style="font-size:12.5px;color:var(--mt);line-height:1.6;margin-bottom:12px">
-      Marque só as contas pagas em dólar. Vale para todo o histórico da conta, nos relatórios, no link do cliente e no financeiro.
+      Contas com moeda dólar na Meta já entram sozinhas. Marque só conta em real que seja paga em dólar. Vale para todo o histórico da conta, nos relatórios, no link do cliente e no financeiro.
     </div>
     <form method="POST">
       <?= Auth::csrfField() ?>
       <?php foreach ($contasImposto as $ci): ?>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px;cursor:pointer">
-        <input type="checkbox" name="sem_imposto[]" value="<?= htmlspecialchars($ci['account_id']) ?>" <?= $ci['sem_imposto_meta'] ? 'checked' : '' ?> style="width:auto">
+        <input type="checkbox" name="sem_imposto[]" value="<?= htmlspecialchars($ci['account_id']) ?>" <?= $ci['sem_imposto_meta'] ? 'checked' : '' ?><?= ($ci['currency'] ?? '') === 'USD' ? ' checked disabled' : '' ?> style="width:auto">
         <?= htmlspecialchars($ci['account_name']) ?>
-        <?php if (($ci['currency'] ?? 'BRL') === 'USD'): ?><span style="color:var(--yw);font-size:11.5px">moeda USD na Meta</span><?php endif; ?>
+        <?php if (($ci['currency'] ?? 'BRL') === 'USD'): ?><span style="color:var(--yw);font-size:11.5px">moeda USD na Meta · automático</span><?php endif; ?>
       </label>
       <?php endforeach; ?>
       <button type="submit" name="save_sem_imposto" value="1" class="btn btn-p" style="margin-top:8px">Salvar</button>

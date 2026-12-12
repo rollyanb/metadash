@@ -1,6 +1,7 @@
 <?php
 // includes/tax_accounts.php — contas pagas em dólar, sobre as quais não há imposto da Meta.
-// A marcação é feita pelo admin em Configurações; nada é deduzido de nome ou moeda.
+// Conta com moeda USD na Meta entra sozinha; o admin ainda pode marcar em Configurações
+// uma conta em real que seja paga em dólar. O nome da conta não vale.
 require_once __DIR__ . '/tax_helper.php';
 
 // Explicação ao cliente, junto ao valor investido (texto do dono).
@@ -15,12 +16,23 @@ function textoContaDolar(array $tax, bool $outraFonte = false): string {
     return ($tax['isento'] ?? 0) > 0 ? TEXTO_CONTA_DOLAR_MISTO : '';
 }
 
-/** IDs marcados. Sem a migração (coluna ausente) devolve vazio: tudo tributado, como antes. */
+/** IDs sem imposto: moeda USD ou marcados à mão. Sem a migração da marcação vale só a moeda. */
 function contasSemImposto($db): array {
     try {
-        return array_column($db->fetchAll("SELECT account_id FROM ad_accounts WHERE sem_imposto_meta = 1"), 'account_id');
+        $usd = [];
+        try {
+            $usd = array_column($db->fetchAll("SELECT account_id FROM ad_accounts WHERE UPPER(currency) = 'USD'"), 'account_id');
+        } catch (PDOException $e) {
+            if (!colunaInexistente($e)) throw $e;
+        }
+        $marcadas = [];
+        try {
+            $marcadas = array_column($db->fetchAll("SELECT account_id FROM ad_accounts WHERE sem_imposto_meta = 1"), 'account_id');
+        } catch (PDOException $e) {
+            if (!colunaInexistente($e)) throw $e;
+        }
+        return array_values(array_unique(array_merge($usd, $marcadas)));
     } catch (PDOException $e) {
-        if (colunaInexistente($e)) return [];
         // Qualquer outro erro não pode virar imposto em silêncio: quem chamou fica sem resultado.
         error_log('contasSemImposto: ' . $e->getMessage());
         throw $e;
