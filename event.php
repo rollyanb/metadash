@@ -2119,7 +2119,10 @@ async function loadEventConversions() {
     }
 
     var t = d.totals;
-    if (d.funil) mdFunil(f6, d.funil, {periodo: d.date_start.split('-').reverse().join('/') + ' a ' + d.date_end.split('-').reverse().join('/')});
+    if (d.funil) {
+      mdFunil(f6, d.funil, {periodo: d.date_start.split('-').reverse().join('/') + ' a ' + d.date_end.split('-').reverse().join('/') + ' · campanhas de vendas', gargalo: d.gargalo});
+      (d.funil_frases || []).forEach(function (t) { var p = document.createElement('p'); p.className = 'fn-pe'; p.textContent = t; f6.appendChild(p); });
+    }
     if (d.ajuste) {
       var av = document.getElementById('convCustomBox');
       if (av) {

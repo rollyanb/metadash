@@ -62,8 +62,9 @@ window.mdFunil = function (el, valores, opc) {
   var conhecidos = v.filter(function (x) { return x !== null; });
   var max = Math.max.apply(null, conhecidos.concat([0]));
   var h = window.mdFunilAlturas(v);
-  // gargalo: {etapa: índice 1..4 das cinco, blocos: [[título, [frases]]]}; quem escolhe a etapa é o PHP.
+  // gargalo: {etapa: índice 1..4 das cinco, etapas?: [quando são duas], titulo?, blocos: [[título, [frases]]]}; quem escolhe a etapa é o PHP.
   var G = opc.gargalo || null, g = G && v[G.etapa] !== null && v[G.etapa - 1] > 0 ? G.etapa : -1;
+  var gs = g > 0 ? (G.etapas || [g]) : [];
   function faixa(vert) {
     var P = function (a, c) { return vert ? (50 + c) + ' ' + a : a + ' ' + (50 + c); }, s = '';
     for (var i = 0; i < 5; i++) {
@@ -71,7 +72,7 @@ window.mdFunil = function (el, valores, opc) {
       if (!max) continue;
       var a = i*100, m = a+50, b = a+100, t = h[i]/2;
       var ant = i > 0 && h[i-1] !== null ? (h[i-1] + h[i]) / 4 : t, prox = i < 4 && h[i+1] !== null ? (h[i+1] + h[i]) / 4 : t;
-      s += '<path' + (i === g ? ' class="garg"' : '') + ' d="M' + P(a,-ant) + 'C' + P(a+22,-ant) + ' ' + P(m-25,-t) + ' ' + P(m,-t) + 'C' + P(m+25,-t) + ' ' + P(b-22,-prox) + ' ' + P(b,-prox)
+      s += '<path' + (gs.indexOf(i) >= 0 ? ' class="garg"' : '') + ' d="M' + P(a,-ant) + 'C' + P(a+22,-ant) + ' ' + P(m-25,-t) + ' ' + P(m,-t) + 'C' + P(m+25,-t) + ' ' + P(b-22,-prox) + ' ' + P(b,-prox)
          + 'L' + P(b,prox) + 'C' + P(b-22,prox) + ' ' + P(m+25,t) + ' ' + P(m,t) + 'C' + P(m-25,t) + ' ' + P(a+22,ant) + ' ' + P(a,ant) + 'Z"/>';
     }
     if (conhecidos.length === 5 && !max) s = '<line ' + (vert ? 'x1="50" x2="50" y1="8" y2="492"' : 'y1="50" y2="50" x1="8" x2="492"') + '/>';
@@ -80,7 +81,7 @@ window.mdFunil = function (el, valores, opc) {
   var cols = E.map(function (e, i) {
     var x = v[i], ant = i ? v[i-1] : null, pill = '', frase = e[1];
     if (x === null) { pill = '<span class="fn-pill sem">sem dado</span>'; frase = 'ainda não coletado'; }
-    else if (i && ant !== null && ant > 0) { pill = '<span class="fn-pill' + (i === g ? ' garg' : '') + '">' + pct(x, ant) + '</span>'; }
+    else if (i && ant !== null && ant > 0) { pill = '<span class="fn-pill' + (gs.indexOf(i) >= 0 ? ' garg' : '') + '">' + pct(x, ant) + '</span>'; }
     else if (!i && x > 0) { pill = '<span class="fn-pill">início</span>'; }
     else { pill = '<span class="fn-pill sem">—</span>'; }
     return '<div class="fn-et" role="listitem"><div class="fn-meio">' + pill + '</div><div class="fn-info"><div class="fn-nome">' + e[0] + '</div><div class="fn-num' + (x === null ? ' sem' : '') + '"><b>' + (x === null ? 'sem dado' : int(x)) + '</b><span>' + frase + '</span></div></div></div>';
@@ -99,7 +100,7 @@ window.mdFunil = function (el, valores, opc) {
   if (g > 0) {
     var no = function (tag, txt, pai) { var n = document.createElement(tag); if (txt) n.textContent = txt; pai.appendChild(n); return n; };
     var d = document.createElement('div'); d.className = 'fn-diag';
-    no('h4', 'Aqui está a maior perda: ' + E[g - 1][0] + ' → ' + E[g][0], d);
+    no('h4', G.titulo || ('Onde a contagem mais cai: ' + E[g - 1][0] + ' → ' + E[g][0]), d);
     (G.blocos || []).forEach(function (b) { no('strong', b[0], d); var ul = no('ul', '', d); b[1].forEach(function (f) { no('li', f, ul); }); });
     el.insertBefore(d, el.querySelector('.fn-pe'));
   }

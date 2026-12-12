@@ -20,16 +20,20 @@ function dados($compras, $leads, $dias, $extra = []) {
         'tax' => ['sem_imposto' => false, 'total' => 691.75, 'iss' => 145, 'pis_cofins' => 546.75, 'total_geral' => 5691.75], 'textoDolar' => '',
         'budget' => 8000, 'spendAll' => 5000, 'budgetPct' => 62.5, 'headline' => $h, 'summary' => 'Resumo fictício do período.',
         'daily' => $daily, 'phases' => [['label' => 'Vendas', 'm' => $m, 'campaigns' => [$camp, $camp]]], 'glossary' => [['ROAS', 'Faturamento ÷ gasto.']],
-        'funil' => ['cliques' => 4200, 'pagina' => 2900, 'conteudo' => 2900, 'carrinho' => 420, 'checkout' => 180, 'compras' => 62], 'diagnostico' => null];
+        'funil' => ['cliques' => 4200, 'pagina' => 2900, 'conteudo' => 2900, 'carrinho' => 420, 'checkout' => 180, 'compras' => 62], 'diagnostico' => ['etapas' => [], 'perdas' => [], 'frases' => ['Frase sem gargalo.']]];
 }
 $paginas = function ($pdf) { return preg_match_all('#/Type /Page\b(?!s)#', $pdf); };
 
-$diag = ['etapa' => 2, 'blocos' => [['O que foi medido', ['Frase de teste.']], ['O que fazer', ['Outra frase de teste.']]]];
+$base = ['dias' => 10, 'gasto' => 1477.89];
+$diag = eventDiagnostico([4200, 2900, 420, 180, 62], $base);
+$semDiag = ['etapas' => [], 'perdas' => [], 'frases' => ['Frase sem gargalo.']];
+$duas = eventDiagnostico([1000, 800, 320, 140, 75], $base);
 $casos = [
     'compras' => dados(62, 0, 10), 'leads' => dados(0, 40, 10), 'nada' => dados(0, 0, 3),
     'compras e leads, 45 dias' => dados(62, 40, 45), 'sem orçamento' => dados(62, 0, 5, ['budget' => 0]),
     'sem campanhas' => dados(0, 0, 0, ['phases' => []]), 'sem coleta' => dados(62, 0, 10, ['funil' => []]),
     'com diagnóstico' => dados(62, 0, 10, ['diagnostico' => $diag]), 'final' => dados(62, 0, 10, ['typeLabel' => 'Relatório final']),
+    'quedas parecidas' => dados(62, 0, 10, ['diagnostico' => $duas]),
 ];
 foreach ($casos as $nome => $d) {
     $pdf = renderEventPerfPdf($d);
@@ -41,15 +45,33 @@ vale('45 dias abre páginas de continuação', $paginas(renderEventPerfPdf($caso
 
 vale('cinco etapas, sem "viu o conteúdo"', evFunilCinco($casos['compras']['funil']) === [4200, 2900, 420, 180, 62]);
 vale('sem coleta vira null, não zero', evFunilCinco([]) === [null, null, null, null, null]);
-vale('sem regra do Tráfego não aponta perda', eventDiagnostico([4200, 2900, 420, 180, 62]) === null);
-vale('frase distingue falta de coleta', evSemDiagnostico([null, 1, 1, 1, 1]) !== evSemDiagnostico([1, 1, 1, 1, 1]));
+// regras do diagnóstico
+$anl = eventDiagnostico([2292, 1853, 682, 289, 137], $base);
+vale('ANL: página → carrinho, uma só', $anl['etapas'] === [2] && $anl['perdas'][0]['titulo'] === 'Abriu a página → Carrinho');
+vale('quatro textos e sem base', array_column($anl['perdas'][0]['blocos'], 0) === ['Fato', 'Pode ser', 'O que conferir', 'O que melhorar']
+    && strpos($anl['perdas'][0]['blocos'][0][1][0], ' 37 colocaram') !== false && strpos($anl['perdas'][0]['blocos'][0][1][1], 'Sem base de comparação') === 0);
+vale('quedas parecidas: as duas', $duas['etapas'] === [2, 3]);
+vale('dados incompletos param antes do mínimo', eventDiagnostico([1, 1, 1, 1, 1], ['incompleto' => true])['frases'] === ['Dados incompletos neste período. Sem diagnóstico.']);
+vale('poucos dias', !eventDiagnostico([4200, 2900, 420, 180, 62], ['dias' => 2, 'gasto' => 900])['etapas']);
+vale('pouco gasto', !eventDiagnostico([4200, 2900, 420, 180, 62], ['dias' => 5, 'gasto' => 49])['etapas']);
+vale('menos de 10 compras e checkouts', !eventDiagnostico([4200, 2900, 420, 9, 3], $base)['etapas']);
+$fora = eventDiagnostico([1000, 900, 100, 400, 50], $base);
+vale('etapa maior que a anterior sai do cálculo', !in_array(3, $fora['etapas']) && strpos(implode(' ', $fora['frases']), 'não segue o caminho') !== false);
+vale('anterior abaixo de 100 não conta', eventDiagnostico([99, 20, 15, 12, 11], $base)['etapas'] === []);
+vale('sem clique coletado, avalia o resto', eventDiagnostico([null, null, 682, 289, 137], $base)['etapas'] === [3]);
+vale('bilheteria muito maior não afirma perda', eventDiagnostico([1000, 900, 800, 700, 50], $base + ['bilheteria' => 500])['etapas'] === []);
+$sem = function ($car) { return ['v' => [1000, 900, $car, 100, 50], 'dias' => 7, 'gasto' => 500]; };
+$txt = function ($d) { return $d['perdas'][0]['blocos'][0][1][1]; };
+vale('abaixo do histórico', strpos($txt(eventDiagnostico([4200, 2900, 420, 180, 62], $base + ['semana' => $sem(200), 'anterior' => $sem(400)])), 'abaixo do seu histórico') !== false);
+vale('parecido com o histórico', strpos($txt(eventDiagnostico([4200, 2900, 420, 180, 62], $base + ['semana' => $sem(390), 'anterior' => $sem(400)])), 'parecido') !== false);
+vale('texto não diz problema nem desistiram', !preg_match('/problema|ruim|desist|abaixo do normal/iu', json_encode($anl, JSON_UNESCAPED_UNICODE)));
 
 $html = renderEventReportHtml($casos['com diagnóstico']);
 // só o primeiro render do processo leva o CSS/JS do funil (uma página por pedido)
 if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/tela.html', $html);
 vale('tela: funil com o gargalo', strpos($html, 'mdFunil(') !== false && strpos($html, '"gargalo":{"etapa":2') !== false && strpos($html, '.fn-tema{') !== false && strpos($html, '--rd:') !== false);
 $html = renderEventReportHtml($casos['compras']);
-vale('tela: sem diagnóstico não pinta e explica', strpos($html, '"gargalo"') === false && strpos($html, evSemDiagnostico([1, 1, 1, 1, 1])) !== false);
+vale('tela: sem diagnóstico não pinta e explica', strpos($html, '"gargalo"') === false && strpos($html, 'Frase sem gargalo.') !== false);
 
 // caminho real: banco → eventReportData → funil → PDF
 class BancoEvento {
@@ -62,6 +84,7 @@ class BancoEvento {
             'CREATE TABLE campaign_snapshots (campaign_id TEXT, account_id TEXT, snapshot_date TEXT, spend REAL, purchases INT, leads INT, revenue REAL, impressions INT, clicks INT)',
             'CREATE TABLE campaign_conversion_snapshots (campaign_id TEXT, snapshot_date TEXT, views INT, add_to_cart INT, checkout INT, purchases INT, link_clicks INT, landing_views INT)',
             'CREATE TABLE conversion_snapshots (link_clicks INT, landing_views INT)',
+            'CREATE TABLE event_daily_sales (event_id INT, sale_date TEXT, total_sales INT)',
             "INSERT INTO ad_accounts VALUES ('1','Conta Exemplo','BRL',0)",
             "INSERT INTO event_accounts VALUES (1,1,'1')",
             "INSERT INTO event_campaigns VALUES (1,'c1','Vendas · público aberto','OUTCOME_SALES','ACTIVE')"] as $sql) $this->p->exec($sql);
@@ -78,10 +101,28 @@ class BancoEvento {
 $real = eventReportData(new BancoEvento, ['id' => 1, 'name' => 'Festa Exemplo', 'account_id' => '1', 'date_event' => '2026-12-20', 'budget' => 8000,
     'status' => 'active', 'created_at' => '2026-12-01', 'date_campaign_start' => '2026-12-01', 'date_campaign_end' => '2026-12-10'], 'parcial', '2026-12-01', '2026-12-10');
 vale('funil do banco, no período', evFunilCinco($real['funil']) === [4200, 2900, 420, 180, 60]);
-vale('sem regra, diagnóstico null', $real['diagnostico'] === null);
+vale('diagnóstico do banco: página → carrinho', $real['diagnostico']['etapas'] === [2]);
+$b = new BancoEvento;
+$b->execute("INSERT INTO event_campaigns VALUES (1,'x','Alcance','OUTCOME_AWARENESS','ACTIVE')");
+$b->execute("INSERT INTO campaign_conversion_snapshots VALUES ('x','2026-12-01',0,0,0,0,9999,9999)");
+vale('alcance não entra no funil', evFunilEvento($b, 1, '2026-12-01', '2026-12-10')[0]['cliques'] === 4200);
+$b->execute("DELETE FROM campaign_conversion_snapshots WHERE campaign_id='c1' AND snapshot_date='2026-12-04'");
+vale('dia com gasto sem registro: incompleto', evContexto($b, 1, '2026-12-01', '2026-12-10')['incompleto']);
 $amostra = renderEventPerfPdf($real, ['rodape' => 'AMOSTRA · dados fictícios']);
 vale('PDF do caminho real', strncmp($amostra, '%PDF', 4) === 0);
 if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/amostra.pdf', $amostra);
+
+if (($argv[1] ?? '') === 'gravar') {
+    $v = [2292, 1853, 682, 289, 137]; $g = 1477.89;
+    $m = rDerived(['spend' => $g, 'purchases' => 137]);
+    $tax = ['sem_imposto' => true, 'total' => 0, 'iss' => 0, 'pis_cofins' => 0, 'total_geral' => $g];
+    $anlD = dados(0, 0, 0, ['name' => 'ANL Belém', 'period' => '03/12/2026 a 11/12/2026', 'eventDate' => '—', 'accounts' => ['ANL'], 'budget' => 0, 'phases' => [], 'm' => $m, 'tax' => $tax,
+        'headline' => [['Gasto em vendas', rMoney($g), 'Só as 2 campanhas de vendas, sem impostos', 'ink'], ['Compras', '137', 'Atribuídas pela Meta', 'ink'], ['Custo por compra', rMoney($g / 137), 'Gasto ÷ compras', 'ink']],
+        'summary' => 'Amostra com os agregados de 03/12 a 11/12 lidos na API da Meta, somente campanhas de vendas. Os números não foram conferidos no painel.',
+        'funil' => ['cliques' => 2292, 'pagina' => 1853, 'carrinho' => 682, 'checkout' => 289, 'compras' => 137],
+        'diagnostico' => eventDiagnostico($v, ['dias' => 9, 'gasto' => $g])]);
+    file_put_contents($argv[2] . '/anl.pdf', renderEventPerfPdf($anlD, ['rodape' => 'amostra, números da Meta API, não conferidos no painel', 'soFunil' => true]));
+}
 
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

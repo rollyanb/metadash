@@ -1091,8 +1091,9 @@ if ($action === 'get_event_conversions') {
     $t['cpa']  = $t['purchases'] > 0 ? round($t['spend'] / $t['purchases'], 2) : 0;
     $t['cpl']  = $t['leads'] > 0 ? round($t['spend'] / $t['leads'], 2) : 0;
     $t['cpv']  = $t['views'] > 0 ? round($t['spend'] / $t['views'], 4) : 0;
-    require_once __DIR__ . '/../includes/funil.php';
-    $funil = array_values(funilTotais($db, $dateStart, $dateEnd, ['evento' => $eventId]));
+    require_once __DIR__ . '/../includes/event_diagnostico.php';
+    [$funil, $diag] = evFunilEvento($db, $eventId, $dateStart, $dateEnd);
+    $funil = array_values($funil);
 
     // por campanha do evento
     $byCampaign = $db->fetchAll("
@@ -1426,7 +1427,7 @@ if ($action === 'get_event_conversions') {
         'recomendacoes'=>$recs,
         'benchmark'=>['roas'=>round($roasMedio,2), 'cpa'=>round($cpaMedio,2), 'cpl'=>round($cplMedio,2),
                       'cpm'=>round($cpmMedio,2), 'cpe'=>round($cpeMedio,2)],
-        'funil' => $funil,
+        'funil' => $funil, 'gargalo' => evGargaloTela($diag), 'funil_frases' => $diag['frases'],
         'campaign_count'=>count($campaignIds), 'date_start'=>$dateStart, 'date_end'=>$dateEnd,
         'period'=>$periodKey, 'campaign_start'=>$campStart,
         'moedas'=> (function () use ($db, $eventId) {

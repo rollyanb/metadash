@@ -7,15 +7,16 @@ require_once __DIR__ . '/event_diagnostico.php';
 /** Bloco do funil na tela, com as cores do tema claro do painel (o relatório não carrega o tema). */
 function rhFunil(array $d): string {
     preg_match('/html\.theme-light\s*\{([^}]*)\}/', (string)file_get_contents(__DIR__ . '/theme.php'), $tema);
-    $opc = ['titulo' => 'Do anúncio até a compra', 'periodo' => $d['period']];
-    if (!empty($d['diagnostico'])) $opc['gargalo'] = $d['diagnostico'];
+    $diag = $d['diagnostico'] ?? [];
+    $opc = ['titulo' => 'Do anúncio até a compra', 'periodo' => $d['period'] . ' · campanhas de vendas'];
+    if ($g = evGargaloTela($diag)) $opc['gargalo'] = $g;
     ob_start();
     echo '<style>.fn-tema{' . ($tema[1] ?? '') . '}'
         // as regras de lista do relatório não valem para a caixa do funil
         . '.fn-diag ul{display:block;list-style:disc;margin:2px 0 0;padding:0 0 0 18px;border:0;color:inherit}</style><div class="fn-tema">';
     funil_view(array_values($d['funil'] ?? []), $opc);
     echo '</div>';
-    if (empty($d['diagnostico'])) echo '<p class="sub">' . h(evSemDiagnostico(evFunilCinco($d['funil'] ?? []))) . '</p>';
+    foreach ($diag['frases'] ?? [] as $f) echo '<p class="sub">' . h($f) . '</p>';
     return ob_get_clean();
 }
 

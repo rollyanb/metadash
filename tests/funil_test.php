@@ -12,7 +12,7 @@ class Banco {
         $novas = $migrado ? ', link_clicks INT, landing_views INT' : '';
         foreach (['conversion_snapshots' => 'account_id TEXT', 'campaign_conversion_snapshots' => 'campaign_id TEXT, account_id TEXT'] as $t => $chave)
             $this->pdo->exec("CREATE TABLE $t ($chave, snapshot_date TEXT, views INT DEFAULT 0, add_to_cart INT DEFAULT 0, checkout INT DEFAULT 0, purchases INT DEFAULT 0$novas)");
-        $this->pdo->exec('CREATE TABLE event_campaigns (event_id INT, campaign_id TEXT)');
+        $this->pdo->exec('CREATE TABLE event_campaigns (event_id INT, campaign_id TEXT, objective TEXT)');
     }
     function fetchAll($s, $p = []) { $q = $this->pdo->prepare($s); $q->execute($p); return $q->fetchAll(); }
     function fetch($s, $p = []) { $r = $this->fetchAll($s, $p); return $r[0] ?? false; }
@@ -40,7 +40,7 @@ vale('sem conta permitida: nada', funilTotais($db, '2026-12-01', '2026-12-02', [
 vale('período sem linha: nada', funilTotais($db, '2026-11-01', '2026-11-30', ['contas' => ['a']]) === $nada);
 
 $db->execute("INSERT INTO campaign_conversion_snapshots (campaign_id,account_id,snapshot_date,views,add_to_cart,checkout,purchases) VALUES ('c1','a','2026-12-01',20,4,3,1),('c2','a','2026-12-01',99,9,9,9)");
-$db->execute("INSERT INTO event_campaigns VALUES (1,'c1'),(1,'c1'),(2,'c2')");
+$db->execute("INSERT INTO event_campaigns VALUES (1,'c1','OUTCOME_SALES'),(1,'c1','OUTCOME_SALES'),(2,'c2','OUTCOME_SALES'),(1,'c2','OUTCOME_AWARENESS')");
 funilGravar($db, true, 'c1', $dia('2026-12-01', 40, 25));
 vale('evento: só as campanhas dele, sem duplicar', funilTotais($db, '2026-12-01', '2026-12-01', ['evento' => 1]) === ['cliques' => 40, 'pagina' => 25, 'conteudo' => 20, 'carrinho' => 4, 'checkout' => 3, 'compras' => 1]);
 

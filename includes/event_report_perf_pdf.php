@@ -8,6 +8,9 @@ const EV_VERMELHO = '#B4442E', EV_VERMELHO_F = '#FBEDEA';
 
 class EventPerfPdf extends LocalReportPdf
 {
+    // a seta "→" é removida pela limpeza de símbolos da base: vira "›"
+    public function clean($s) { return parent::clean(str_replace('→', '›', (string)$s)); }
+
     function Footer() {
         $this->fit(13, 290, 130, $this->rodape !== '' ? $this->rodape : $this->meta['name'] . ' · ' . $this->meta['period'], '', 8, self::CINZA);
         $this->at(147, 290, 'Página ' . $this->PageNo() . ' de {nb}', '', 8, self::CINZA, 'R', 50);
@@ -65,11 +68,36 @@ class EventPerfPdf extends LocalReportPdf
         return $y;
     }
 
+    /** Altura da caixa de uma perda e as linhas já quebradas. */
+    private function medir(array $p) {
+        $h = 15; $linhas = [];
+        foreach ($p['blocos'] as $b) {
+            $l = array_map(function ($t) { return $this->lines($t, 158, '', 9.2); }, $b[1]);
+            $h += 6; foreach ($l as $x) $h += count($x) * 4.4 + .8;
+            $linhas[] = [$b[0], $l];
+        }
+        return [$h, $linhas];
+    }
+
+    public function caixaPerda($y, array $p) {
+        [$h, $linhas] = $this->medir($p);
+        $this->box(17, $y, 176, $h, 4, EV_VERMELHO_F);
+        $this->rule(17, $y + 3, 1.2, EV_VERMELHO, $h - 6);
+        $this->fit(23, $y + 7, 164, 'Onde a contagem mais cai: ' . $p['titulo'], 'bold', 12, EV_VERMELHO);
+        $yy = $y + 13;
+        foreach ($linhas as $b) {
+            $this->at(23, $yy, $b[0], 'bold', 9.2, self::TINTA); $yy += 4.8;
+            foreach ($b[1] as $l) { foreach ($l as $n => $t) { $this->at($n ? 26 : 23, $yy, ($n ? '' : '•  ') . $t, '', 9.2, self::TINTA); $yy += 4.4; } $yy += .8; }
+            $yy += 1.2;
+        }
+        return $y + $h;
+    }
+
     /**
      * Funil em pé. $v: cinco valores (int|null). A faixa nunca alarga (menor valor acumulado);
-     * o número escrito é o real. $diag: retorno de eventDiagnostico() ou null.
+     * o número escrito é o real. $diag: retorno de eventDiagnostico().
      */
-    public function funil($y, array $v, ?array $diag) {
+    public function funil($y, array $v, array $diag) {
         $teto = null; $base = null; $larg = [];
         foreach ($v as $x) {
             if ($x === null) { $larg[] = null; continue; }
@@ -77,29 +105,15 @@ class EventPerfPdf extends LocalReportPdf
             $teto = min($teto === null ? 58 : $teto, $x > 0 ? min(58, max(1.5, 58 * $x / $base)) : 0);
             $larg[] = $teto;
         }
-        $alt = 17; $cx = 47; $caixa = 0; $linhas = [];
-        $g = $diag['etapa'] ?? null;
-        if ($g !== null) {
-            foreach ($diag['blocos'] as $b) $linhas[] = [$b[0], array_map(function ($t) { return $this->lines($t, 158, '', 9.2); }, $b[1])];
-            $caixa = 15;
-            foreach ($linhas as $b) { $caixa += 6; foreach ($b[1] as $l) $caixa += count($l) * 4.4 + .8; }
-        }
+        $alt = 17; $cx = 47;
+        $perdas = $diag['perdas'] ?? []; $gs = array_column($perdas, 'etapa');
+        $g = count($perdas) === 1 ? $gs[0] : null;        // caixa dentro do cartão só quando é uma
+        $caixa = $g ? $this->medir($perdas[0])[0] : 0;
         $this->box(13, $y, 184, count($v) * $alt + ($caixa ? $caixa + 4 : 0) + 8, 5, self::FUNDO);
         $y += 4;
         foreach ($v as $i => $x) {
-            if ($i === $g) {
-                $this->box(17, $y + 1, 176, $caixa, 4, EV_VERMELHO_F);
-                $this->rule(17, $y + 4, 1.2, EV_VERMELHO, $caixa - 6);
-                $this->at(23, $y + 8, 'Aqui está a maior perda', 'bold', 12, EV_VERMELHO);
-                $yy = $y + 14;
-                foreach ($linhas as $b) {
-                    $this->at(23, $yy, $b[0], 'bold', 9.2, self::TINTA); $yy += 4.8;
-                    foreach ($b[1] as $l) { foreach ($l as $n => $t) { $this->at($n ? 26 : 23, $yy, ($n ? '' : '•  ') . $t, '', 9.2, self::TINTA); $yy += 4.4; } $yy += .8; }
-                    $yy += 1.2;
-                }
-                $y += $caixa + 4;
-            }
-            $cor = $i === $g ? EV_VERMELHO : self::AZUL;
+            if ($i === $g) { $this->caixaPerda($y + 1, $perdas[0]); $y += $caixa + 4; }
+            $cor = in_array($i, $gs, true) ? EV_VERMELHO : self::AZUL;
             if ($larg[$i] === null) {
                 for ($d = 2; $d < $alt - 2; $d += 3.2) $this->rule($cx, $y + $d, .4, '#CDD3DC', 1.8);
             } else {
@@ -111,8 +125,8 @@ class EventPerfPdf extends LocalReportPdf
             $this->fit(127, $y + 10.5, 33, $x === null ? 'sem dado' : lrInt($x), 'bold', $x === null ? 11 : 17, $x === null ? self::CINZA : self::TINTA, 'R');
             $ant = $i ? $v[$i - 1] : null;
             if ($ant > 0 && $x !== null) {
-                $this->box(164, $y + 5, 29, 7.4, 3.7, $i === $g ? EV_VERMELHO : '#FFFFFF');
-                $this->fit(165, $y + 9.9, 27, number_format($x / $ant * 100, $x / $ant < .1 ? 1 : 0, ',', '.') . '% da anterior', 'bold', 8.5, $i === $g ? '#FFFFFF' : self::TINTA, 'C');
+                $this->box(164, $y + 5, 29, 7.4, 3.7, in_array($i, $gs, true) ? EV_VERMELHO : '#FFFFFF');
+                $this->fit(165, $y + 9.9, 27, number_format($x / $ant * 100, $x / $ant < .1 ? 1 : 0, ',', '.') . '% da anterior', 'bold', 8.5, in_array($i, $gs, true) ? '#FFFFFF' : self::TINTA, 'C');
             }
             if ($i < count($v) - 1) $this->rule(83, $y + $alt, 110, self::LINHA);
             $y += $alt;
@@ -141,17 +155,18 @@ class EventPerfPdf extends LocalReportPdf
     }
 }
 
-/** $opc: rodape (texto, usado nas amostras). */
+/** $opc: rodape (texto) e soFunil (capa e funil apenas), usados nas amostras. */
 function renderEventPerfPdf(array $d, array $opc = []): string {
     $pdf = new EventPerfPdf($d);
     $pdf->rodape = $opc['rodape'] ?? '';
     $m = $d['m']; $T = EventPerfPdf::TINTA; $C = EventPerfPdf::CINZA; $F = EventPerfPdf::FUNDO; $A = EventPerfPdf::AZUL;
     $L = EventPerfPdf::LINHA; $V = EventPerfPdf::VERDE;
     $v = evFunilCinco($d['funil'] ?? []);
-    $diag = $d['diagnostico'] ?? null;
+    $diag = $d['diagnostico'] ?? ['perdas' => [], 'frases' => []];
     $cor = function ($k) use ($T, $V) { return $k === 'revenue' ? $V : ($k === 'alert' ? EV_VERMELHO : $T); };
 
-    // ── 1: a resposta ──
+    // ── 1: a resposta ── (a amostra só do funil não tem capa)
+    if (empty($opc['soFunil'])) {
     $pdf->AddPage();
     $pdf->fill($A); $pdf->Rect(0, 0, 210, 116, 'F');
     $pdf->marca(13, 12, '#FFFFFF', $A, '#FFFFFF');
@@ -199,18 +214,29 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
         $pdf->at(100, $y + 22.5, ($left >= 0 ? 'Restam ' : 'Excedido em ') . rMoney(abs($left)), 'bold', 8.5, $left >= 0 ? $T : EV_VERMELHO, 'R', 91);
         $y += 32;
     }
-    if ($diag) {
-        $g = $diag['etapa'];
+    if ($diag['perdas']) {
+        $nomes = implode(' e ', array_column($diag['perdas'], 'titulo'));
         $pdf->box(13, $y, 184, 20, 4, EV_VERMELHO_F);
-        $pdf->fit(19, $y + 8.5, 172, 'Maior perda: entre "' . EV_ETAPAS[$g - 1][0] . '" e "' . EV_ETAPAS[$g][0] . '"', 'bold', 12, EV_VERMELHO);
-        $pdf->at(19, $y + 15, 'A explicação está no funil, na próxima página.', '', 9, $C);
+        $pdf->fit(19, $y + 8.5, 172, (count($diag['perdas']) > 1 ? 'Quedas parecidas: ' : 'Onde a contagem mais cai: ') . $nomes, 'bold', 12, EV_VERMELHO);
+        $pdf->at(19, $y + 15, 'A explicação está junto do funil, nas próximas páginas.', '', 9, $C);
+    }
+
     }
 
     // ── 2: funil ──
-    $y = $pdf->topo('Do anúncio até a compra', 'Cada faixa é uma etapa. São contagens de eventos, não de pessoas.');
+    $y = $pdf->topo('Do anúncio até a compra', 'Só campanhas de vendas. São contagens de eventos, não de pessoas.');
     $y = $pdf->funil($y, $v, $diag);
-    if (!$diag) { $y = $pdf->para(13, $y + 6, 184, evSemDiagnostico($v), 9.5, $C) - 2; }
-    if ($v[0] > 0 && $v[4] !== null) $pdf->at(13, $y + 7, 'Do clique à compra: ' . number_format($v[4] / $v[0] * 100, 1, ',', '.') . '%.', 'bold', 10, $T);
+    if ($v[0] > 0 && $v[4] !== null) { $pdf->at(13, $y + 6, 'Do clique à compra: ' . number_format($v[4] / $v[0] * 100, 1, ',', '.') . '%.', 'bold', 10, $T); $y += 8; }
+    foreach ($diag['frases'] as $f) {
+        if ($y > 270) $y = $pdf->topo('Do anúncio até a compra (continuação)');
+        $y = $pdf->para(13, $y + 5, 184, $f, 9.5, $C) - 4;
+    }
+    if (count($diag['perdas']) > 1) {
+        $y = $pdf->topo('Quedas parecidas');
+        foreach ($diag['perdas'] as $p) $y = $pdf->caixaPerda($y, $p) + 6;
+    }
+
+    if (!empty($opc['soFunil'])) return $pdf->Output('S');
 
     // ── 3: dinheiro e alcance ──
     $tax = $d['tax'];
@@ -290,7 +316,7 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
 
     // ── 6: glossário ──
     $y = $pdf->topo('Como ler este relatório');
-    $itens = array_merge($d['glossary'], [['Cores', 'Azul: etapa normal. Vermelho: maior perda, saldo negativo ou orçamento no limite. Verde: faturamento e resultado positivo.']]);
+    $itens = array_merge($d['glossary'], [['Cores', 'Azul: etapa normal. Vermelho: onde a contagem mais cai, saldo negativo ou orçamento no limite. Verde: faturamento e resultado positivo.']]);
     foreach ($itens as $g) {
         if (count($pdf->lines($g[1], 135, '', 9.5)) * 4.6 + $y > 275) $y = $pdf->topo('Como ler este relatório (continuação)');
         $pdf->fit(13, $y + 5, 47, $g[0], 'bold', 9.5, $T);

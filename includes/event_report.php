@@ -121,10 +121,8 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         'phases' => array_values($phases), 'campaignCount' => count($campaigns),
     ];
 
-    // Funil do evento no mesmo período. Sem a tabela de conversões, fica tudo "sem dado".
-    try { $d['funil'] = funilTotais($db, $start, $end, ['evento' => (int)$event['id']]); }
-    catch (Throwable $e) { $d['funil'] = array_fill_keys(array_keys(FUNIL_ETAPAS), null); }
-    $d['diagnostico'] = eventDiagnostico(evFunilCinco($d['funil']));
+    // Funil e diagnóstico no mesmo período, só campanhas de vendas
+    [$d['funil'], $d['diagnostico']] = evFunilEvento($db, (int)$event['id'], $start, $end);
 
     // Números principais: cada um é [rótulo, valor, explicação, cor]
     $h = [['Investimento total', rMoney($tax['total_geral']), $sem ? 'Tráfego pago' : 'Tráfego pago + impostos da Meta', 'ink']];

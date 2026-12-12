@@ -44,7 +44,7 @@ function funilContas($db, ?array $permitidas): array {
 
 /**
  * Totais do funil no intervalo (datas AAAA-MM-DD, inclusive).
- * $filtro: ['contas' => [ids permitidos ou um só]] ou ['evento' => id] (campanhas ligadas ao evento).
+ * $filtro: ['contas' => [ids permitidos ou um só]] ou ['evento' => id] (campanhas de vendas ligadas ao evento).
  * Devolve etapa => int, ou null quando não há dado. Nas etapas novas, um único dia
  * não coletado no intervalo deixa o total null: soma pela metade seria número errado.
  */
@@ -53,7 +53,8 @@ function funilTotais($db, string $de, string $ate, array $filtro): array {
     $params = [$de, $ate];
     if (isset($filtro['evento'])) {
         $tabela = 'campaign_conversion_snapshots';
-        $onde = 'campaign_id IN (SELECT campaign_id FROM event_campaigns WHERE event_id = ?)';
+        // só campanhas de vendas: alcance e engajamento trazem cliques que não viram carrinho
+        $onde = "campaign_id IN (SELECT campaign_id FROM event_campaigns WHERE event_id = ? AND objective = 'OUTCOME_SALES')";
         $params[] = (int)$filtro['evento'];
     } else {
         $contas = array_values($filtro['contas'] ?? []);
