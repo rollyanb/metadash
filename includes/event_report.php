@@ -128,8 +128,8 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     // Números principais: cada um é [rótulo, valor, explicação, cor]
     // quadro de investimento: em dólar só o gasto em anúncios; em real, anúncios e imposto separados
     $h = [$sem ? ['Valor gasto em anúncios', rMoney($tax['total_geral']), 'Tráfego pago', 'ink']
-               : ['Investimento total', rMoney($tax['total_geral']), 'Anúncios ' . rMoney($m['spend']) . ' + imposto ' . rMoney($tax['total'])
-                   . ($partes ? ' (só sobre o real)' : ''), 'ink']];
+               : ['Investimento total', rMoney($tax['total_geral']), $partes ? 'Imposto ' . rMoney($tax['total']) . ' (só sobre o real)'
+                   : 'Anúncios ' . rMoney($m['spend']) . ' + imposto ' . rMoney($tax['total']), 'ink']];
     if ($hasRevenue) {
         $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];  // só entra com faturamento > 0
         $h[] = ['ROAS', rX($m['roas']), 'Faturamento ÷ gasto em tráfego, sem imposto', 'ink'];
