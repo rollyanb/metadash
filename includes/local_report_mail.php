@@ -72,10 +72,10 @@ function lrEnfileirarTeste($db, int $cliente, string $mes, ?int $usuario): bool 
 function lrContasDoCliente($db, int $cliente): array {
     return array_column($db->fetchAll("SELECT account_id FROM local_client_accounts WHERE client_id=?", [$cliente]), 'account_id');
 }
-function lrDadosDoCliente($db, int $cliente, string $mes): array {
+function lrDadosDoCliente($db, int $cliente, string $mes, ?string $hoje = null): array {
     $c = $db->fetch("SELECT name FROM local_clients WHERE id=?", [$cliente]);
     $n = $db->fetch("SELECT * FROM local_report_notes WHERE client_id=? AND month=?", [$cliente, $mes]);
-    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), $mes, $n ?: []);
+    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), $mes, $n ?: [], $hoje);
 }
 
 /** Contas deste cliente que também estão em outro cliente não arquivado. */
@@ -86,9 +86,10 @@ function lrContasCompartilhadas($db, int $cliente): array {
 }
 
 /** Por que o relatório deste mês não pode sair para o cliente? null = pode. */
-function lrImpedimento($db, int $cliente, string $mes): ?string {
+function lrImpedimento($db, int $cliente, string $mes, ?string $hoje = null): ?string {
     if (lrContasCompartilhadas($db, $cliente)) return 'conta de anúncio ligada a mais de um cliente';
-    $d = lrDadosDoCliente($db, $cliente, $mes);
+    $d = lrDadosDoCliente($db, $cliente, $mes, $hoje);
+    if ($d['parcial']) return 'mês em andamento (parcial)';   // parcial nunca vai ao cliente sozinho
     if (!$d['tem_dados']) return 'sem dados no mês';
     if (!$d['cambio_ok']) return 'sem cotação real do dólar em algum dia';
     if (!$d['completo']) return 'mês incompleto';
@@ -103,7 +104,7 @@ function lrMotivoCancelar($db, array $item, string $hoje): ?string {
     $r = $db->fetch("SELECT g.report_auto, g.report_email, c.status FROM local_report_config g JOIN local_clients c ON c.id=g.client_id WHERE g.client_id=?", [$item['client_id']]);
     if (!$r || (int)$r['report_auto'] !== 1 || $r['status'] !== 'active') return 'envio desligado para o cliente';
     if ($r['report_email'] !== $item['recipient']) return 'e-mail do cliente mudou';
-    return lrImpedimento($db, (int)$item['client_id'], $item['month']);
+    return lrImpedimento($db, (int)$item['client_id'], $item['month'], $hoje);
 }
 
 /**
@@ -127,7 +128,7 @@ function lrEnfileirarAutomatico($db, string $hoje): int {
     $mes = lrMesAnterior(substr($hoje, 0, 7)); $n = 0;
     foreach ($db->fetchAll("SELECT g.client_id, g.report_email FROM local_report_config g
         JOIN local_clients c ON c.id=g.client_id AND c.status='active' WHERE g.report_auto=1") as $r) {
-        if (lrImpedimento($db, (int)$r['client_id'], $mes) === null
+        if (lrImpedimento($db, (int)$r['client_id'], $mes, $hoje) === null
             && lrEnfileirar($db, (int)$r['client_id'], $mes, 'cliente', (string)$r['report_email'], null)) $n++;
     }
     return $n;
@@ -231,7 +232,8 @@ function lrGeradorPadrao($db): callable {
         unset($a);
         $pdf = renderLocalReportPdf($d);
         foreach ($temp as $f) @unlink($f);
-        return [$pdf, 'Relatório de ' . $d['mes_nome'] . ' · ' . $d['nome'],
-                "Olá!\n\nSegue em anexo o relatório dos anúncios de {$d['mes_nome']}.\n", "relatorio-$mes.pdf"];
+        $p = $d['parcial'] ? ' parcial' : '';
+        return [$pdf, 'Relatório' . $p . ' de ' . $d['mes_nome'] . ' · ' . $d['nome'],
+                "Olá!\n\nSegue em anexo o relatório$p dos anúncios de {$d['mes_nome']}.\n", "relatorio-$mes" . ($d['parcial'] ? '-parcial' : '') . '.pdf'];
     };
 }

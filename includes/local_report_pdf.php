@@ -55,7 +55,7 @@ function lrInt($v) { return number_format((int)$v, 0, ',', '.'); }
 /** $opc: rodape (texto). $d['anuncios'][i]['thumb_file'] é opcional. */
 function renderLocalReportPdf(array $d, array $opc = []): string {
     $temExtra = [];
-    if ($d['alcance'] !== null) $temExtra[] = [lrInt($d['alcance']), 'pessoas viram seus anúncios', lrDiferenca($d['alcance'], $d['alcance_ant'], ' que em ' . $d['mes_anterior'])];
+    if ($d['alcance'] !== null) $temExtra[] = [lrInt($d['alcance']), 'pessoas viram seus anúncios', lrDiferenca($d['alcance'], $d['alcance_ant'], !empty($d['parcial']) ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior'])];
     if ($d['interacoes'] !== null) $temExtra[] = [lrInt($d['interacoes']), 'curtidas, comentários, envios e salvos', lrDiferenca($d['interacoes'], $d['interacoes_ant'])];
     if ($d['seguidores'] !== null) $temExtra[] = [lrInt($d['seguidores']), 'seguidores vindos dos anúncios', 'não é o total do perfil'];
     if ($d['video'] !== null) $temExtra[] = [(string)$d['video'], 'de cada 100 viram os vídeos até o fim', 'entre os que passaram do começo'];
@@ -69,7 +69,10 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     if ($d['precisamos']) $planos[] = ['Precisamos de você', $d['precisamos'], true];
     $duas = $d['anuncios'] || $planos || $temExtra;
 
-    $pdf = new LocalReportPdf(['typeLabel' => 'Relatório de ' . $d['mes_nome'], 'name' => $d['nome'], 'mes' => $d['mes_nome'] . ' de ' . $d['ano'], 'paginas' => $duas ? 2 : 1]);
+    $parcial = !empty($d['parcial']);
+    $titulo = 'Relatório de ' . $d['mes_nome'] . ($parcial ? ' (parcial)' : '');
+    $mesmoPeriodo = $parcial ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior'];
+    $pdf = new LocalReportPdf(['typeLabel' => $titulo, 'name' => $d['nome'], 'mes' => $d['mes_nome'] . ' de ' . $d['ano'] . ($parcial ? ' · parcial' : ''), 'paginas' => $duas ? 2 : 1]);
     $pdf->rodape = $opc['rodape'] ?? '';
     $pdf->AddPage();
     $A = LocalReportPdf::AZUL; $T = LocalReportPdf::TINTA; $C = LocalReportPdf::CINZA; $F = LocalReportPdf::FUNDO;
@@ -77,19 +80,20 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     // ── página 1: a resposta ──
     $pdf->fill($A); $pdf->Rect(0, 0, 210, 119, 'F');
     $pdf->marca(13, 12, '#FFFFFF', $A, '#FFFFFF');
-    $pdf->at(127, 15.5, 'Relatório de ' . $d['mes_nome'] . ' · ' . $d['ano'], '', 9, '#FFFFFF', 'R', 70);
+    $pdf->at(97, 15.5, $titulo . ' · ' . $d['ano'], '', 9, '#FFFFFF', 'R', 100);
+    if ($parcial && $d['ate'] > 0) $pdf->at(97, 20.5, 'Parcial: de 1 a ' . $d['ate'] . ' de ' . $d['mes_nome'], 'bold', 9, '#FFFFFF', 'R', 100);
     $pdf->fit(13, 33, 184, lrCorta($d['nome'], 40), '', mb_strlen($d['nome']) > 30 ? 13 : 15, '#FFFFFF');
     if (!$d['tem_dados']) {
-        $pdf->at(13, 62, 'Não há dados de anúncios neste mês.', 'bold', 19, '#FFFFFF');
+        $pdf->at(13, 62, $parcial ? 'Sem dado: nenhum dia fechado neste mês.' : 'Não há dados de anúncios neste mês.', 'bold', 19, '#FFFFFF');
         return $pdf->Output('S');
     }
     $pdf->at(13, 69, lrInt($d['conversas']), 'bold', $d['conversas'] > 999 ? 90 : 112, '#FFFFFF');
     $pdf->at(13, 83.5, $d['conversas'] == 1 ? 'conversa começou com o seu negócio' : 'conversas começaram com o seu negócio', 'bold', 19, '#FFFFFF');
-    $pdf->at(13, 92, 'pelos seus anúncios neste mês', 'bold', 19, '#FFFFFF');
+    $pdf->at(13, 92, $parcial ? 'pelos seus anúncios até agora neste mês' : 'pelos seus anúncios neste mês', 'bold', 19, '#FFFFFF');
     if ($d['conversas_ant'] !== null) {
         $dif = $d['conversas'] - $d['conversas_ant'];
-        $txt = $dif == 0 ? 'o mesmo que em ' . $d['mes_anterior']
-             : lrInt(abs($dif)) . ($dif > 0 ? ' a mais' : ' a menos') . ' que em ' . $d['mes_anterior'] . ' (' . lrInt($d['conversas_ant']) . ')';
+        $txt = $dif == 0 ? 'o mesmo' . $mesmoPeriodo
+             : lrInt(abs($dif)) . ($dif > 0 ? ' a mais' : ' a menos') . $mesmoPeriodo . ' (' . lrInt($d['conversas_ant']) . ')';
         $cor = $dif > 0 ? LocalReportPdf::VERDE : ($dif < 0 ? '#B4442E' : $C);
         $pdf->font('bold', 10); $w = $pdf->GetStringWidth($txt) + ($dif ? 13 : 8);
         $pdf->box(13, 96.5, $w, 8, 4, '#FFFFFF');
@@ -98,7 +102,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     }
 
     $trio = [];
-    if ($d['investido'] > 0) $trio[] = ['Você investiu', lrReais($d['investido']), '', $d['texto_dolar'] ? '' : 'Tudo o que foi para os anúncios no mês.'];
+    if ($d['investido'] > 0) $trio[] = ['Você investiu', lrReais($d['investido']), '', $d['texto_dolar'] ? '' : ($parcial ? 'Tudo o que foi para os anúncios no período.' : 'Tudo o que foi para os anúncios no mês.')];
     if ($d['custo'] > 0) {
         $v = '';
         if ($d['custo_ant'] !== null && abs($d['custo'] - $d['custo_ant']) >= 0.005)
@@ -164,6 +168,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     } else {
         $pdf->at(19.5, 258, 'Nenhuma venda informada como fechada neste mês.', 'bold', 14, $T);
     }
+    if (!empty($d['sem_dado'])) $pdf->para(13, 277, 184, 'Sem dado neste período: ' . implode(', ', $d['sem_dado']) . '.', 8.5, $C, 3.8);
     if (!$duas) return $pdf->Output('S');
 
     // ── página 2: por quê e o que vem ──

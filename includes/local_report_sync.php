@@ -72,6 +72,21 @@ function lrPaginas(callable $get, string $url): array {
     return $out;
 }
 
+/** Alcance do dia 1 até ontem no mês corrente, e nos mesmos dias do mês anterior (não se soma por dia). */
+function lrAlcanceParcial($db, callable $get, callable $url, string $conta, string $ate): void {
+    $n = (int)substr($ate, 8, 2) - 1;
+    if ($n < 1) return;
+    try { $db->fetchAll('SELECT 1 FROM local_period_reach LIMIT 1'); } catch (Throwable $e) { return; }   // sem a migração
+    $mes = substr($ate, 0, 7);
+    foreach ([$mes, date('Y-m', strtotime($mes . '-01 -1 month'))] as $m) {
+        $dia = min($n, (int)date('t', strtotime($m . '-01')));
+        $r = lrPaginas($get, $url("$conta/insights", ['level' => 'account', 'fields' => 'reach',
+            'time_range' => json_encode(['since' => "$m-01", 'until' => sprintf('%s-%02d', $m, $dia)])]));
+        $db->execute('DELETE FROM local_period_reach WHERE account_id=? AND month=? AND ate_dia=?', [$conta, $m, $dia]);
+        $db->execute('INSERT INTO local_period_reach (account_id,month,ate_dia,reach) VALUES (?,?,?,?)', [$conta, $m, $dia, (int)($r[0]['reach'] ?? 0)]);
+    }
+}
+
 /**
  * Coleta uma conta: dias de $desde até $ate, e o alcance de cada mês de $meses ('AAAA-MM').
  * $paraBRL(valor, data) converte o gasto e devolve o valor, ou [valor, cotaçãoReal]. Devolve o número de linhas diárias gravadas.
@@ -145,5 +160,6 @@ function lrSincronizarConta($db, callable $get, callable $paraBRL, string $base,
         $db->execute('INSERT INTO local_month_reach (account_id,month,reach,synced_at) VALUES (?,?,?,?)',
             [$conta, $mes, (int)($r[0]['reach'] ?? 0), date('Y-m-d H:i:s')]);
     }
+    lrAlcanceParcial($db, $get, $url, $conta, $ate);
     return $n;
 }

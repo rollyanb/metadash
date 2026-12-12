@@ -9,6 +9,8 @@ Auth::requireLogin();
 $db      = Database::getInstance();
 $uid     = Auth::getUserId();
 $isAdmin = Auth::isAdmin();
+require_once __DIR__ . '/includes/local_report_data.php';
+$mesFechado = lrMesAnterior(date('Y-m'));
 
 $msg = ''; $msgTipo = 'ok';
 
@@ -285,6 +287,14 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
 
       <div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--bd)">
         <a href="cliente.php?id=<?= $c['id'] ?>" style="font-size:13px;color:var(--ac);text-decoration:none;font-weight:600">Abrir cliente →</a>
+        <?php if ($isAdmin): ?>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <span style="font-size:12px;color:var(--mt)">Relatório PDF:</span>
+          <?php foreach ([[$mesFechado, ''], [date('Y-m'), ' (parcial)']] as $o): ?>
+          <a class="btn btn-o btn-sm" target="_blank" rel="noopener" href="relatorio_local.php?id=<?= (int)$c['id'] ?>&mes=<?= $o[0] ?>&previa=1"><?= ucfirst(lrNomeMes($o[0])) . $o[1] ?></a>
+          <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
       </div>
     </div>
     <?php endforeach; ?>

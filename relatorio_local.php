@@ -128,9 +128,14 @@ $h = function ($v) { return htmlspecialchars((string)$v); };
   <?php else: ?>
     <?php foreach ($avisos as $a): ?><div class="panel aviso" role="alert" style="margin-top:14px"><?= $h($a) ?></div><?php endforeach; ?>
     <?php if ($msg): ?><div class="panel aviso" role="status" style="margin-top:14px"><?= $h($msg) ?></div><?php endif; ?>
+    <div class="acoes" style="margin-top:16px">
+      <?php foreach ([[lrMesAnterior(date('Y-m')), 'fechado'], [date('Y-m'), 'parcial']] as $o): ?>
+        <a class="btn <?= $mes === $o[0] ? 'btn-p' : 'btn-o' ?>" href="relatorio_local.php?id=<?= $id ?>&mes=<?= $o[0] ?>"><?= ucfirst(lrNomeMes($o[0])) ?> (<?= $o[1] ?>)</a>
+      <?php endforeach; ?>
+    </div>
     <div class="cab">
       <form method="GET"><input type="hidden" name="id" value="<?= $id ?>"><label for="rm-mes">Mês</label><input type="month" id="rm-mes" name="mes" value="<?= $h($mes) ?>" onchange="this.form.submit()"></form>
-      <span class="status-badge <?= !$dados['tem_dados'] ? 'inactive' : ($dados['completo'] ? 'active' : 'paused') ?>"><span class="status-dot"></span><?= !$dados['tem_dados'] ? 'Sem dados neste mês' : ($dados['completo'] ? 'Mês completo' : 'Mês incompleto: não sai no automático') ?></span>
+      <span class="status-badge <?= !$dados['tem_dados'] ? 'inactive' : ($dados['completo'] ? 'active' : 'paused') ?>"><span class="status-dot"></span><?= !$dados['tem_dados'] ? ($dados['parcial'] ? 'Parcial: sem dado ainda' : 'Sem dados neste mês') : ($dados['parcial'] ? 'Parcial: de 1 a ' . $dados['ate'] . ' (não sai no automático)' : ($dados['completo'] ? 'Mês completo' : 'Mês incompleto: não sai no automático')) ?></span>
     </div>
     <form method="POST" class="panel">
       <?= Auth::csrfField() ?>
