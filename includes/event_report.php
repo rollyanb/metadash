@@ -3,6 +3,7 @@
 // Dados dos relatórios de evento. Não faz controle de acesso: isso é do endpoint.
 
 require_once __DIR__ . '/tax_helper.php';
+require_once __DIR__ . '/tax_accounts.php';
 require_once __DIR__ . '/report_theme.php';
 
 function rMoney($v) { $v = (float)$v; return ($v < 0 ? '- ' : '') . 'R$ ' . number_format(abs($v), 2, ',', '.'); }
@@ -98,7 +99,9 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     uasort($phases, function ($a, $b) { return $b['m']['spend'] <=> $a['m']['spend']; });
 
     $m   = rDerived($total);
-    $tax = calcMetaTax($m['spend']);
+    $tax = calcMetaTaxParcial($m['spend'], array_sum(gastoSemImpostoPorDia($db, $ids, $start, $end)),
+        escopoTodoSemImposto($db, contasDoEvento($db, (int)$event['id'], $ids)));
+    $sem = $tax['sem_imposto'];
     $budget = (float)($event['budget'] ?? 0);
     $hasRevenue = $m['revenue'] > 0;
     $balance = $m['revenue'] - $tax['total_geral'];
@@ -117,7 +120,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     ];
 
     // Números principais: cada um é [rótulo, valor, explicação, cor]
-    $h = [['Investimento total', rMoney($tax['total_geral']), 'Tráfego pago + impostos da Meta', 'ink']];
+    $h = [['Investimento total', rMoney($tax['total_geral']), $sem ? 'Tráfego pago, sem imposto da Meta' : 'Tráfego pago + impostos da Meta', 'ink']];
     if ($hasRevenue) {
         $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];  // só entra com faturamento > 0
         $h[] = ['ROAS', rX($m['roas']), 'Faturamento ÷ gasto em tráfego, sem imposto', 'ink'];
@@ -133,14 +136,15 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     }
     $d['headline'] = $h;
 
-    $s = 'Entre ' . rDate($start) . ' e ' . rDate($end) . ', o evento investiu ' . rMoney($tax['total_geral']) . ' (' . rMoney($m['spend']) . ' em tráfego e ' . rMoney($tax['total']) . ' em impostos)';
+    $s = 'Entre ' . rDate($start) . ' e ' . rDate($end) . ', o evento investiu ' . rMoney($tax['total_geral']) . ($sem ? ' em tráfego' : ' (' . rMoney($m['spend']) . ' em tráfego e ' . rMoney($tax['total']) . ' em impostos)');
     $got = [];
     if ($m['purchases'] > 0) $got[] = rInt($m['purchases']) . ($m['purchases'] == 1 ? ' compra' : ' compras') . ($hasRevenue ? ', somando ' . rMoney($m['revenue']) . ' em faturamento' : '');
     if ($m['leads'] > 0)     $got[] = rInt($m['leads']) . ($m['leads'] == 1 ? ' lead' : ' leads');
     $d['summary'] = $s . ($got ? ' e registrou ' . implode(' e ', $got) . '.' : ' e ainda não registrou compras nem leads.');
 
     $d['glossary'] = [
-        ['Investimento total', 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).'],
+        ['Investimento total', $sem ? 'Gasto em tráfego. Conta paga em dólar: não há imposto da Meta.' : 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).'
+            . ($tax['isento'] > 0 ? ' O imposto incide só sobre as contas pagas em real.' : '')],
         ['Faturamento', 'Valor das compras que a Meta atribuiu às campanhas vinculadas. Pode diferir da bilheteria.'],
         ['ROAS', 'Quantos reais de faturamento para cada real gasto em tráfego. Não considera impostos.'],
         ['ROI', 'Retorno percentual sobre o gasto em tráfego: (faturamento - tráfego) ÷ tráfego.'],
@@ -161,7 +165,9 @@ function eventFinancialData($db, array $event) {
         $r = $db->fetch("SELECT SUM(spend) total FROM campaign_snapshots WHERE campaign_id IN ($ph)", $ids);
         $spend = (float)($r['total'] ?? 0);
     }
-    $tax = calcMetaTax($spend);
+    $tax = calcMetaTaxParcial($spend, array_sum(gastoSemImpostoPorDia($db, $ids)),
+        escopoTodoSemImposto($db, contasDoEvento($db, (int)$event['id'], $ids)));
+    $misto = !$tax['sem_imposto'] && $tax['isento'] > 0;
     $rows = $db->fetchAll(
         "SELECT efe.*, fc.name category_name FROM event_financial_entries efe
          LEFT JOIN financial_categories fc ON fc.id = efe.category_id
@@ -169,7 +175,7 @@ function eventFinancialData($db, array $event) {
     $in = []; $out = [];
     if ($spend > 0) {
         $out[] = ['desc'=>'Meta Ads (tráfego)', 'cat'=>'Tráfego · automático', 'date'=>'Todo o período', 'amount'=>$spend];
-        $out[] = ['desc'=>'Impostos Meta (ISS, PIS e COFINS)', 'cat'=>'Fiscal · automático', 'date'=>'Todo o período', 'amount'=>$tax['total']];
+        if (!$tax['sem_imposto']) $out[] = ['desc'=>'Impostos Meta (ISS, PIS e COFINS)' . ($misto ? ' · só sobre as contas em real' : ''), 'cat'=>'Fiscal · automático', 'date'=>'Todo o período', 'amount'=>$tax['total']];
     }
     require_once __DIR__ . '/tx_events.php';
     $tiktok = tiktokEventSpend($db, (int)$event['id']);
@@ -201,7 +207,7 @@ function eventFinancialData($db, array $event) {
                        : 'O evento registra ' . rMoney($to) . ' em despesas e nenhuma entrada lançada. O resultado abaixo ainda considera apenas os custos.',
         'glossary'=>[
             ['Entradas', 'Receitas lançadas manualmente na aba Financeiro do evento.'],
-            ['Despesas', 'Lançamentos manuais somados ao gasto de Meta Ads e aos impostos, calculados automaticamente.'],
+            ['Despesas', $tax['sem_imposto'] ? 'Lançamentos manuais somados ao gasto de Meta Ads, calculado automaticamente.' : 'Lançamentos manuais somados ao gasto de Meta Ads e aos impostos, calculados automaticamente.' . ($misto ? ' O imposto incide só sobre as contas pagas em real.' : '')],
             ['Resultado', 'Entradas menos despesas, considerando todo o período do evento.'],
             ['Margem', 'Parte das entradas que sobra como resultado.'],
         ],

@@ -1,0 +1,81 @@
+<?php
+// includes/tax_accounts.php — contas pagas em dólar, sobre as quais não há imposto da Meta.
+// A marcação é feita pelo admin em Configurações; nada é deduzido de nome ou moeda.
+require_once __DIR__ . '/tax_helper.php';
+
+/** IDs marcados. Sem a migração (coluna ausente) devolve vazio: tudo tributado, como antes. */
+function contasSemImposto($db): array {
+    try {
+        return array_column($db->fetchAll("SELECT account_id FROM ad_accounts WHERE sem_imposto_meta = 1"), 'account_id');
+    } catch (PDOException $e) {
+        if (colunaInexistente($e)) return [];
+        // Qualquer outro erro não pode virar imposto em silêncio: quem chamou fica sem resultado.
+        error_log('contasSemImposto: ' . $e->getMessage());
+        throw $e;
+    }
+}
+
+/** MySQL: SQLSTATE 42S22 ("Unknown column"). SQLite (testes): "no such column". */
+function colunaInexistente(PDOException $e): bool {
+    return (string)$e->getCode() === '42S22' || strpos($e->getMessage(), 'no such column') !== false;
+}
+
+/** true só quando o escopo tem contas e TODAS estão marcadas (não depende de haver gasto). */
+function escopoTodoSemImposto($db, array $contasDoEscopo): bool {
+    $contasDoEscopo = array_filter(array_unique($contasDoEscopo));
+    return $contasDoEscopo && !array_diff($contasDoEscopo, contasSemImposto($db));
+}
+
+/** Contas do evento: as das campanhas vinculadas; sem nenhum dado delas, as vinculadas ao evento. */
+function contasDoEvento($db, int $eventId, array $campaignIds): array {
+    $contas = [];
+    if ($campaignIds) {
+        $ph = implode(',', array_fill(0, count($campaignIds), '?'));
+        $contas = array_column($db->fetchAll("SELECT DISTINCT account_id FROM campaign_snapshots WHERE campaign_id IN ($ph)", array_values($campaignIds)), 'account_id');
+    }
+    if (!$contas) $contas = array_column($db->fetchAll("SELECT account_id FROM event_accounts WHERE event_id=?", [$eventId]), 'account_id');
+    if (!$contas) $contas = array_column($db->fetchAll("SELECT account_id FROM events WHERE id=?", [$eventId]), 'account_id');
+    return $contas;
+}
+
+/**
+ * Gasto das contas marcadas, por dia: [data => valor].
+ * $tabela precisa ter campaign_id, account_id, snapshot_date e spend.
+ */
+function gastoSemImpostoPorDia($db, array $campaignIds, $inicio = null, $fim = null, $tabela = 'campaign_snapshots'): array {
+    $contas = contasSemImposto($db);
+    if (!$contas || !$campaignIds) return [];
+    $tabela = $tabela === 'campaign_conversion_snapshots' ? $tabela : 'campaign_snapshots';
+    $sql = "SELECT snapshot_date, SUM(spend) total FROM $tabela WHERE campaign_id IN ("
+         . implode(',', array_fill(0, count($campaignIds), '?')) . ") AND account_id IN ("
+         . implode(',', array_fill(0, count($contas), '?')) . ")";
+    $args = array_merge(array_values($campaignIds), $contas);
+    if ($inicio !== null && $fim !== null) {
+        $sql .= " AND snapshot_date BETWEEN ? AND ?";
+        array_push($args, $inicio, $fim);
+    }
+    $out = [];
+    foreach ($db->fetchAll($sql . " GROUP BY snapshot_date", $args) as $r) $out[$r['snapshot_date']] = (float)$r['total'];
+    return $out;
+}
+
+/**
+ * Imposto quando parte do gasto é isenta: incide só sobre o resto.
+ * 'total_geral' sempre inclui a parte isenta; 'sem_imposto' = nada foi tributado.
+ */
+function calcMetaTaxParcial(float $gasto, float $isento, bool $escopoIsento = false): array {
+    $isento = max(0, min($isento, $gasto));
+    $t = calcMetaTax(round($gasto - $isento, 2));
+    $t['total_geral'] += $isento;
+    $t['isento'] = round($isento, 2);
+    $t['sem_imposto'] = $escopoIsento && $t['total'] <= 0;
+    return $t;
+}
+
+/** Grava a lista completa de contas isentas (as demais voltam a ter imposto). */
+function salvarContasSemImposto($db, array $ids): void {
+    $ids = array_values(array_filter(array_map('strval', $ids), 'strlen'));
+    if (!$ids) { $db->execute("UPDATE ad_accounts SET sem_imposto_meta = 0"); return; }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $db->execute("UPDATE ad_accounts SET sem_imposto_meta = CASE WHEN account_id IN ($ph) THEN 1 ELSE 0 END", $ids);
+}

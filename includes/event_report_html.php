@@ -160,18 +160,19 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     $m = $d['m']; $n = 0;
     $b = rhSection(++$n, 'Resumo executivo', 'Quanto foi investido e o que voltou no período.', '<div class="note">' . h($d['summary']) . '</div>' . rhCards($d['headline']));
 
-    $inv = rhCards([
+    $cartoes = [
         ['Gasto em tráfego', rMoney($m['spend']), 'Valor aplicado nos anúncios', 'ink'],
-        ['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
-        ['Investimento total', rMoney($d['tax']['total_geral']), 'Tráfego + impostos', 'ink'],
-    ]);
+        ['Investimento total', rMoney($d['tax']['total_geral']), $d['tax']['sem_imposto'] ? 'Sem imposto da Meta' : 'Tráfego + impostos', 'ink'],
+    ];
+    if (!$d['tax']['sem_imposto']) array_splice($cartoes, 1, 0, [['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink']]);
+    $inv = rhCards($cartoes);
     if ($d['budget'] > 0) {
         $pct = $d['budgetPct']; $col = $pct >= 90 ? 'alert' : 'accent'; $left = $d['budget'] - $d['spendAll'];
         $inv .= '<div class="panel budget"><div class="row"><b>Orçamento do evento (todo o período, tráfego sem imposto)</b><b class="c-' . $col . '">' . number_format($pct, 1, ',', '.') . '% utilizado</b></div>'
               . '<div class="track-h"><span class="bg-' . $col . '" style="width:' . round(min(100, $pct), 1) . '%"></span></div>'
               . '<div class="row"><span class="c-muted">Usado ' . h(rMoney($d['spendAll'])) . ' de ' . h(rMoney($d['budget'])) . '</span><b class="c-' . ($left >= 0 ? 'ink' : 'alert') . '">' . ($left >= 0 ? 'Restam ' : 'Excedido em ') . h(rMoney(abs($left))) . '</b></div></div>';
     }
-    $b .= rhSection(++$n, 'Investimento e orçamento', 'Anúncios, impostos e uso do orçamento do evento.', $inv);
+    $b .= rhSection(++$n, 'Investimento e orçamento', $d['tax']['sem_imposto'] ? 'Anúncios e uso do orçamento do evento.' : 'Anúncios, impostos e uso do orçamento do evento.', $inv);
 
     $b .= rhSection(++$n, 'Alcance e entrega', 'Como os anúncios foram vistos e quanto custou essa entrega.', rhCards([
         ['Impressões', rInt($m['impressions']), 'Exibições dos anúncios', 'ink'],

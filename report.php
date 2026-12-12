@@ -324,6 +324,22 @@ unset($cr);
 $syncedAt = $db->fetch("SELECT MAX(synced_at) AS t FROM {$convTable} WHERE {$scopeSql}", $scopeArgs)['t'] ?? null;
 
 require_once __DIR__ . '/includes/client_report.php';
+// Contas pagas em dólar: a parte delas não leva o imposto da Meta.
+require_once __DIR__ . '/includes/tax_accounts.php';
+try {
+    $escopoIsento = escopoTodoSemImposto($db, $isEventReport ? contasDoEvento($db, (int)$tokenRow['event_id'], $eventCampaignIds) : [$accountId]);
+} catch (PDOException $e) {
+    showError('Relatório indisponível', 'Não foi possível calcular os valores agora. Tente novamente em alguns minutos.');
+}
+$isentoDias = [];
+if ($isEventReport) {
+    $isentoDias = gastoSemImpostoPorDia($db, $eventCampaignIds, $dateStart, $dateEnd, $convTable);
+} elseif (in_array($accountId, contasSemImposto($db), true)) {
+    foreach ($daily as $d) $isentoDias[$d['snapshot_date']] = (float)$d['spend'];
+}
+$isento = $isEventReport ? array_sum($isentoDias) : (in_array($accountId, contasSemImposto($db), true) ? $spend : 0);
+foreach ($daily as &$d) $d['isento'] = $isentoDias[$d['snapshot_date']] ?? 0;
+unset($d);
 $data = clientReportData([
     'name' => $accountName, 'eventDate' => $isEventReport ? ($tokenRow['date_event'] ?? null) : null,
     'dateStart' => $dateStart, 'dateEnd' => $dateEnd, 'all' => $isEventReport && $periodKey === 'tudo', 'syncedAt' => $syncedAt,
@@ -331,7 +347,7 @@ $data = clientReportData([
     'addToCart' => $addToCart, 'checkout' => $checkout, 'impressions' => $impressions, 'clicks' => $clicks, 'reachCount' => $reachCount,
     'roas' => $roas, 'roi' => $roi, 'cpa' => $cpa, 'cpl' => $cpl, 'ctr' => $ctr, 'cpm' => $cpm, 'freq' => $freq,
     'show' => $showCompare, 'cmp' => ['revenue' => $cmpRevenue, 'spend' => $cmpSpend, 'impressions' => $cmpImpr],
-    'daily' => $daily, 'tiktok' => $tiktok, 'creatives' => $creatives, 'assets' => $assetsByAd,
+    'daily' => $daily, 'tiktok' => $tiktok, 'isento' => $isento, 'escopo_isento' => $escopoIsento, 'creatives' => $creatives, 'assets' => $assetsByAd,
 ]);
 
 header('Cache-Control: private, no-store');

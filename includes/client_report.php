@@ -22,18 +22,20 @@ function crCompare($show, $v) {
 function clientReportData(array $x) {
     $s = $x['spend']; $rev = $x['revenue']; $p = $x['purchases']; $l = $x['leads'];
     $tt = (float)($x['tiktok'] ?? 0);           // já incluído em $s; não paga o imposto da Meta
-    $tax = calcMetaTax((float)$s - $tt);
+    $tax = calcMetaTaxParcial((float)$s - $tt, (float)($x['isento'] ?? 0), !empty($x['escopo_isento']));
     if ($tt > 0) $tax['total_geral'] += $tt;
+    $sem = $tax['sem_imposto'];
     $taxCards = [
         ['Gasto em anúncios', rMoney($s), 'Valor que vai para a divulgação', 'ink'],
         ['Impostos da Meta', rMoney($tax['total']), 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins']), 'ink'],
         ['Total com impostos', rMoney($tax['total_geral']), 'Gasto em anúncios + impostos', 'ink'],
     ];
+    if ($sem) $taxCards = [$taxCards[0]];
     if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
     $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
-    $cInv  = ['Investimento', rMoney($s), $s > 0 ? 'Com impostos: ' . rMoney($tax['total_geral']) : 'Gasto em anúncios', 'ink'];
+    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Com impostos: ' . rMoney($tax['total_geral']) : 'Gasto em anúncios', 'ink'];
     $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', 'Faturamento ÷ investimento', 'ink'];
     $cRoi  = ['ROI', $s > 0 && $rev > 0 ? number_format($x['roi'], 1, ',', '.') . '%' : '—', '(faturamento - investimento) ÷ investimento', $rev <= 0 ? 'ink' : ($x['roi'] >= 0 ? 'revenue' : 'alert')];
     $cLead = ['Leads', rInt($l), $x['cpl'] > 0 ? rMoney($x['cpl']) . ' por lead' : 'Cadastros captados', 'ink'];
@@ -67,7 +69,8 @@ function clientReportData(array $x) {
     foreach ($x['daily'] as $d) $daily[] = ['date' => $d['snapshot_date'], 'm' => rDerived([
         'spend' => $d['spend'], 'revenue' => $d['revenue'], 'purchases' => $d['purchases'], 'leads' => $d['leads'],
         'impressions' => $d['impressions'], 'clicks' => $d['clicks']]) + ['add_to_cart' => (int)$d['add_to_cart']]
-        + (!empty($d['tiktok']) ? ['tiktok' => (float)$d['tiktok']] : [])];
+        + (!empty($d['tiktok']) ? ['tiktok' => (float)$d['tiktok']] : [])
+        + (!empty($d['isento']) ? ['isento' => (float)$d['isento']] : [])];
 
     $period = ($x['all'] ? 'Campanha completa: ' : '') . rDate($x['dateStart']) . ' a ' . rDate($x['dateEnd']);
     $updated = $x['syncedAt'] ? date('d/m/Y \à\s H:i', strtotime($x['syncedAt'])) : 'sem dados no período';
@@ -76,8 +79,8 @@ function clientReportData(array $x) {
     $info[] = ['Dados atualizados em', $updated];
 
     $glossary = [
-        ['Investimento', 'Valor gasto nos anúncios no período, antes dos impostos.'],
-        ['Impostos da Meta', 'ISS 2,90%, PIS 1,65% e COFINS 7,60% sobre o total cobrado (12,15%), calculados a partir do gasto, como a Meta faz na fatura.'],
+        ['Investimento', $sem ? 'Valor gasto nos anúncios no período. Não há imposto da Meta sobre este valor.' : 'Valor gasto nos anúncios no período, antes dos impostos.'],
+        ['Impostos da Meta', 'ISS 2,90%, PIS 1,65% e COFINS 7,60% sobre o total cobrado (12,15%), calculados a partir do gasto, como a Meta faz na fatura.' . ($tax['isento'] > 0 ? ' Incide sobre parte do investimento.' : '')],
         ['Faturamento', 'Valor das compras registradas pelo pixel e atribuídas aos anúncios.'],
         ['ROAS', 'Quantas vezes o gasto em anúncios (sem impostos) voltou em faturamento.'],
         ['ROI', 'Retorno percentual: (faturamento - investimento) ÷ investimento.'],
@@ -85,6 +88,7 @@ function clientReportData(array $x) {
         ['Funil', 'Etapas registradas pelo pixel no site de vendas. As contagens podem não ser exatamente sequenciais.'],
     ];
 
+    if ($sem) array_splice($glossary, 1, 1);
     if ($tt > 0) $glossary[] = ['TikTok Ads', 'Cobranças do TikTok ligadas ao evento, somadas ao investimento, sem imposto. Impressões, cliques, CTR e CPM são só da Meta.'];
 
     return [
@@ -101,7 +105,7 @@ function clientReportData(array $x) {
 /** Gasto do dia com o imposto da Meta; a parte TikTok entra sem imposto. */
 function crComImposto(array $m) {
     $tt = $m['tiktok'] ?? 0;
-    return calcMetaTax($m['spend'] - $tt)['total_geral'] + $tt;
+    return calcMetaTaxParcial($m['spend'] - $tt, $m['isento'] ?? 0)['total_geral'] + $tt;
 }
 
 /** Métricas disponíveis no gráfico diário: chave => [rótulo, cor, é dinheiro]. */
@@ -135,6 +139,14 @@ function crDailyTable(array $d) {
         if ($h['impressions']) array_push($c, rInt($m['impressions']), $m['impressions'] > 0 ? rPct($m['ctr']) : '—');
         if ($h['cart']) $c[] = rInt($m['add_to_cart']);
         $rows[] = ['cells' => $c, 'colors' => $colors];
+    }
+    if (!empty($d['tax']['sem_imposto'])) {          // sem imposto: a coluna "Com impostos" sai
+        array_splice($cols, 2, 1);
+        foreach ($rows as &$row) {
+            array_splice($row['cells'], 2, 1);
+            if (isset($row['colors'][4])) $row['colors'] = [3 => $row['colors'][4]];
+        }
+        unset($row);
     }
     return [$cols, $rows];
 }
@@ -215,7 +227,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
     $b = rhSection(++$n, 'Resumo', 'Os principais números do período.', $sum);
 
     if (!$empty) {
-        if ($d['has']['spend']) $b .= rhSection(++$n, 'Investimento e impostos', 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']));
+        if ($d['has']['spend']) $b .= rhSection(++$n, $d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']));
         if ($d['daily']) {
             $tabs = ''; $panes = ''; $i = 0;
             foreach (crSeries($d) as $k => $s) {
@@ -300,7 +312,7 @@ function renderClientReportPdf(array $d) {
     $pdf->cards($d['main'], 4, 28);
     if ($d['extra']) $pdf->cards($d['extra'], max(2, count($d['extra'])), 27);
     if ($d['has']['spend']) {
-        $pdf->section('Investimento e impostos', 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
+        $pdf->section($d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
         $pdf->cards($d['taxCards'], count($d['taxCards']), 27);
     }
     $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
@@ -335,7 +347,16 @@ function renderClientReportPdf(array $d) {
         }
         $t = $d['totals'];
         $rows[] = ['total' => true, 'cells' => ['Total', rMoney($t['spend']), rMoney($d['tax']['total_geral']), rInt($t['purchases']), rMoney($t['revenue']), $t['roas'] > 0 ? rX($t['roas']) : '—', rInt($t['leads']), rInt(array_sum(array_map(function ($r) { return $r['m']['impressions']; }, $d['daily'])))]];
-        $pdf->table([['Data', 25, 'L'], ['Investimento', 28, 'R'], ['Com impostos', 29, 'R'], ['Vendas', 16, 'R'], ['Faturamento', 31, 'R'], ['ROAS', 16, 'R'], ['Leads', 14, 'R'], ['Impressões', 23, 'R']], $rows);
+        $cols = [['Data', 25, 'L'], ['Investimento', 28, 'R'], ['Com impostos', 29, 'R'], ['Vendas', 16, 'R'], ['Faturamento', 31, 'R'], ['ROAS', 16, 'R'], ['Leads', 14, 'R'], ['Impressões', 23, 'R']];
+        if ($d['tax']['sem_imposto']) {
+            array_splice($cols, 2, 1); $cols[0][1] = 40; $cols[3][1] = 45;
+            foreach ($rows as &$row) {
+                array_splice($row['cells'], 2, 1);
+                if (isset($row['colors'][4])) $row['colors'] = [3 => $row['colors'][4]];
+            }
+            unset($row);
+        }
+        $pdf->table($cols, $rows);
     }
     if (!$d['daily'] && !$d['creatives']) $pdf->note('Ainda não há dados neste período.', 'gold');
     $pdf->legend($d['glossary']);

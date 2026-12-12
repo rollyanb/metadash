@@ -88,7 +88,9 @@ if ($action === 'get_financial_summary') {
     $totalDespesas = floatval($metaSpend); // Meta já conta como despesa
 
     // Impostos Meta: ISS 2,9% + PIS/COFINS 9,25% sobre o gasto em anúncios
-    $metaTax     = calcMetaTax(floatval($metaSpend));
+    require_once __DIR__ . '/../includes/tax_accounts.php';
+    $metaTax     = calcMetaTaxParcial(floatval($metaSpend), array_sum(gastoSemImpostoPorDia($db, $campaignIds ?? [])),
+        escopoTodoSemImposto($db, contasDoEvento($db, $eventId, $campaignIds ?? [])));
     $taxIss      = $metaTax['iss'];
     $taxPisCofins= $metaTax['pis_cofins'];
     $taxTotal    = $metaTax['total'];
@@ -124,6 +126,7 @@ if ($action === 'get_financial_summary') {
         'tax_iss'         => $taxIss,
         'tax_pis_cofins'  => $taxPisCofins,
         'tax_total'       => $taxTotal,
+        'tax_isento'      => $metaTax['isento'],
         'total_entradas'  => $totalEntradas,
         'total_despesas'  => $totalDespesas,
         'resultado'       => $resultado,

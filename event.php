@@ -3581,7 +3581,7 @@ function renderFinancial() {
       html += '<span style="font-size:16px">🧾</span>';
       html += '<div style="flex:1">';
       html += '<div style="font-size:13px;font-weight:500">Impostos Meta</div>';
-      html += '<div style="font-size:10px;color:var(--mt2)">ISS 2,9% ('+fmtR(d.tax_iss)+') + PIS/COFINS 9,25% ('+fmtR(d.tax_pis_cofins)+')</div>';
+      html += '<div style="font-size:10px;color:var(--mt2)">ISS 2,9% ('+fmtR(d.tax_iss)+') + PIS/COFINS 9,25% ('+fmtR(d.tax_pis_cofins)+')'+(parseFloat(d.tax_isento) > 0 ? ' · só contas em real' : '')+'</div>';
       html += '</div>';
       html += '<span style="font-family:Inter,sans-serif;font-weight:700;color:var(--rd)">'+fmtR(d.tax_total)+'</span>';
       html += '</div>';

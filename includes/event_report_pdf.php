@@ -327,12 +327,13 @@ function renderEventReportPdf(array $d) {
     $pdf->note($d['summary']);
     $pdf->cards($d['headline'], 4, 28);
 
-    $pdf->section('Investimento e orçamento', 'Quanto saiu em anúncios, quanto a Meta acrescenta de impostos e quanto do orçamento do evento já foi usado.', 34);
-    $pdf->cards([
+    $pdf->section('Investimento e orçamento', $d['tax']['sem_imposto'] ? 'Quanto saiu em anúncios e quanto do orçamento do evento já foi usado.' : 'Quanto saiu em anúncios, quanto a Meta acrescenta de impostos e quanto do orçamento do evento já foi usado.', 34);
+    $cartoes = [
         ['Gasto em tráfego', rMoney($m['spend']), 'Valor aplicado nos anúncios', 'ink'],
-        ['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
-        ['Investimento total', rMoney($d['tax']['total_geral']), 'Tráfego + impostos', 'ink'],
-    ], 3, 27);
+        ['Investimento total', rMoney($d['tax']['total_geral']), $d['tax']['sem_imposto'] ? 'Sem imposto da Meta' : 'Tráfego + impostos', 'ink'],
+    ];
+    if (!$d['tax']['sem_imposto']) array_splice($cartoes, 1, 0, [['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink']]);
+    $pdf->cards($cartoes, count($cartoes), 27);
     if ($d['budget'] > 0) {
         $pdf->ensure(28); $y = $pdf->GetY(); $pct = $d['budgetPct']; $col = $pct >= 90 ? 'alert' : 'accent';
         $pdf->box(14, $y, 182, 25, 3, 'card', 'line');

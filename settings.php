@@ -27,6 +27,18 @@ if (isset($_GET['code'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (isset($_POST['save_sem_imposto'])) {
+        require_once __DIR__ . '/includes/tax_accounts.php';
+        try {
+            salvarContasSemImposto($db, (array)($_POST['sem_imposto'] ?? []));
+            $message = '✅ Contas sem imposto da Meta atualizadas.';
+            $msgType = 'success';
+        } catch (Throwable $e) {
+            $message = '❌ Não foi possível salvar. Rode a migração 2026-12-12_conta_sem_imposto.sql.';
+            $msgType = 'error';
+        }
+    }
+
     if (isset($_POST['rodar_fx'])) {
         // roda o mesmo trabalho do cron, em bloco curto para não estourar o tempo
         ob_start();
@@ -245,6 +257,35 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
   </div>
 
   <!-- API / SEGURANÇA -->
+  <!-- IMPOSTO DA META -->
+  <div class="card">
+    <div class="card-title">🧾 Pagamento em dólar (sem imposto da Meta)</div>
+    <?php
+      $contasImposto = null;
+      try {
+        $contasImposto = $db->fetchAll("SELECT account_id, account_name, currency, sem_imposto_meta FROM ad_accounts ORDER BY account_name");
+      } catch (Exception $e) {}
+    ?>
+    <?php if ($contasImposto === null): ?>
+    <div style="font-size:13px;color:var(--mt)">Falta rodar a migração 2026-12-12_conta_sem_imposto.sql no banco.</div>
+    <?php else: ?>
+    <div style="font-size:12.5px;color:var(--mt);line-height:1.6;margin-bottom:12px">
+      Marque só as contas pagas em dólar. Vale para todo o histórico da conta, nos relatórios, no link do cliente e no financeiro.
+    </div>
+    <form method="POST">
+      <?= Auth::csrfField() ?>
+      <?php foreach ($contasImposto as $ci): ?>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px;cursor:pointer">
+        <input type="checkbox" name="sem_imposto[]" value="<?= htmlspecialchars($ci['account_id']) ?>" <?= $ci['sem_imposto_meta'] ? 'checked' : '' ?> style="width:auto">
+        <?= htmlspecialchars($ci['account_name']) ?>
+        <?php if (($ci['currency'] ?? 'BRL') === 'USD'): ?><span style="color:var(--yw);font-size:11.5px">moeda USD na Meta</span><?php endif; ?>
+      </label>
+      <?php endforeach; ?>
+      <button type="submit" name="save_sem_imposto" value="1" class="btn btn-p" style="margin-top:8px">Salvar</button>
+    </form>
+    <?php endif; ?>
+  </div>
+
   <!-- MOEDAS -->
   <div class="card">
     <div class="card-title">💱 Moedas e cotação</div>

@@ -61,6 +61,9 @@ function billingSyncAccount($db, string $token, string $accountId, int $diasMax,
     $limite = strtotime("-$diasMax days");
     $since = !empty($ult['d']) ? max($limite, strtotime($ult['d'] . ' -5 days')) : $limite;
 
+    require_once __DIR__ . '/tax_accounts.php';
+    $semImposto = in_array($accountId, contasSemImposto($db), true);   // conta paga em dólar: sem gross-up
+
     $cobr = []; $estornos = [];
     $fuso = new DateTimeZone('America/Sao_Paulo');
     foreach (billingEventos($accountId, $since, $token) as $e) {
@@ -73,7 +76,7 @@ function billingSyncAccount($db, string $token, string $accountId, int $diasMax,
         if ($liq <= 0) continue;
         if ($moeda !== 'BRL') { $r['outra_moeda']++; continue; }
         $cobr[$tid] = [
-            'valor' => round(calcMetaTax($liq)['total_geral'], 2),
+            'valor' => round($semImposto ? $liq : calcMetaTax($liq)['total_geral'], 2),
             'moeda' => $moeda,
             'data'  => (new DateTime($e['event_time']))->setTimezone($fuso)->format('Y-m-d'),
         ];
