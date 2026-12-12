@@ -72,7 +72,8 @@ function evMinimo(array $v, array $c): bool {
 function eventDiagnostico(array $v, array $c): array {
     $nada = function (array $frases) { return ['etapas' => [], 'perdas' => [], 'frases' => $frases]; };
     if (!empty($c['sem_vendas'])) return $nada(['Este evento não tem campanhas de vendas vinculadas. Sem diagnóstico.']);
-    if (!empty($c['incompleto'])) return $nada(['Dados incompletos neste período. Sem diagnóstico.']);
+    // sem clique ou página no período não se aponta queda só entre as etapas que sobraram
+    if (!empty($c['incompleto']) || $v[0] === null || $v[1] === null) return $nada(['Dados incompletos neste período. Sem diagnóstico.']);
     $poucos = 'Poucos dados para apontar um gargalo. Aparece quando houver mais movimento.';
     if (!evMinimo($v, $c)) return $nada([$poucos]);
 

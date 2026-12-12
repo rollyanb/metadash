@@ -58,7 +58,10 @@ vale('menos de 10 compras e checkouts', !eventDiagnostico([4200, 2900, 420, 9, 3
 $fora = eventDiagnostico([1000, 900, 100, 400, 50], $base);
 vale('etapa maior que a anterior sai do cálculo', !in_array(3, $fora['etapas']) && strpos(implode(' ', $fora['frases']), 'não segue o caminho') !== false);
 vale('anterior abaixo de 100 não conta', eventDiagnostico([99, 20, 15, 12, 11], $base)['etapas'] === []);
-vale('sem clique coletado, avalia o resto', eventDiagnostico([null, null, 682, 289, 137], $base)['etapas'] === [3]);
+foreach (['sem clique e página' => [null, null, 682, 289, 137], 'sem clique' => [null, 900, 682, 289, 137], 'sem página' => [2292, null, 682, 289, 137]] as $nome => $v) {
+    $r = eventDiagnostico($v, $base);
+    vale("$nome: dados incompletos, sem apontar", !$r['etapas'] && $r['frases'] === ['Dados incompletos neste período. Sem diagnóstico.']);
+}
 vale('bilheteria muito maior não afirma perda', eventDiagnostico([1000, 900, 800, 700, 50], $base + ['bilheteria' => 500])['etapas'] === []);
 $sem = function ($car) { return ['v' => [1000, 900, $car, 100, 50], 'dias' => 7, 'gasto' => 500]; };
 $txt = function ($d) { return $d['perdas'][0]['blocos'][0][1][1]; };
