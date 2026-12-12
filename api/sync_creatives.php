@@ -384,7 +384,7 @@ if ($phase === 'snapshots') {
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
              ON DUPLICATE KEY UPDATE
                 impressions=VALUES(impressions),reach=VALUES(reach),clicks=VALUES(clicks),
-                ctr=VALUES(ctr),spend=VALUES(spend),engagement=VALUES(engagement),
+                ctr=VALUES(ctr),spend=VALUES(spend),spend_original=VALUES(spend_original),currency=VALUES(currency),engagement=VALUES(engagement),
                 video_views=VALUES(video_views),leads=VALUES(leads),purchases=VALUES(purchases),
                 revenue=VALUES(revenue),roas=VALUES(roas),checkout=VALUES(checkout),synced_at=NOW()",
             [$ins['ad_id'],$accountId,$ins['date_start'],$spendOrigS,$moedaS,
@@ -510,7 +510,7 @@ if ($phase === 'assets') {
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
              ON DUPLICATE KEY UPDATE
                 impressions=VALUES(impressions),reach=VALUES(reach),clicks=VALUES(clicks),
-                spend=VALUES(spend),leads=VALUES(leads),purchases=VALUES(purchases),
+                spend=VALUES(spend),spend_original=VALUES(spend_original),currency=VALUES(currency),leads=VALUES(leads),purchases=VALUES(purchases),
                 revenue=VALUES(revenue),cpl=VALUES(cpl),cpa=VALUES(cpa),roas=VALUES(roas),
                 thumbnail_url=VALUES(thumbnail_url),synced_at=NOW()",
             [$adId,$accountId,$assetId,$assetType,$assetName,$thumbUrl,$spendOrigA,$moedaA,$aIni,$aFim,

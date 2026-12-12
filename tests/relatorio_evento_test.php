@@ -204,6 +204,19 @@ $ca->execute('CREATE TABLE ad_creative_snapshots (account_id TEXT, snapshot_date
 $ca->execute("INSERT INTO ad_creative_snapshots VALUES ('1','2026-12-01',50,10,'usd')");
 vale('anúncios sem cotação gravada: US$ do gasto', strpos(frasesDolar(dolarValores($ca, 'ad_creative_snapshots', 'account_id=?', ['1'])), 'gasto US$ 10,00 = R$ 50,00. Cotação usada não registrada') !== false);
 
+$bd->execute("UPDATE campaign_snapshots SET spend_original=spend/5 WHERE spend_original IS NULL");
+$bd->execute("DELETE FROM fx_rates");
+for ($i = 1; $i <= 10; $i++) $bd->execute("INSERT INTO fx_rates VALUES ('USD',?,5,'api')", [sprintf('2026-12-%02d', $i)]);
+$bd->execute("INSERT INTO campaign_snapshots SELECT * FROM campaign_snapshots WHERE snapshot_date='2026-12-05'");
+$bd->execute("UPDATE campaign_snapshots SET fx_rate=6 WHERE rowid=(SELECT MIN(rowid) FROM campaign_snapshots WHERE snapshot_date='2026-12-05')");
+$dois = eventReportData($bd, $evMisto, 'parcial', '2026-12-01', '2026-12-10')['dolarFrase'];
+vale('duas taxas no dia: intervalo cobre as duas e não afirma registro', strpos($dois, 'de R$ 5,0000 a R$ 6,0000') !== false
+    && strpos($dois, 'aquele dia') === false && strpos($dois, 'fonte não registrada') !== false);
+foreach (['cron/sync_creatives.php', 'api/sync_creatives.php'] as $arq) {
+    $fonteSync = file_get_contents(__DIR__ . '/../' . $arq);
+    vale("$arq atualiza o US$ junto do R$", substr_count($fonteSync, 'spend_original=VALUES(spend_original),currency=VALUES(currency)') === 2);
+}
+
 // quadro de investimento nos três casos (tela; o PDF usa a mesma condição)
 $quadro = function (array $d) { $h = renderEventReportHtml($d); $i = strpos($h, 'Investimento e orçamento'); return substr($h, $i, strpos($h, 'Alcance e entrega', $i) - $i); };
 // tudo em real: a segunda conta também em BRL (moeda USD entra sozinha como isenta)

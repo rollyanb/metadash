@@ -176,7 +176,7 @@ function dolarValores($db, string $tabela, string $onde, array $args): ?array {
         }
         $v['gasto_brl'] += $l['spend']; $v['gasto_usd'] += $l['spend_original'];
         $v['receita_brl'] += $l['revenue']; $v['receita_usd'] += $l['revenue_original'];
-        if ($l['spend'] > 0 || $l['revenue'] > 0) $v['dias'][$l['snapshot_date']] = (float)$l['fx_rate'];
+        if ($l['spend'] > 0 || $l['revenue'] > 0) $v['dias'][$l['snapshot_date']][(string)(float)$l['fx_rate']] = (float)$l['fx_rate'];   // todas as taxas do dia
     }
     if (!$v['dias'] && !$v['pendentes']) return null;
     $v['fontes'] = fontesDoCambio($db, $v['dias']);
@@ -199,12 +199,16 @@ function fontesDoCambio($db, array $dias): array {
         if (($c['fx_mode'] ?? '') === 'manual') $fixa = (float)str_replace(',', '.', $c['fx_fixed_usd'] ?? '0');
     } catch (PDOException $e) {}
     $fontes = [];
-    foreach ($dias as $dia => $taxa) {
+    foreach ($dias as $dia => $taxas) {
         $r = $gravadas[$dia] ?? null;
-        if ($fixa > 0 && abs($taxa - $fixa) < 0.00005) $f = 'cotação fixa definida nas Configurações';
-        elseif ($r && abs($taxa - (float)$r['rate']) < 0.00005) $f = $rotulo[$r['source']] ?? $r['source'];
-        else $f = 'fonte não registrada';
-        $fontes[$f] = ($fontes[$f] ?? 0) + 1;
+        $doDia = [];
+        foreach ((array)$taxas as $taxa) {
+            if ($fixa > 0 && abs($taxa - $fixa) < 0.00005) $f = 'cotação fixa definida nas Configurações';
+            elseif ($r && abs($taxa - (float)$r['rate']) < 0.00005) $f = $rotulo[$r['source']] ?? $r['source'];
+            else $f = 'fonte não registrada';
+            $doDia[$f] = true;
+        }
+        foreach ($doDia as $f => $x) $fontes[$f] = ($fontes[$f] ?? 0) + 1;
     }
     return $fontes;
 }
@@ -217,15 +221,17 @@ function frasesDolar(?array $v): string {
     $n = function ($x, $c = 2) { return number_format($x, $c, ',', '.'); };
     $t = ($v['outra_moeda'] ? 'Parte em dólar' : 'Conta em dólar') . ': gasto US$ ' . $n($v['gasto_usd']) . ' = R$ ' . $n($v['gasto_brl']);
     if ($v['receita_usd'] > 0) $t .= '; faturamento US$ ' . $n($v['receita_usd']) . ' = R$ ' . $n($v['receita_brl']);
-    $taxas = array_filter($v['dias']);
+    $todas = [];
+    foreach ($v['dias'] as $doDia) foreach ((array)$doDia as $x) $todas[] = $x;
+    $taxas = array_filter($todas);
     if (!$taxas) return $t . '. Cotação usada não registrada.';
     $a = $n(min($taxas), 4); $b = $n(max($taxas), 4);
     // só afirma "cotação daquele dia" quando todos os dias têm registro próprio em fx_rates
-    $comprovado = count($taxas) === count($v['dias'])
+    $comprovado = count($taxas) === count($todas)
         && !array_diff(array_keys($v['fontes']), ['busca automática de câmbio (API)', 'cotação informada manualmente']);
     $t .= ($comprovado ? '. Cada dia foi convertido pela cotação registrada para aquele dia: ' : '. Cotação usada na conversão: ')
         . ($a === $b ? "R$ $a por US$." : "de R$ $a a R$ $b por US$.");
-    if (count($taxas) < count($v['dias'])) $t .= ' Há dias sem cotação registrada.';
+    if (count($taxas) < count($todas)) $t .= ' Há dias sem cotação registrada.';
     $f = [];
     foreach ($v['fontes'] as $nome => $q) $f[] = count($v['fontes']) > 1 ? "$nome ($q dia(s))" : $nome;
     return $t . ' Fonte da cotação: ' . implode('; ', $f) . '.';
