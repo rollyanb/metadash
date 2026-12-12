@@ -50,5 +50,26 @@ if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/mensal-misto.pdf', renderLocalReportPdf($m));
     file_put_contents($argv[2] . '/link-cliente-dolar.pdf', renderClientReportPdf($todo));
 }
+
+// frase com US$ no link do cliente (tela e PDF) e coluna de imposto
+$comUs = $todo; $comUs['dolarFrase'] = 'Conta em dólar: gasto US$ 100,00 = R$ 500,00.';
+vale('link do cliente mostra US$ na tela', strpos(renderClientReportHtml($comUs, [], '', ''), 'gasto US$ 100,00') !== false);
+vale('link do cliente gera PDF com a frase', strncmp(renderClientReportPdf($comUs), '%PDF', 4) === 0);
+vale('só dólar no período misto: sem coluna Com impostos', !in_array('Com impostos', crDailyTable(cliente(500, 500, false))[0]));
+
+// cobranças sem imposto no recibo (conta em dólar) e com imposto
+require_once __DIR__ . '/../includes/billing_report.php';
+function cobranca($imp) {
+    return billingReportData(['transactions'=>[], 'txEvents'=>[], 'txMeta'=>[], 'eventId'=>1, 'evento'=>'Festa Exemplo', 'periodo'=>'x', 'truncado'=>false,
+        'totalAmount'=>500 + $imp, 'totalFunded'=>0, 'totalRefunded'=>0, 'totalByCard'=>[], 'filtros'=>[['Evento', 'Festa Exemplo']],
+        'evCobranca'=>[1=>['name'=>'Festa Exemplo', 'linhas'=>1, 'midia'=>500, 'imposto'=>$imp, 'total'=>500 + $imp]]]);
+}
+$s = cobranca(0); $c = cobranca(60);
+vale('cobrança em dólar: sem cartão, soma nem coluna de imposto', !in_array('Impostos rateados', array_column($s['headline'], 0)) && strpos($s['summary'], '+ impostos') === false
+    && !in_array('Impostos', array_column(billingTables($s)[0][2], 0)));
+vale('cobrança com imposto: nada muda', in_array('Impostos rateados', array_column($c['headline'], 0)) && in_array('Impostos', array_column(billingTables($c)[0][2], 0)));
+foreach (['paid_transactions.php' => "\$t['taxes'] > 0.005 ?", 'refunds.php' => 'valor cheio da cobrança<'] as $arq => $trecho)
+    vale("$arq não afirma imposto sem ter", strpos(file_get_contents(__DIR__ . "/../$arq"), $trecho) !== false);
+
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

@@ -327,6 +327,7 @@ require_once __DIR__ . '/includes/client_report.php';
 // Contas pagas em dólar: a parte delas não leva o imposto da Meta.
 require_once __DIR__ . '/includes/tax_accounts.php';
 try {
+    $dolarFrase = frasesDolar(dolarValores($db, $convTable, "{$scopeSql} AND snapshot_date BETWEEN ? AND ?", array_merge($scopeArgs, [$dateStart, $dateEnd])));
     $escopoIsento = escopoTodoSemImposto($db, $isEventReport ? contasDoEvento($db, (int)$tokenRow['event_id'], $eventCampaignIds) : [$accountId]);
 } catch (PDOException $e) {
     showError('Relatório indisponível', 'Não foi possível calcular os valores agora. Tente novamente em alguns minutos.');
@@ -340,7 +341,6 @@ if ($isEventReport) {
 $isento = $isEventReport ? array_sum($isentoDias) : (in_array($accountId, contasSemImposto($db), true) ? $spend : 0);
 foreach ($daily as &$d) $d['isento'] = $isentoDias[$d['snapshot_date']] ?? 0;
 unset($d);
-$dolarFrase = frasesDolar(dolarValores($db, $convTable, "{$scopeSql} AND snapshot_date BETWEEN ? AND ?", array_merge($scopeArgs, [$dateStart, $dateEnd])));
 $data = clientReportData([
     'dolar_frase' => $dolarFrase,
     'name' => $accountName, 'eventDate' => $isEventReport ? ($tokenRow['date_event'] ?? null) : null,

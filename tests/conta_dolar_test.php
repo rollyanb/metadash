@@ -131,5 +131,18 @@ if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/interno.pdf', renderEventPerfPdf($d));
     file_put_contents($argv[2] . '/cliente.pdf', renderClientReportPdf($c));
 }
+
+// despesas do financeiro e rótulo do orçamento, com e sem imposto
+require_once __DIR__ . '/../includes/event_report_html.php';
+$base = ['name'=>'Festa', 'typeLabel'=>'x', 'period'=>'x', 'generated'=>'x', 'eventDate'=>'—', 'accounts'=>[], 'in'=>[], 'out'=>[], 'totalIn'=>0, 'totalOut'=>0,
+    'result'=>0, 'cats'=>[], 'headline'=>[], 'summary'=>'', 'glossary'=>[]];
+vale('financeiro em dólar não diz impostos', strpos(renderFinancialReportHtml($base + ['sem_imposto'=>true]), 'anúncios e impostos') === false);
+vale('financeiro em real diz impostos', strpos(renderFinancialReportHtml($base + ['sem_imposto'=>false]), 'anúncios e impostos') !== false);
+$orc = $d; $orc['budget'] = 5000; $orc['budgetPct'] = 10; $orc['spendAll'] = 500;
+$orc['tax'] = calcMetaTaxParcial(500, 500, true);
+vale('orçamento em dólar sem "sem imposto"', strpos(renderEventReportHtml($orc), 'tráfego sem imposto') === false);
+$orc['tax'] = calcMetaTaxParcial(500, 0);
+vale('orçamento em real mantém o rótulo', strpos(renderEventReportHtml($orc), 'tráfego sem imposto') !== false);
+
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

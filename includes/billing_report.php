@@ -130,8 +130,15 @@ function billingTables(array $d) {
         foreach ($d['evCobranca'] as $e) $rows[] = ['cells' => [$e['name'], rInt($e['linhas']), rMoney($e['midia']), $e['imposto'] > 0.005 ? rMoney($e['imposto']) : '—', rMoney($e['total'])], 'colors' => [4 => 'accent']];
         list($sm, $si, $st) = $d['sums'];
         if (count($rows) > 1) $rows[] = ['total' => true, 'cells' => ['Total', '', rMoney($sm), rMoney($si), rMoney($st)], 'colors' => [4 => 'accent']];
-        $b[] = ['Atribuído ao evento', 'Mídia é o gasto das campanhas do evento. O imposto da fatura é rateado na proporção dessa mídia. A cobrar = mídia + imposto.',
-                [['Evento', 62, 'L'], ['Cobranças', 22, 'R'], ['Mídia', 33, 'R'], ['Impostos', 30, 'R'], ['A cobrar', 35, 'R']], $rows];
+        $cols = [['Evento', 62, 'L'], ['Cobranças', 22, 'R'], ['Mídia', 33, 'R'], ['Impostos', 30, 'R'], ['A cobrar', 35, 'R']];
+        $nota = 'Mídia é o gasto das campanhas do evento. O imposto da fatura é rateado na proporção dessa mídia. A cobrar = mídia + imposto.';
+        if ($si <= 0.005) {          // recibos sem imposto (conta em dólar): a coluna sai
+            array_splice($cols, 3, 1); $cols[0][1] = 92;
+            foreach ($rows as &$row) { array_splice($row['cells'], 3, 1); $row['colors'] = [3 => 'accent']; }
+            unset($row);
+            $nota = 'Mídia é o gasto das campanhas do evento. A cobrar = mídia.';
+        }
+        $b[] = ['Atribuído ao evento', $nota, $cols, $rows];
     }
     if ($d['totalByCard']) {
         $rows = [];

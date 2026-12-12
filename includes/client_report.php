@@ -148,7 +148,7 @@ function crDailyTable(array $d) {
         if ($h['cart']) $c[] = rInt($m['add_to_cart']);
         $rows[] = ['cells' => $c, 'colors' => $colors];
     }
-    if (!empty($d['tax']['sem_imposto'])) {          // sem imposto: a coluna "Com impostos" sai
+    if (semQuadroImposto($d['tax'])) {          // sem imposto: a coluna "Com impostos" sai
         array_splice($cols, 2, 1);
         foreach ($rows as &$row) {
             array_splice($row['cells'], 2, 1);
@@ -364,7 +364,7 @@ function renderClientReportPdf(array $d) {
         $t = $d['totals'];
         $rows[] = ['total' => true, 'cells' => ['Total', rMoney($t['spend']), rMoney($d['tax']['total_geral']), rInt($t['purchases']), rMoney($t['revenue']), $t['roas'] > 0 ? rX($t['roas']) : '—', rInt($t['leads']), rInt(array_sum(array_map(function ($r) { return $r['m']['impressions']; }, $d['daily'])))]];
         $cols = [['Data', 25, 'L'], ['Investimento', 28, 'R'], ['Com impostos', 29, 'R'], ['Vendas', 16, 'R'], ['Faturamento', 31, 'R'], ['ROAS', 16, 'R'], ['Leads', 14, 'R'], ['Impressões', 23, 'R']];
-        if ($d['tax']['sem_imposto']) {
+        if (semQuadroImposto($d['tax'])) {
             array_splice($cols, 2, 1); $cols[0][1] = 40; $cols[3][1] = 45;
             foreach ($rows as &$row) {
                 array_splice($row['cells'], 2, 1);
