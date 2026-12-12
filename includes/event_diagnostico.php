@@ -5,11 +5,11 @@ require_once __DIR__ . '/funil.php';
 
 /** Nomes das cinco etapas desenhadas, na ordem. */
 const EV_ETAPAS = [
-    ['Clique no link', 'tocaram no anúncio'],
-    ['Abriu a página', 'a página carregou'],
-    ['Carrinho', 'escolheram o ingresso'],
-    ['Início do checkout', 'começaram a pagar'],
-    ['Compra', 'pagamento feito'],
+    ['Clique no link', 'cliques no anúncio'],
+    ['Abriu a página', 'carregamentos da página'],
+    ['Carrinho', 'adições ao carrinho'],
+    ['Início do checkout', 'inícios de pagamento'],
+    ['Compra', 'compras registradas'],
 ];
 
 // Mínimos do evento (mesmos de event_performance.php)
@@ -17,7 +17,6 @@ const EV_MIN_DIAS = 3, EV_MIN_GASTO = 50, EV_MIN_CONV = 10;
 const EV_MIN_ETAPA = 100;     // (proposta do Tráfego) etapa anterior mínima
 const EV_PARECIDAS = 5;       // (proposta) pontos entre as duas maiores quedas
 const EV_ABAIXO = 0.20;       // (proposta) taxa 20% menor que a anterior
-const EV_BILHETERIA = 2;      // (proposta do Programador) vendas lançadas 2x as compras da Meta
 
 /** Seis totais de funilTotais() → cinco etapas desenhadas ("viu o conteúdo" não entra). */
 function evFunilCinco(array $totais): array {
@@ -53,7 +52,9 @@ function evTextos(int $i, string $n): array {
 function evPassagem(array $v, int $i) {
     $a = $v[$i - 1]; $b = $v[$i];
     if ($a === null || $b === null) return 'sem';
-    if ($b > $a) return 'fora';
+    // etapa menor que alguma posterior está fora do caminho: não vale a passagem que chega nem a que sai
+    $depois = array_filter(array_slice($v, $i + 1), function ($x) use ($b) { return $x !== null && $x > $b; });
+    if ($b > $a || $depois) return 'fora';
     if ($a < EV_MIN_ETAPA) return 'poucos';
     return $b / $a;
 }
@@ -66,11 +67,12 @@ function evMinimo(array $v, array $c): bool {
 
 /**
  * $v: cinco etapas (int|null). $c: ['incompleto'=>bool, 'dias'=>int, 'gasto'=>float, 'bilheteria'=>?int,
- * 'sem_vendas'=>bool, 'semana'=>?['v'=>cinco,'dias','gasto'], 'anterior'=>idem].
+ * 'sem_vendas'=>bool, 'semana'=>?['v'=>cinco,'dias','gasto','incompleto'], 'anterior'=>idem].
+ * 'parcial' na volta: alguma passagem ficou de fora do cálculo.
  * Devolve ['etapas'=>[índices 1..4], 'perdas'=>[['etapa','titulo','blocos']], 'frases'=>[...]].
  */
 function eventDiagnostico(array $v, array $c): array {
-    $nada = function (array $frases) { return ['etapas' => [], 'perdas' => [], 'frases' => $frases]; };
+    $nada = function (array $frases) { return ['etapas' => [], 'perdas' => [], 'frases' => $frases, 'parcial' => false]; };
     if (!empty($c['sem_vendas'])) return $nada(['Este evento não tem campanhas de vendas vinculadas. Sem diagnóstico.']);
     // sem clique ou página no período não se aponta queda só entre as etapas que sobraram
     if (!empty($c['incompleto']) || $v[0] === null || $v[1] === null) return $nada(['Dados incompletos neste período. Sem diagnóstico.']);
@@ -83,9 +85,12 @@ function eventDiagnostico(array $v, array $c): array {
         $nome = EV_ETAPAS[$i - 1][0] . ' → ' . EV_ETAPAS[$i][0];
         if ($p === 'fora') $frases[] = "$nome: a contagem desta etapa não segue o caminho do comprador.";
         elseif ($p === 'poucos') $frases[] = "$nome: poucos dados.";
-        elseif ($p !== 'sem') $quedas[$i] = (1 - $p) * 100;
+        elseif ($p === 'sem') $frases[] = "$nome: sem dado.";
+        else $quedas[$i] = (1 - $p) * 100;
     }
     if (!$quedas) return $nada(array_merge($frases, [$poucos]));
+    $parcial = count($quedas) < 4;
+    if ($parcial) $frases[] = 'Há passagens fora do cálculo: a indicação vale só entre as avaliadas.';
     arsort($quedas);
     $ordem = array_keys($quedas);
     $etapas = [$ordem[0]];
@@ -93,54 +98,44 @@ function eventDiagnostico(array $v, array $c): array {
 
     $perdas = [];
     foreach ($etapas as $i) {
-        // vendas lançadas muito acima das compras do site: não afirmar perda no pagamento
-        if ($i === 4 && ($c['bilheteria'] ?? 0) >= EV_BILHETERIA * max(1, (int)$v[4])) {
-            $frases[] = EV_ETAPAS[3][0] . ' → Compra: a contagem do site pode estar incompleta (há muito mais vendas lançadas que compras registradas).';
-            continue;
-        }
         $blocos = evTextos($i, number_format($v[$i] / $v[$i - 1] * 100, 0, ',', '.'));
+        // vendas lançadas são ingressos e compras são pedidos: não se comparam, só lembra de conferir
+        if ($i === 4 && ($c['bilheteria'] ?? 0) > 0)
+            $blocos[2][1][] = 'Há ' . number_format($c['bilheteria'], 0, ',', '.') . ' vendas lançadas no período (em ingressos, não em pedidos).';
         // comparação com o próprio evento: últimos 7 dias contra os 7 anteriores
-        $comp = 'Sem base de comparação: é onde a contagem mais cai.';
+        $comp = 'Sem base de comparação: é onde a contagem mais cai' . ($parcial ? ' entre as passagens avaliadas.' : '.');
         $s = $c['semana'] ?? null; $a = $c['anterior'] ?? null;
-        if ($s && $a && evMinimo($s['v'], $s) && evMinimo($a['v'], $a)) {
+        if ($s && $a && empty($s['incompleto']) && empty($a['incompleto']) && evMinimo($s['v'], $s) && evMinimo($a['v'], $a)) {
             $ps = evPassagem($s['v'], $i); $pa = evPassagem($a['v'], $i);
             if (is_numeric($ps) && is_numeric($pa) && $pa > 0)
-                $comp = $ps <= $pa * (1 - EV_ABAIXO) ? 'Nos últimos 7 dias, abaixo do seu histórico (os 7 dias anteriores).'
-                                                     : 'Nos últimos 7 dias, parecido com o seu histórico (os 7 dias anteriores).';
+                $comp = 'Nos últimos 7 dias, ' . ($ps <= $pa * (1 - EV_ABAIXO) ? 'abaixo do' : ($ps >= $pa * (1 + EV_ABAIXO) ? 'acima do' : 'parecido com o'))
+                      . ' seu histórico (os 7 dias anteriores).';
         }
         $blocos[0][1][] = $comp;
         $perdas[] = ['etapa' => $i, 'titulo' => EV_ETAPAS[$i - 1][0] . ' → ' . EV_ETAPAS[$i][0], 'blocos' => $blocos];
     }
-    return ['etapas' => array_column($perdas, 'etapa'), 'perdas' => $perdas, 'frases' => $frases];
+    return ['etapas' => array_column($perdas, 'etapa'), 'perdas' => $perdas, 'frases' => $frases, 'parcial' => $parcial];
 }
 
 /** Lê do banco o que as verificações precisam, só das campanhas de vendas. */
 function evContexto($db, int $eventId, string $de, string $ate): array {
-    $camps = $db->fetchAll("SELECT campaign_id, status FROM event_campaigns WHERE event_id=? AND objective='OUTCOME_SALES'", [$eventId]);
+    $camps = $db->fetchAll("SELECT campaign_id FROM event_campaigns WHERE event_id=? AND objective IN (" . FUNIL_VENDAS . ")", [$eventId]);
     if (!$camps) return ['sem_vendas' => true];
     $ids = array_values(array_unique(array_column($camps, 'campaign_id')));
     $ph = implode(',', array_fill(0, count($ids), '?'));
 
-    $periodo = function (string $ini, string $fim) use ($db, $ids, $ph) {
+    // hoje fica de fora da conferência de buraco (as duas coletas rodam em horas diferentes)
+    $fechado = date('Y-m-d', strtotime('-1 day'));
+    $periodo = function (string $ini, string $fim) use ($db, $ids, $ph, $fechado) {
         $r = $db->fetch("SELECT COUNT(DISTINCT snapshot_date) dias, SUM(spend) gasto FROM campaign_snapshots
                          WHERE campaign_id IN ($ph) AND spend > 0 AND snapshot_date BETWEEN ? AND ?", array_merge($ids, [$ini, $fim]));
-        return ['dias' => (int)($r['dias'] ?? 0), 'gasto' => (float)($r['gasto'] ?? 0)];
+        // dia com gasto e sem registro de conversão é buraco na coleta
+        $falta = $db->fetch("SELECT COUNT(*) n FROM campaign_snapshots s WHERE s.campaign_id IN ($ph) AND s.spend > 0
+                             AND s.snapshot_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM campaign_conversion_snapshots k
+                             WHERE k.campaign_id = s.campaign_id AND k.snapshot_date = s.snapshot_date)", array_merge($ids, [$ini, min($fim, $fechado)]));
+        return ['dias' => (int)($r['dias'] ?? 0), 'gasto' => (float)($r['gasto'] ?? 0), 'incompleto' => (int)($falta['n'] ?? 0) > 0];
     };
     $c = $periodo($de, $ate);
-
-    // dia com gasto e sem registro de conversão é buraco na coleta; hoje fica de fora
-    // (as duas coletas rodam em horas diferentes)
-    $fechado = min($ate, date('Y-m-d', strtotime('-1 day')));
-    $falta = $db->fetch("SELECT COUNT(*) n FROM campaign_snapshots s WHERE s.campaign_id IN ($ph) AND s.spend > 0
-                         AND s.snapshot_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM campaign_conversion_snapshots k
-                         WHERE k.campaign_id = s.campaign_id AND k.snapshot_date = s.snapshot_date)", array_merge($ids, [$de, $fechado]));
-    $c['incompleto'] = (int)($falta['n'] ?? 0) > 0;
-    // coleta parada: campanha ativa, período chega até ontem e ontem não tem nenhum registro
-    $ontem = date('Y-m-d', strtotime('-1 day'));
-    if (!$c['incompleto'] && $de <= $ontem && $ate >= $ontem && in_array('ACTIVE', array_column($camps, 'status'), true)) {
-        $r = $db->fetch("SELECT COUNT(*) n FROM campaign_conversion_snapshots WHERE campaign_id IN ($ph) AND snapshot_date = ?", array_merge($ids, [$ontem]));
-        $c['incompleto'] = (int)($r['n'] ?? 0) === 0;
-    }
 
     try {
         $r = $db->fetch("SELECT SUM(total_sales) t FROM event_daily_sales WHERE event_id=? AND sale_date BETWEEN ? AND ?", [$eventId, $de, $ate]);
@@ -163,6 +158,12 @@ function evFunilEvento($db, int $eventId, string $de, string $ate): array {
     }
 }
 
+function evTitulo(array $diag): string {
+    $p = $diag['perdas'];
+    $t = count($p) > 1 ? 'Quedas parecidas' : 'Onde a contagem mais cai';
+    return $t . (!empty($diag['parcial']) ? ' (entre as avaliadas)' : '') . ': ' . implode(' e ', array_column($p, 'titulo'));
+}
+
 /** Opção 'gargalo' do funil em tela (mdFunil), ou null. */
 function evGargaloTela(array $diag): ?array {
     $p = $diag['perdas'] ?? [];
@@ -170,5 +171,5 @@ function evGargaloTela(array $diag): ?array {
     $duas = count($p) > 1; $blocos = [];
     foreach ($p as $x) foreach ($x['blocos'] as $b) $blocos[] = [($duas ? EV_ETAPAS[$x['etapa']][0] . ' · ' : '') . $b[0], $b[1]];
     return ['etapa' => $p[0]['etapa'], 'etapas' => array_column($p, 'etapa'), 'blocos' => $blocos,
-        'titulo' => ($duas ? 'Quedas parecidas: ' : 'Onde a contagem mais cai: ') . implode(' e ', array_column($p, 'titulo'))];
+        'titulo' => evTitulo($diag)];
 }

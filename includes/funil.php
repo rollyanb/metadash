@@ -11,6 +11,9 @@ const FUNIL_ETAPAS = [
     'compras'  => 'purchases',
 ];
 
+/** Objetivos da Meta que contam como campanha de vendas (os antigos inclusive). */
+const FUNIL_VENDAS = "'OUTCOME_SALES','CONVERSIONS','PRODUCT_CATALOG_SALES'";
+
 /** A migração já rodou nas duas tabelas? */
 function funilTemColunas($db): bool {
     try {
@@ -54,7 +57,7 @@ function funilTotais($db, string $de, string $ate, array $filtro): array {
     if (isset($filtro['evento'])) {
         $tabela = 'campaign_conversion_snapshots';
         // só campanhas de vendas: alcance e engajamento trazem cliques que não viram carrinho
-        $onde = "campaign_id IN (SELECT campaign_id FROM event_campaigns WHERE event_id = ? AND objective = 'OUTCOME_SALES')";
+        $onde = "campaign_id IN (SELECT campaign_id FROM event_campaigns WHERE event_id = ? AND objective IN (" . FUNIL_VENDAS . "))";
         $params[] = (int)$filtro['evento'];
     } else {
         $contas = array_values($filtro['contas'] ?? []);

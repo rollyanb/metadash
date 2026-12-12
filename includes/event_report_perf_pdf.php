@@ -79,11 +79,11 @@ class EventPerfPdf extends LocalReportPdf
         return [$h, $linhas];
     }
 
-    public function caixaPerda($y, array $p) {
+    public function caixaPerda($y, array $p, bool $parcial = false) {
         [$h, $linhas] = $this->medir($p);
         $this->box(17, $y, 176, $h, 4, EV_VERMELHO_F);
         $this->rule(17, $y + 3, 1.2, EV_VERMELHO, $h - 6);
-        $this->fit(23, $y + 7, 164, 'Onde a contagem mais cai: ' . $p['titulo'], 'bold', 12, EV_VERMELHO);
+        $this->fit(23, $y + 7, 164, evTitulo(['perdas' => [$p], 'parcial' => $parcial]), 'bold', 12, EV_VERMELHO);
         $yy = $y + 13;
         foreach ($linhas as $b) {
             $this->at(23, $yy, $b[0], 'bold', 9.2, self::TINTA); $yy += 4.8;
@@ -112,7 +112,7 @@ class EventPerfPdf extends LocalReportPdf
         $this->box(13, $y, 184, count($v) * $alt + ($caixa ? $caixa + 4 : 0) + 8, 5, self::FUNDO);
         $y += 4;
         foreach ($v as $i => $x) {
-            if ($i === $g) { $this->caixaPerda($y + 1, $perdas[0]); $y += $caixa + 4; }
+            if ($i === $g) { $this->caixaPerda($y + 1, $perdas[0], !empty($diag['parcial'])); $y += $caixa + 4; }
             $cor = in_array($i, $gs, true) ? EV_VERMELHO : self::AZUL;
             if ($larg[$i] === null) {
                 for ($d = 2; $d < $alt - 2; $d += 3.2) $this->rule($cx, $y + $d, .4, '#CDD3DC', 1.8);
@@ -215,9 +215,8 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
         $y += 32;
     }
     if ($diag['perdas']) {
-        $nomes = implode(' e ', array_column($diag['perdas'], 'titulo'));
         $pdf->box(13, $y, 184, 20, 4, EV_VERMELHO_F);
-        $pdf->fit(19, $y + 8.5, 172, (count($diag['perdas']) > 1 ? 'Quedas parecidas: ' : 'Onde a contagem mais cai: ') . $nomes, 'bold', 12, EV_VERMELHO);
+        $pdf->fit(19, $y + 8.5, 172, evTitulo($diag), 'bold', 12, EV_VERMELHO);
         $pdf->at(19, $y + 15, 'A explicação está junto do funil, nas próximas páginas.', '', 9, $C);
     }
 
@@ -233,7 +232,7 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
     }
     if (count($diag['perdas']) > 1) {
         $y = $pdf->topo('Quedas parecidas');
-        foreach ($diag['perdas'] as $p) $y = $pdf->caixaPerda($y, $p) + 6;
+        foreach ($diag['perdas'] as $p) $y = $pdf->caixaPerda($y, $p, !empty($diag['parcial'])) + 6;
     }
 
     if (!empty($opc['soFunil'])) return $pdf->Output('S');

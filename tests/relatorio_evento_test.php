@@ -56,16 +56,24 @@ vale('poucos dias', !eventDiagnostico([4200, 2900, 420, 180, 62], ['dias' => 2, 
 vale('pouco gasto', !eventDiagnostico([4200, 2900, 420, 180, 62], ['dias' => 5, 'gasto' => 49])['etapas']);
 vale('menos de 10 compras e checkouts', !eventDiagnostico([4200, 2900, 420, 9, 3], $base)['etapas']);
 $fora = eventDiagnostico([1000, 900, 100, 400, 50], $base);
-vale('etapa maior que a anterior sai do cálculo', !in_array(3, $fora['etapas']) && strpos(implode(' ', $fora['frases']), 'não segue o caminho') !== false);
+vale('etapa fora do caminho: nem chega nem sai', !array_intersect([2, 3], $fora['etapas']) && strpos(implode(' ', $fora['frases']), 'não segue o caminho') !== false);
+$z = eventDiagnostico([1000, 900, 0, 300, 100], $base);
+vale('carrinho zerado não acusa a página', !array_intersect([2, 3], $z['etapas']));
+vale('passagem descartada: título avisa', $fora['parcial'] && strpos(evTitulo($fora), '(entre as avaliadas)') !== false && strpos(implode(' ', $fora['frases']), 'fora do cálculo') !== false);
+vale('tudo avaliado: sem ressalva', !$anl['parcial'] && strpos(evTitulo($anl), 'avaliadas') === false);
 vale('anterior abaixo de 100 não conta', eventDiagnostico([99, 20, 15, 12, 11], $base)['etapas'] === []);
 foreach (['sem clique e página' => [null, null, 682, 289, 137], 'sem clique' => [null, 900, 682, 289, 137], 'sem página' => [2292, null, 682, 289, 137]] as $nome => $v) {
     $r = eventDiagnostico($v, $base);
     vale("$nome: dados incompletos, sem apontar", !$r['etapas'] && $r['frases'] === ['Dados incompletos neste período. Sem diagnóstico.']);
 }
-vale('bilheteria muito maior não afirma perda', eventDiagnostico([1000, 900, 800, 700, 50], $base + ['bilheteria' => 500])['etapas'] === []);
+$r = eventDiagnostico([1000, 900, 800, 700, 100], $base + ['bilheteria' => 500]);
+vale('ingressos lançados não descartam o pagamento, só viram nota', $r['etapas'] === [4] && strpos(end($r['perdas'][0]['blocos'][2][1]), '500 vendas lançadas') !== false
+    && strpos(json_encode($r, JSON_UNESCAPED_UNICODE), 'incompleta') === false);
 $sem = function ($car) { return ['v' => [1000, 900, $car, 100, 50], 'dias' => 7, 'gasto' => 500]; };
 $txt = function ($d) { return $d['perdas'][0]['blocos'][0][1][1]; };
 vale('abaixo do histórico', strpos($txt(eventDiagnostico([4200, 2900, 420, 180, 62], $base + ['semana' => $sem(200), 'anterior' => $sem(400)])), 'abaixo do seu histórico') !== false);
+vale('subiu muito é acima', strpos($txt(eventDiagnostico([4200, 2900, 420, 180, 62], $base + ['semana' => $sem(600), 'anterior' => $sem(300)])), 'acima do seu histórico') !== false);
+vale('janela com dia faltando não compara', strpos($txt(eventDiagnostico([4200, 2900, 420, 180, 62], $base + ['semana' => $sem(200) + [], 'anterior' => ['incompleto' => true] + $sem(400)])), 'Sem base') === 0);
 vale('parecido com o histórico', strpos($txt(eventDiagnostico([4200, 2900, 420, 180, 62], $base + ['semana' => $sem(390), 'anterior' => $sem(400)])), 'parecido') !== false);
 vale('texto não diz problema nem desistiram', !preg_match('/problema|ruim|desist|abaixo do normal/iu', json_encode($anl, JSON_UNESCAPED_UNICODE)));
 
@@ -114,6 +122,17 @@ $h = new BancoEvento;
 $h->execute("UPDATE event_campaigns SET status='PAUSED'");
 $h->execute("INSERT INTO campaign_snapshots VALUES ('c1','1',?,500,6,0,600,31000,510)", [date('Y-m-d')]);
 vale('hoje sem conversão ainda não é buraco', !evContexto($h, 1, '2026-12-01', date('Y-m-d'))['incompleto']);
+$ontem = date('Y-m-d', strtotime('-1 day'));
+$o = new BancoEvento;
+vale('ativa sem gasto ontem não é incompleto', !evContexto($o, 1, '2026-12-01', date('Y-m-d'))['incompleto']);
+$o->execute("INSERT INTO campaign_snapshots VALUES ('c1','1',?,500,6,0,600,31000,510)", [$ontem]);
+$o->execute("DELETE FROM campaign_conversion_snapshots WHERE snapshot_date=?", [$ontem]);
+vale('gasto ontem sem registro é incompleto', evContexto($o, 1, '2026-12-01', date('Y-m-d'))['incompleto']);
+foreach (['CONVERSIONS', 'PRODUCT_CATALOG_SALES'] as $obj) {
+    $x = new BancoEvento; $x->execute('UPDATE event_campaigns SET objective=?', [$obj]);
+    [$f, $dg] = evFunilEvento($x, 1, '2026-12-01', '2026-12-10');
+    vale("$obj conta como venda", $f['cliques'] === 4200 && $dg['etapas'] === [2]);
+}
 vale('dia com gasto sem registro: incompleto', evContexto($b, 1, '2026-12-01', '2026-12-10')['incompleto']);
 $amostra = renderEventPerfPdf($real, ['rodape' => 'AMOSTRA · dados fictícios']);
 vale('PDF do caminho real', strncmp($amostra, '%PDF', 4) === 0);

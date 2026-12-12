@@ -55,7 +55,7 @@ window.mdFunilAlturas = function (v) {
 };
 window.mdFunil = function (el, valores, opc) {
   opc = opc || {};
-  var E = [['Clique no link','tocou no anúncio'],['Abriu a página','a página carregou'],['Carrinho','escolheu o que comprar'],['Início do checkout','começou a pagar'],['Compra','pagamento feito']];
+  var E = [['Clique no link','cliques no anúncio'],['Abriu a página','carregamentos da página'],['Carrinho','adições ao carrinho'],['Início do checkout','inícios de pagamento'],['Compra','compras registradas']];
   var v = [0,1,3,4,5].map(function (i) { var x = valores && valores[i]; return (x === null || x === undefined || x === '') ? null : Number(x); });
   var int = function (x) { return x.toLocaleString('pt-BR'); };
   var pct = function (a, b) { return (a / b * 100).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + '%'; };
