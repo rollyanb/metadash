@@ -9,7 +9,7 @@ const EV_VERMELHO = '#B4442E', EV_VERMELHO_F = '#FBEDEA';
 class EventPerfPdf extends LocalReportPdf
 {
     function Footer() {
-        $this->at(13, 290, $this->meta['name'] . ' · ' . $this->meta['period'], '', 8, self::CINZA);
+        $this->fit(13, 290, 130, $this->rodape !== '' ? $this->rodape : $this->meta['name'] . ' · ' . $this->meta['period'], '', 8, self::CINZA);
         $this->at(147, 290, 'Página ' . $this->PageNo() . ' de {nb}', '', 8, self::CINZA, 'R', 50);
     }
 
@@ -141,8 +141,10 @@ class EventPerfPdf extends LocalReportPdf
     }
 }
 
-function renderEventPerfPdf(array $d): string {
+/** $opc: rodape (texto, usado nas amostras). */
+function renderEventPerfPdf(array $d, array $opc = []): string {
     $pdf = new EventPerfPdf($d);
+    $pdf->rodape = $opc['rodape'] ?? '';
     $m = $d['m']; $T = EventPerfPdf::TINTA; $C = EventPerfPdf::CINZA; $F = EventPerfPdf::FUNDO; $A = EventPerfPdf::AZUL;
     $L = EventPerfPdf::LINHA; $V = EventPerfPdf::VERDE;
     $v = evFunilCinco($d['funil'] ?? []);

@@ -51,5 +51,37 @@ vale('tela: funil com o gargalo', strpos($html, 'mdFunil(') !== false && strpos(
 $html = renderEventReportHtml($casos['compras']);
 vale('tela: sem diagnóstico não pinta e explica', strpos($html, '"gargalo"') === false && strpos($html, evSemDiagnostico([1, 1, 1, 1, 1])) !== false);
 
+// caminho real: banco → eventReportData → funil → PDF
+class BancoEvento {
+    private $p;
+    public function __construct() {
+        $this->p = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+        foreach (['CREATE TABLE ad_accounts (account_id TEXT, account_name TEXT, currency TEXT, sem_imposto_meta INT)',
+            'CREATE TABLE event_accounts (id INTEGER PRIMARY KEY, event_id INT, account_id TEXT)',
+            'CREATE TABLE event_campaigns (event_id INT, campaign_id TEXT, campaign_name TEXT, objective TEXT, status TEXT)',
+            'CREATE TABLE campaign_snapshots (campaign_id TEXT, account_id TEXT, snapshot_date TEXT, spend REAL, purchases INT, leads INT, revenue REAL, impressions INT, clicks INT)',
+            'CREATE TABLE campaign_conversion_snapshots (campaign_id TEXT, snapshot_date TEXT, views INT, add_to_cart INT, checkout INT, purchases INT, link_clicks INT, landing_views INT)',
+            'CREATE TABLE conversion_snapshots (link_clicks INT, landing_views INT)',
+            "INSERT INTO ad_accounts VALUES ('1','Conta Exemplo','BRL',0)",
+            "INSERT INTO event_accounts VALUES (1,1,'1')",
+            "INSERT INTO event_campaigns VALUES (1,'c1','Vendas · público aberto','OUTCOME_SALES','ACTIVE')"] as $sql) $this->p->exec($sql);
+        for ($i = 1; $i <= 10; $i++) {
+            $dia = sprintf('2026-12-%02d', $i);
+            $this->execute("INSERT INTO campaign_snapshots VALUES ('c1','1',?,500,6,0,600,31000,510)", [$dia]);
+            $this->execute("INSERT INTO campaign_conversion_snapshots VALUES ('c1',?,290,42,18,6,420,290)", [$dia]);
+        }
+    }
+    public function execute($s, $a = []) { $q = $this->p->prepare($s); $q->execute($a); return $q; }
+    public function fetch($s, $a = []) { return $this->execute($s, $a)->fetch(); }
+    public function fetchAll($s, $a = []) { return $this->execute($s, $a)->fetchAll(); }
+}
+$real = eventReportData(new BancoEvento, ['id' => 1, 'name' => 'Festa Exemplo', 'account_id' => '1', 'date_event' => '2026-12-20', 'budget' => 8000,
+    'status' => 'active', 'created_at' => '2026-12-01', 'date_campaign_start' => '2026-12-01', 'date_campaign_end' => '2026-12-10'], 'parcial', '2026-12-01', '2026-12-10');
+vale('funil do banco, no período', evFunilCinco($real['funil']) === [4200, 2900, 420, 180, 60]);
+vale('sem regra, diagnóstico null', $real['diagnostico'] === null);
+$amostra = renderEventPerfPdf($real, ['rodape' => 'AMOSTRA · dados fictícios']);
+vale('PDF do caminho real', strncmp($amostra, '%PDF', 4) === 0);
+if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/amostra.pdf', $amostra);
+
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);
