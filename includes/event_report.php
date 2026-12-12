@@ -5,6 +5,8 @@
 require_once __DIR__ . '/tax_helper.php';
 require_once __DIR__ . '/tax_accounts.php';
 require_once __DIR__ . '/report_theme.php';
+require_once __DIR__ . '/funil.php';
+require_once __DIR__ . '/event_diagnostico.php';
 
 function rMoney($v) { $v = (float)$v; return ($v < 0 ? '- ' : '') . 'R$ ' . number_format(abs($v), 2, ',', '.'); }
 function rInt($v)   { return number_format((float)$v, 0, ',', '.'); }
@@ -119,6 +121,11 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         'phases' => array_values($phases), 'campaignCount' => count($campaigns),
     ];
 
+    // Funil do evento no mesmo período. Sem a tabela de conversões, fica tudo "sem dado".
+    try { $d['funil'] = funilTotais($db, $start, $end, ['evento' => (int)$event['id']]); }
+    catch (Throwable $e) { $d['funil'] = array_fill_keys(array_keys(FUNIL_ETAPAS), null); }
+    $d['diagnostico'] = eventDiagnostico(evFunilCinco($d['funil']));
+
     // Números principais: cada um é [rótulo, valor, explicação, cor]
     $h = [['Investimento total', rMoney($tax['total_geral']), $sem ? 'Tráfego pago' : 'Tráfego pago + impostos da Meta', 'ink']];
     if ($hasRevenue) {
@@ -151,6 +158,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         ['Custo por compra / lead', 'Gasto em tráfego dividido pela quantidade de compras ou leads.'],
         ['Impressões e cliques', 'Quantas vezes os anúncios apareceram e quantas vezes foram clicados.'],
         ['CTR, CPC e CPM', 'Percentual de cliques, custo de cada clique e custo a cada mil impressões.'],
+        ['Funil', 'Conta eventos, não pessoas. A faixa nunca alarga; o número escrito é o real. "Sem dado" é o que ainda não foi coletado.'],
     ];
     return $d;
 }

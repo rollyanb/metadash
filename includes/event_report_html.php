@@ -1,6 +1,23 @@
 <?php
 // includes/event_report_html.php — versão em tela dos relatórios. Mesma paleta do PDF.
 require_once __DIR__ . '/report_theme.php';
+require_once __DIR__ . '/funil_view.php';
+require_once __DIR__ . '/event_diagnostico.php';
+
+/** Bloco do funil na tela, com as cores do tema claro do painel (o relatório não carrega o tema). */
+function rhFunil(array $d): string {
+    preg_match('/html\.theme-light\s*\{([^}]*)\}/', (string)file_get_contents(__DIR__ . '/theme.php'), $tema);
+    $opc = ['titulo' => 'Do anúncio até a compra', 'periodo' => $d['period']];
+    if (!empty($d['diagnostico'])) $opc['gargalo'] = $d['diagnostico'];
+    ob_start();
+    echo '<style>.fn-tema{' . ($tema[1] ?? '') . '}'
+        // as regras de lista do relatório não valem para a caixa do funil
+        . '.fn-diag ul{display:block;list-style:disc;margin:2px 0 0;padding:0 0 0 18px;border:0;color:inherit}</style><div class="fn-tema">';
+    funil_view(array_values($d['funil'] ?? []), $opc);
+    echo '</div>';
+    if (empty($d['diagnostico'])) echo '<p class="sub">' . h(evSemDiagnostico(evFunilCinco($d['funil'] ?? []))) . '</p>';
+    return ob_get_clean();
+}
 
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
@@ -159,6 +176,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
 function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     $m = $d['m']; $n = 0;
     $b = rhSection(++$n, 'Resumo executivo', 'Quanto foi investido e o que voltou no período.', '<div class="note">' . h($d['summary']) . '</div>' . rhCards($d['headline']));
+    $b .= rhSection(++$n, 'Funil', 'Do clique no anúncio até a compra.', rhFunil($d));
 
     $cartoes = [
         ['Gasto em tráfego', rMoney($m['spend']), 'Valor aplicado nos anúncios', 'ink'],
@@ -259,7 +277,8 @@ function sendReport(array $d, $kind, array $query) {
     header('Cache-Control: private, no-store');
     if ($format === 'pdf') {
         require_once __DIR__ . '/event_report_pdf.php';
-        $pdf = $kind === 'fin' ? renderFinancialReportPdf($d) : renderEventReportPdf($d);
+        if ($kind !== 'fin') require_once __DIR__ . '/event_report_perf_pdf.php';
+        $pdf = $kind === 'fin' ? renderFinancialReportPdf($d) : renderEventPerfPdf($d);
         header('Content-Type: application/pdf');
         header('Content-Disposition: ' . ($download ? 'attachment' : 'inline') . '; filename="' . $file . '.pdf"');
         header('Content-Length: ' . strlen($pdf));

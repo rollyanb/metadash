@@ -50,13 +50,13 @@ vale('coluna Faturamento na fase de vendas', strpos($v, 'Faturamento') !== false
 vale('valor por campanha e total da fase', strpos($v, rMoney(8100.50)) !== false && strpos($v, rMoney(2105.50)) !== false && strpos($v, rMoney(10206)) !== false);
 foreach (['Alcance', 'Engajamento'] as $f) vale("$f sem coluna nova", strpos($bloco($f), 'Faturamento') === false && strpos($bloco($f), 'Compras') === false);
 
-require_once __DIR__ . '/../includes/event_report_pdf.php';
+require_once __DIR__ . '/../includes/event_report_perf_pdf.php';
 if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/index.html', $html);
-    file_put_contents($argv[2] . '/relatorio.pdf', renderEventReportPdf($d));
+    file_put_contents($argv[2] . '/relatorio.pdf', renderEventPerfPdf($d));
 }
-$fonte = file_get_contents(__DIR__ . '/../includes/event_report_pdf.php');
-vale('PDF tem coluna e valor de faturamento', strpos($fonte, "['Faturamento',23,'R']") !== false && strpos($fonte, "rInt(\$x['purchases']), rMoney(\$x['revenue'])") !== false);
+$fonte = file_get_contents(__DIR__ . '/../includes/event_report_perf_pdf.php');
+vale('PDF tem coluna e valor de faturamento', strpos($fonte, "['Faturamento', 22, 'R']") !== false && strpos($fonte, "lrInt(\$x['purchases']), rMoney(\$x['revenue'])") !== false);
 
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

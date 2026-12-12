@@ -29,6 +29,8 @@ function funil_view_assets(): void {
 .fn-num span{display:block;font-size:11.5px;color:var(--mt);line-height:1.35}
 .fn-svg{position:absolute;left:0;width:100%;pointer-events:none;z-index:1}.fn-svg path{fill:var(--ac)}.fn-svg line{stroke:var(--bd2);stroke-width:1.5;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
 .fn-v{display:none}
+.fn-svg path.garg{fill:var(--rd)}.fn-pill.garg{background:var(--rd);border-color:var(--rd);color:var(--sf)}
+.fn-diag{margin:16px 0 0;border-left:4px solid var(--rd);border-radius:10px;background:var(--s2);padding:14px 16px;font-size:13px;line-height:1.5}.fn-diag h4{margin:0 0 6px;font-size:14px;color:var(--rd)}.fn-diag strong{display:block;margin-top:8px}.fn-diag ul{margin:2px 0 0;padding-left:18px}
 .fn-pe{margin:16px 0 0;font-size:12px;color:var(--mt);line-height:1.5}.fn-pe b{color:var(--tx)}
 @container (max-width:680px){
   .fn-corpo{grid-template-columns:104px 1fr;grid-template-rows:repeat(5,84px);column-gap:14px}
@@ -60,6 +62,8 @@ window.mdFunil = function (el, valores, opc) {
   var conhecidos = v.filter(function (x) { return x !== null; });
   var max = Math.max.apply(null, conhecidos.concat([0]));
   var h = window.mdFunilAlturas(v);
+  // gargalo: {etapa: índice 1..4 das cinco, blocos: [[título, [frases]]]}; quem escolhe a etapa é o PHP.
+  var G = opc.gargalo || null, g = G && v[G.etapa] !== null && v[G.etapa - 1] > 0 ? G.etapa : -1;
   function faixa(vert) {
     var P = function (a, c) { return vert ? (50 + c) + ' ' + a : a + ' ' + (50 + c); }, s = '';
     for (var i = 0; i < 5; i++) {
@@ -67,7 +71,7 @@ window.mdFunil = function (el, valores, opc) {
       if (!max) continue;
       var a = i*100, m = a+50, b = a+100, t = h[i]/2;
       var ant = i > 0 && h[i-1] !== null ? (h[i-1] + h[i]) / 4 : t, prox = i < 4 && h[i+1] !== null ? (h[i+1] + h[i]) / 4 : t;
-      s += '<path d="M' + P(a,-ant) + 'C' + P(a+22,-ant) + ' ' + P(m-25,-t) + ' ' + P(m,-t) + 'C' + P(m+25,-t) + ' ' + P(b-22,-prox) + ' ' + P(b,-prox)
+      s += '<path' + (i === g ? ' class="garg"' : '') + ' d="M' + P(a,-ant) + 'C' + P(a+22,-ant) + ' ' + P(m-25,-t) + ' ' + P(m,-t) + 'C' + P(m+25,-t) + ' ' + P(b-22,-prox) + ' ' + P(b,-prox)
          + 'L' + P(b,prox) + 'C' + P(b-22,prox) + ' ' + P(m+25,t) + ' ' + P(m,t) + 'C' + P(m-25,t) + ' ' + P(a+22,ant) + ' ' + P(a,ant) + 'Z"/>';
     }
     if (conhecidos.length === 5 && !max) s = '<line ' + (vert ? 'x1="50" x2="50" y1="8" y2="492"' : 'y1="50" y2="50" x1="8" x2="492"') + '/>';
@@ -76,7 +80,7 @@ window.mdFunil = function (el, valores, opc) {
   var cols = E.map(function (e, i) {
     var x = v[i], ant = i ? v[i-1] : null, pill = '', frase = e[1];
     if (x === null) { pill = '<span class="fn-pill sem">sem dado</span>'; frase = 'ainda não coletado'; }
-    else if (i && ant !== null && ant > 0) { pill = '<span class="fn-pill">' + pct(x, ant) + '</span>'; }
+    else if (i && ant !== null && ant > 0) { pill = '<span class="fn-pill' + (i === g ? ' garg' : '') + '">' + pct(x, ant) + '</span>'; }
     else if (!i && x > 0) { pill = '<span class="fn-pill">início</span>'; }
     else { pill = '<span class="fn-pill sem">—</span>'; }
     return '<div class="fn-et" role="listitem"><div class="fn-meio">' + pill + '</div><div class="fn-info"><div class="fn-nome">' + e[0] + '</div><div class="fn-num' + (x === null ? ' sem' : '') + '"><b>' + (x === null ? 'sem dado' : int(x)) + '</b><span>' + frase + '</span></div></div></div>';
@@ -92,6 +96,13 @@ window.mdFunil = function (el, valores, opc) {
   el.innerHTML = '<h3></h3><p class="fn-sub"></p><div class="fn-corpo" role="list">' + faixa(false) + faixa(true) + cols + '</div><p class="fn-pe">' + pe + '</p>';
   el.querySelector('h3').textContent = opc.titulo || 'Funil de vendas';
   el.querySelector('.fn-sub').textContent = opc.periodo || '';
+  if (g > 0) {
+    var no = function (tag, txt, pai) { var n = document.createElement(tag); if (txt) n.textContent = txt; pai.appendChild(n); return n; };
+    var d = document.createElement('div'); d.className = 'fn-diag';
+    no('h4', 'Aqui está a maior perda: ' + E[g - 1][0] + ' → ' + E[g][0], d);
+    (G.blocos || []).forEach(function (b) { no('strong', b[0], d); var ul = no('ul', '', d); b[1].forEach(function (f) { no('li', f, ul); }); });
+    el.insertBefore(d, el.querySelector('.fn-pe'));
+  }
   // alinha a faixa horizontal com a linha do meio
   var m = el.querySelector('.fn-meio'), svg = el.querySelector('.fn-h'); svg.style.top = m.offsetTop + 'px'; svg.style.height = m.offsetHeight + 'px';
 };

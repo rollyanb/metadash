@@ -127,8 +127,8 @@ vale('settings barra não admin antes de gravar', strpos($s, "if (Auth::getRole(
 vale('sync de contas não apaga a marcação', strpos(file_get_contents(__DIR__ . '/../includes/sync_service.php'), 'sem_imposto_meta') === false);
 
 if (($argv[1] ?? '') === 'gravar') {
-    require_once __DIR__ . '/../includes/event_report_pdf.php';
-    file_put_contents($argv[2] . '/interno.pdf', renderEventReportPdf($d));
+    require_once __DIR__ . '/../includes/event_report_perf_pdf.php';
+    file_put_contents($argv[2] . '/interno.pdf', renderEventPerfPdf($d));
     file_put_contents($argv[2] . '/cliente.pdf', renderClientReportPdf($c));
 }
 echo "$ok passou, $falhou falhou\n";
