@@ -395,16 +395,17 @@ function renderEventReportPdf(array $d) {
                 $pdf->at(100, $y + 4.8, count($p['campaigns']) . ' campanha(s) · gasto ' . rMoney($s['spend']) . ' · ' . rInt($s['impressions']) . ' impressões', '', 7.4, 'muted', 'R', 96);
                 $pdf->SetY($y + 8);
             };
-            $cols = [['Gasto',23,'R'],['Cliques',15,'R'],['CTR',14,'R']];
-            if (!($hasP && $hasL)) $cols[] = ['CPC',17,'R'];
-            if ($hasP) array_push($cols, ['Compras',15,'R'], ['Custo/compra',21,'R'], ['ROAS',14,'R']);
-            if ($hasL) array_push($cols, ['Leads',13,'R'], ['Custo/lead',18,'R']);
+            // com compras entra o Faturamento: as outras colunas encolhem para o nome não sumir
+            $cols = [['Gasto',$hasP?21:23,'R'],['Cliques',$hasP?13:15,'R'],['CTR',$hasP?12:14,'R']];
+            if (!($hasP && $hasL)) $cols[] = ['CPC',$hasP?15:17,'R'];
+            if ($hasP) array_push($cols, ['Compras',14,'R'], ['Faturamento',23,'R'], ['Custo/compra',20,'R'], ['ROAS',13,'R']);
+            if ($hasL) array_push($cols, ['Leads',$hasP?11:13,'R'], ['Custo/lead',$hasP?17:18,'R']);
             array_unshift($cols, ['Campanha', 182 - array_sum(array_column($cols, 1)), 'L']);
             $rows = [];
             $line = function ($name, $x) use ($hasP, $hasL) {
                 $c = [$name, rMoney($x['spend']), rInt($x['clicks']), rPct($x['ctr'])];
                 if (!($hasP && $hasL)) $c[] = $x['clicks'] ? rMoney($x['cpc']) : '—';
-                if ($hasP) array_push($c, rInt($x['purchases']), $x['purchases'] ? rMoney($x['cpa']) : '—', $x['revenue'] > 0 ? rX($x['roas']) : '—');
+                if ($hasP) array_push($c, rInt($x['purchases']), rMoney($x['revenue']), $x['purchases'] ? rMoney($x['cpa']) : '—', $x['revenue'] > 0 ? rX($x['roas']) : '—');
                 if ($hasL) array_push($c, rInt($x['leads']), $x['leads'] ? rMoney($x['cpl']) : '—');
                 return $c;
             };

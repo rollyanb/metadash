@@ -211,11 +211,11 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
         foreach ($d['phases'] as $p) {
             $s = $p['m']; $hasP = $s['purchases'] > 0; $hasL = $s['leads'] > 0;
             $cols = ['Campanha','Gasto','Cliques','CTR','CPC'];
-            if ($hasP) array_push($cols, 'Compras', 'Custo/compra', 'ROAS');
+            if ($hasP) array_push($cols, 'Compras', 'Faturamento', 'Custo/compra', 'ROAS');
             if ($hasL) array_push($cols, 'Leads', 'Custo/lead');
             $line = function ($name, $y) use ($hasP, $hasL) {
                 $c = [$name, rMoney($y['spend']), rInt($y['clicks']), rPct($y['ctr']), $y['clicks'] ? rMoney($y['cpc']) : '—'];
-                if ($hasP) array_push($c, rInt($y['purchases']), $y['purchases'] ? rMoney($y['cpa']) : '—', $y['revenue'] > 0 ? rX($y['roas']) : '—');
+                if ($hasP) array_push($c, rInt($y['purchases']), rMoney($y['revenue']), $y['purchases'] ? rMoney($y['cpa']) : '—', $y['revenue'] > 0 ? rX($y['roas']) : '—');
                 if ($hasL) array_push($c, rInt($y['leads']), $y['leads'] ? rMoney($y['cpl']) : '—');
                 return $c;
             };
