@@ -16,8 +16,6 @@ function rhFunil(array $d): string {
         . '.fn-diag ul{display:block;list-style:disc;margin:2px 0 0;padding:0 0 0 18px;border:0;color:inherit}</style><div class="fn-tema">';
     funil_view(array_values($d['funil'] ?? []), $opc);
     echo '</div>';
-    $v = evFunilCinco($d['funil'] ?? []);
-    if ($v[0] > 0 && $v[4] !== null) echo '<p class="sub"><b>Do clique à compra: ' . number_format($v[4] / $v[0] * 100, 1, ',', '.') . '%.</b></p>';
     foreach ($diag['frases'] ?? [] as $f) echo '<p class="sub">' . h($f) . '</p>';
     return ob_get_clean();
 }
