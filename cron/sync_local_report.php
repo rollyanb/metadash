@@ -12,6 +12,7 @@ require_once $base . '/includes/fx.php';
 require_once $base . '/includes/local_report_sync.php';
 require_once $base . '/includes/local_periodo.php';
 require_once $base . '/includes/local_followers.php';
+require_once $base . '/includes/local_report_extra.php';
 
 $db = Database::getInstance();
 if (!lrTabelasProntas($db)) { echo "Relatório mensal: falta rodar a migração 2026-12-12_relatorio_mensal.sql\n"; exit; }
@@ -45,6 +46,15 @@ foreach ($contas as $c) {
         $falhas = [];
         $linhas += lrSincronizarConta($db, 'lrMetaGet', $brl, $api, $token, $id, $desde, date('Y-m-d'), $meses, $falhas);
         foreach ($falhas as $f) $erros[] = $id . ' ' . mb_substr($f, 0, 150);
+        if (lrTemExtra($db)) foreach ($meses as $mes) {
+            if ($mes . '-01' > date('Y-m-d')) continue;
+            // Mês fechado: inteiro. Mês em andamento: até ontem, como o relatório parcial.
+            $fim = min(date('Y-m-t', strtotime($mes . '-01')), date('Y-m-d', strtotime('-1 day')));
+            if ($fim < $mes . '-01') continue;
+            $falhas = [];
+            lrColetarExtra($db, 'lrMetaGet', $brl, $api, $token, $id, $mes, $fim, $falhas);
+            foreach ($falhas as $f) $erros[] = $id . ' ' . $mes . ' ' . mb_substr($f, 0, 150);
+        }
     } catch (Throwable $e) {
         $erros[] = $id . ': ' . mb_substr(lrSemToken($e->getMessage()), 0, 150);
     }

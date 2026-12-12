@@ -6,6 +6,7 @@ date_default_timezone_set('America/Sao_Paulo');   // telas e tarefas do relatór
 
 require_once __DIR__ . '/tax_accounts.php';
 require_once __DIR__ . '/local_periodo.php';
+require_once __DIR__ . '/local_report_extra.php';
 
 const LR_MESES = [1=>'janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const LR_CANAIS = ['whatsapp'=>'WhatsApp', 'direct'=>'Direct do Instagram', 'messenger'=>'Messenger', 'varios'=>'Vários canais'];
@@ -240,6 +241,8 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
             }
         }
     }
+
+    if (!$per && $d['cambio_ok']) $d['extra'] = lrLerExtra($db, $contas, $mes, $d['ate_data']);
 
     // O que não dá para mostrar, dito pelo nome.
     $mesmos = $parcial ? ' nos mesmos dias' : '';

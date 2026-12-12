@@ -5,7 +5,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 date_default_timezone_set('America/Sao_Paulo');
 require __DIR__ . '/../includes/local_report_mail.php';
 require __DIR__ . '/../includes/local_report_pdf.php';
-require __DIR__ . '/../includes/local_report_sync.php';
+require_once __DIR__ . '/../includes/local_report_sync.php';
 require __DIR__ . '/local_report_ficticio.php';
 $ok = 0; $falhou = 0;
 function vale($nome, $c) { global $ok, $falhou; if ($c) $ok++; else { $falhou++; echo "FALHOU: $nome\n"; } }

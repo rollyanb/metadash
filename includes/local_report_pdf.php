@@ -2,6 +2,7 @@
 // includes/local_report_pdf.php — PDF mensal do negócio local (desenho "amostra 3").
 require_once __DIR__ . '/event_report_pdf.php';
 require_once __DIR__ . '/local_report_data.php';
+require_once __DIR__ . '/local_report_extra.php';
 
 /** Baixa a imagem do anúncio (só dos servidores da Meta) e devolve um JPG temporário, ou null. */
 function lrBaixarImagem(?string $url): ?string {
@@ -54,6 +55,9 @@ function lrInt($v) { return number_format((int)$v, 0, ',', '.'); }
 
 /** $opc: rodape (texto). $d['anuncios'][i]['thumb_file'] é opcional. */
 function renderLocalReportPdf(array $d, array $opc = []): string {
+    $extras = $d['tem_dados'] ? lrPaginasExtra($d['extra'] ?? null) : [];
+    // Cada número aparece uma vez só: com o funil de vídeo nas páginas novas, o resumo dele sai da página 2.
+    foreach ($extras['Quanto foi visto'] ?? [] as $b) if ($b[0] === 'barras') $d['video'] = null;
     $temExtra = [];
     if ($d['alcance'] !== null) $temExtra[] = [lrInt($d['alcance']), 'pessoas viram seus anúncios', lrDiferenca($d['alcance'], $d['alcance_ant'], !empty($d['parcial']) ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior'])];
     if ($d['interacoes'] !== null) $temExtra[] = [lrInt($d['interacoes']), 'curtidas, comentários, envios e salvos', lrDiferenca($d['interacoes'], $d['interacoes_ant'])];
@@ -76,7 +80,13 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     $titulo = ($livre ? 'Relatório do período' : 'Relatório de ' . $d['mes_nome']) . ($parcial ? ' (parcial)' : '');
     $quando = $livre ? $intervalo : $d['mes_nome'] . ' de ' . $d['ano'];
     $mesmoPeriodo = $livre ? ' que no período anterior' : ($parcial ? ' que de 1 a ' . $d['ate_ant'] . ' de ' . $d['mes_anterior'] : ' que em ' . $d['mes_anterior']);
-    $pdf = new LocalReportPdf(['typeLabel' => $titulo, 'name' => $d['nome'], 'mes' => $quando . ($parcial ? ' · parcial' : ''), 'paginas' => $duas ? 2 : 1]);
+    $pdf = new LocalReportPdf(['typeLabel' => $titulo, 'name' => $d['nome'], 'mes' => $quando . ($parcial ? ' · parcial' : ''), 'paginas' => ($duas ? 2 : 1)]);
+    $contar = function (array $pags) {     // blocos que não cabem abrem continuação: mede desenhando à parte
+        $p = new LocalReportPdf(['typeLabel' => '', 'name' => '', 'mes' => '', 'paginas' => 0]);
+        lrDesenharExtra($p, $pags, '');
+        return $p->PageNo();
+    };
+    if ($extras) $pdf->meta['paginas'] += $contar($extras);
     $pdf->rodape = $opc['rodape'] ?? '';
     $pdf->AddPage();
     $A = LocalReportPdf::AZUL; $T = LocalReportPdf::TINTA; $C = LocalReportPdf::CINZA; $F = LocalReportPdf::FUNDO;
@@ -178,7 +188,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     }
     if ($livre && !empty($d['desde']) && $d['desde'] > $d['de']) $d['sem_dado'][] = 'dias antes de ' . lrBr($d['desde']) . ' (há dados desde então)';
     if (!empty($d['sem_dado'])) $pdf->para(13, 277, 184, 'Sem dado neste período: ' . implode(', ', $d['sem_dado']) . '.', 8.5, $C, 3.8);
-    if (!$duas) return $pdf->Output('S');
+    if (!$duas) { lrDesenharExtra($pdf, $extras, $d['nome'] . ' · ' . $quando); return $pdf->Output('S'); }
 
     // ── página 2: por quê e o que vem ──
     $pdf->AddPage();
@@ -242,6 +252,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
             if ($e[2] !== '') $pdf->para($x, $yy + .5, $w, $e[2], 8, $C, 3.6);
         }
     }
+    if ($extras) lrDesenharExtra($pdf, $extras, $d['nome'] . ' · ' . $quando);
     return $pdf->Output('S');
 }
 
