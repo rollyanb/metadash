@@ -50,8 +50,9 @@ $db2 = new Banco; $roda($db2, $meta('instagram_profile_follow_v2'), $igual);
 vale('sem o campo de seguidores: grava o resto e deixa vazio', $db2->fetchAll('SELECT * FROM local_ad_daily')[0]['ig_follows'] === null);
 $db3 = new Banco; $roda($db3, $meta(), function ($v) { return $v * 5; });
 vale('gasto convertido para reais', $db3->fetchAll('SELECT spend FROM local_ad_daily')[0]['spend'] == 50);
-try { $roda($db, $meta('level=ad'), $igual); $subiu = false; } catch (RuntimeException $e) { $subiu = true; }
-vale('erro da Meta não apaga o que existe', $subiu && count($db->fetchAll('SELECT * FROM local_ad_daily')) === 1);
+$erros = [];
+lrSincronizarConta($db, $meta('level=ad'), $igual, 'https://g', 'T', 'act_1', '2026-10-01', '2026-11-30', ['2026-11'], $erros);
+vale('erro da Meta não apaga o que existe', count($erros) === 2 && count($db->fetchAll('SELECT * FROM local_ad_daily')) === 1);
 $roda($db, function () { return ['data' => []]; }, $igual);
 vale('resposta vazia não apaga', count($db->fetchAll('SELECT * FROM local_ad_daily')) === 1 && count($db->fetchAll('SELECT * FROM local_month_reach')) === 1);
 vale('destinos', lrDestino('MESSAGING_INSTAGRAM_DIRECT_WHATSAPP') === 'varios' && lrDestino('MESSENGER') === 'messenger' && lrDestino('WEBSITE') === null);
@@ -67,5 +68,30 @@ vale('resposta vazia não apaga alcance', $dbz->fetchAll("SELECT reach FROM loca
 $dbz->execute('CREATE TABLE system_settings (`key` TEXT, `value` TEXT)'); $dbz->execute('CREATE TABLE fx_rates (currency TEXT, rate_date TEXT, rate REAL)');
 $dbz->execute("INSERT INTO fx_rates VALUES ('USD','2026-11-03',5.1)");
 vale('cotação real só a do dia', lrCotacaoReal($dbz, 'USD', '2026-11-03') && !lrCotacaoReal($dbz, 'USD', '2026-11-04'));
+// Mês a mês, o mais recente primeiro; um mês ou um pedido com erro não perde os outros.
+$pedidos = [];
+$porMes = function ($u) use (&$pedidos, $dia) {
+    $u = urldecode($u);
+    if (strpos($u, 'ids=') !== false) return ['error' => ['message' => 'falha em https://g/?access_token=SEGREDO&x=1']];
+    preg_match('/"since":"([\d-]+)","until":"([\d-]+)"/', $u, $m);
+    if (strpos($u, 'level=account') !== false) return ['data' => [['reach' => '1']]];
+    if (strpos($u, 'follow') !== false) return ['data' => []];
+    $pedidos[] = $m[1] . ' ' . $m[2];
+    if ($m[1] === '2026-11-01') return ['error' => ['message' => 'timeout']];
+    return ['data' => [['date_start' => $m[1]] + $dia]];
+};
+$db4 = new Banco; $erros = [];
+$n = lrSincronizarConta($db4, $porMes, $igual, 'https://g', 'SEGREDO', 'act_1', '2026-10-01', '2026-12-12', ['2026-11', '2026-12'], $erros);
+vale('um pedido por mês, do mais recente', $pedidos === ['2026-12-01 2026-12-12', '2026-11-01 2026-11-30', '2026-10-01 2026-10-31']);
+vale('mês com erro não perde os outros nem o alcance', $n === 2 && count($db4->fetchAll('SELECT * FROM local_ad_daily')) === 2 && count($db4->fetchAll('SELECT * FROM local_month_reach')) === 0);   // todos com alguma falha: nenhum vira "completo"
+vale('falha nos dados do anúncio mantém os dias', count($erros) === 3);
+vale('token nunca aparece nos erros', strpos(implode(' ', $erros), 'SEGREDO') === false);
+$db5 = new Banco;
+lrSincronizarConta($db5, $meta('"since":"2026-10-01"'), $igual, 'https://g', 'T', 'act_1', '2026-10-01', '2026-11-30', ['2026-10', '2026-11'], $erros);
+vale('só o mês que falhou fica sem marca de completo', array_column($db5->fetchAll('SELECT month FROM local_month_reach'), 'month') === ['2026-11']);
+$cron = file_get_contents(__DIR__ . '/../cron/sync_local_report.php');
+vale('cron usa a chamada com token na URL', strpos($cron, "'lrMetaGet'") !== false && strpos($cron, 'metaGet($u') === false);
+$r = lrMetaGet('http://127.0.0.1:1/?access_token=SEGREDO', 2);
+vale('erro de rede sem URL nem token', isset($r['error']) && strpos($r['error']['message'], 'SEGREDO') === false);
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

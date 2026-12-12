@@ -33,9 +33,11 @@ foreach ($contas as $c) {
         return [$valor, lrCotacaoReal($db, $moeda, $data)];
     };
     try {
-        $linhas += lrSincronizarConta($db, function ($u) { return metaGet($u, 45); }, $brl, $api, $token, $id, $desde, date('Y-m-d'), $meses);
+        $falhas = [];
+        $linhas += lrSincronizarConta($db, 'lrMetaGet', $brl, $api, $token, $id, $desde, date('Y-m-d'), $meses, $falhas);
+        foreach ($falhas as $f) $erros[] = $id . ' ' . mb_substr($f, 0, 150);
     } catch (Throwable $e) {
-        $erros[] = $id . ': ' . mb_substr(preg_replace('/access_token=[^&\s]+/', 'access_token=***', $e->getMessage()), 0, 150);
+        $erros[] = $id . ': ' . mb_substr(lrSemToken($e->getMessage()), 0, 150);
     }
     usleep(400000);
 }
