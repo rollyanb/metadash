@@ -195,17 +195,7 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
     $yn = 32;
     foreach (array_slice($pdf->lines($d['name'], 184, '', 15), 0, 2) as $l) { $pdf->at(13, $yn, $l, '', 15, '#FFFFFF'); $yn += 6.5; }
 
-    if ($d['hasRevenue']) {
-        $grande = $m['purchases']; $usado = 'Faturamento';
-        $f1 = $m['purchases'] == 1 ? 'compra veio dos seus anúncios' : 'compras vieram dos seus anúncios';
-        $f2 = 'somando ' . rMoney($m['revenue']) . ' em faturamento';
-    } elseif ($m['leads'] > 0) {
-        $grande = $m['leads']; $usado = 'Leads';
-        $f1 = $m['leads'] == 1 ? 'cadastro veio dos seus anúncios' : 'cadastros vieram dos seus anúncios'; $f2 = '';
-    } else {
-        $grande = $m['impressions']; $usado = 'Impressões';
-        $f1 = $grande == 1 ? 'vez seus anúncios apareceram' : 'vezes seus anúncios apareceram'; $f2 = '';
-    }
+    list($grande, $f1, $f2, $usado) = evFraseGrande($d);
     $pdf->fit(13, 74, 184, lrInt($grande), 'bold', 112, '#FFFFFF');
     $pdf->fit(13, 87, 184, $f1, 'bold', 19, '#FFFFFF');
     if ($f2 !== '') $pdf->fit(13, 96, 184, $f2, 'bold', 19, '#FFFFFF');

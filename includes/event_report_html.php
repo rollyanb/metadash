@@ -16,6 +16,8 @@ function rhFunil(array $d): string {
         . '.fn-diag ul{display:block;list-style:disc;margin:2px 0 0;padding:0 0 0 18px;border:0;color:inherit}</style><div class="fn-tema">';
     funil_view(array_values($d['funil'] ?? []), $opc);
     echo '</div>';
+    $v = evFunilCinco($d['funil'] ?? []);
+    if ($v[0] > 0 && $v[4] !== null) echo '<p class="sub"><b>Do clique à compra: ' . number_format($v[4] / $v[0] * 100, 1, ',', '.') . '%.</b></p>';
     foreach ($diag['frases'] ?? [] as $f) echo '<p class="sub">' . h($f) . '</p>';
     return ob_get_clean();
 }
@@ -176,7 +178,10 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
 
 function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     $m = $d['m']; $n = 0;
-    $b = rhSection(++$n, 'Resumo executivo', 'Quanto foi investido e o que voltou no período.', '<div class="note">' . h($d['summary']) . '</div>' . rhCards($d['headline']));
+    list($grande, $f1, $f2) = evFraseGrande($d);
+    $abre = '<div class="note"><b style="display:block;font-size:22px;line-height:1.3">' . h(rInt($grande) . ' ' . $f1 . ($f2 !== '' ? ', ' . $f2 : '') . '.') . '</b>' . h($d['summary']) . '</div>';
+    if (!empty($d['diagnostico']['perdas'])) $abre .= '<div class="note" style="border-color:#dc2626"><b class="c-alert">' . h(evTitulo($d['diagnostico'])) . '</b><br>A explicação está junto do funil, logo abaixo.</div>';
+    $b = rhSection(++$n, 'Resumo executivo', 'Quanto foi investido e o que voltou no período.', $abre . rhCards($d['headline']));
     $b .= rhSection(++$n, 'Funil', 'Do clique no anúncio até a compra.', rhFunil($d));
 
     $semImp = semQuadroImposto($d['tax']);

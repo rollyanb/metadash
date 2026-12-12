@@ -158,6 +158,15 @@ function evFunilEvento($db, int $eventId, string $de, string $ate): array {
     }
 }
 
+/** Frase de abertura do relatório (capa do PDF e topo do HTML): [número, frase, complemento, rótulo já usado]. */
+function evFraseGrande(array $d): array {
+    $m = $d['m'];
+    if ($d['hasRevenue']) return [$m['purchases'], $m['purchases'] == 1 ? 'compra veio dos seus anúncios' : 'compras vieram dos seus anúncios',
+        'somando ' . rMoney($m['revenue']) . ' em faturamento', 'Faturamento'];
+    if ($m['leads'] > 0) return [$m['leads'], $m['leads'] == 1 ? 'cadastro veio dos seus anúncios' : 'cadastros vieram dos seus anúncios', '', 'Leads'];
+    return [$m['impressions'], $m['impressions'] == 1 ? 'vez seus anúncios apareceram' : 'vezes seus anúncios apareceram', '', 'Impressões'];
+}
+
 function evTitulo(array $diag): string {
     $p = $diag['perdas'];
     $t = count($p) > 1 ? 'Quedas parecidas' : 'Onde a contagem mais cai';
