@@ -2,6 +2,8 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/funil.php';
+require_once __DIR__ . '/includes/funil_view.php';
 
 Auth::requireLogin();
 
@@ -30,6 +32,12 @@ $accounts = $db->fetchAll("
     WHERE 1=1 {$accountWhere}
     ORDER BY spend_30d DESC
 ", $accountParams);
+
+// Funil de uma conta: só se ela estiver na lista acima, que já respeita a permissão.
+$periodos = ['hoje' => ['Hoje', 0, 0], 'ontem' => ['Ontem', 1, 1], '7d' => ['7 dias', 6, 0], '30d' => ['30 dias', 29, 0]];
+$p = isset($periodos[$_GET['p'] ?? '']) ? $_GET['p'] : 'hoje';
+$contaFunil = null;
+foreach ($accounts as $a) if ((string)$a['account_id'] === (string)($_GET['conta'] ?? '')) $contaFunil = $a;
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR" class="<?= getThemeClass() ?>">
@@ -179,6 +187,20 @@ $accounts = $db->fetchAll("
   <h1 class="page-title">Contas de Anúncio</h1>
   <p class="page-sub"><?= count($accounts) ?> conta(s) cadastradas — gastos nos últimos 30 e 7 dias</p>
 
+  <?php if ($contaFunil): ?>
+  <div id="funil" style="margin-bottom:24px">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      <?php foreach ($periodos as $k => $v): ?>
+      <a class="btn btn-sm <?= $k === $p ? 'btn-p' : 'btn-o' ?>" href="?conta=<?= urlencode($contaFunil['account_id']) ?>&amp;p=<?= $k ?>"><?= $v[0] ?></a>
+      <?php endforeach; ?>
+      <a class="btn btn-sm btn-o" href="accounts.php">Fechar</a>
+    </div>
+    <?php funil_view(array_values(funilTotais($db, date('Y-m-d', strtotime('-' . $periodos[$p][1] . ' days')),
+        date('Y-m-d', strtotime('-' . $periodos[$p][2] . ' days')), ['contas' => [$contaFunil['account_id']]])),
+        ['titulo' => 'Funil de vendas · ' . $contaFunil['account_name'], 'periodo' => $periodos[$p][0]]); ?>
+  </div>
+  <?php endif; ?>
+
   <?php if (empty($accounts)): ?>
   <div class="empty-state">
     <div class="ico">📭</div>
@@ -224,6 +246,9 @@ $accounts = $db->fetchAll("
         🕐 Sync: <?= $acc['last_sync'] ? date('d/m/Y H:i', strtotime($acc['last_sync'])) : 'Nunca' ?>
         · <?= htmlspecialchars($acc['currency'] ?? 'BRL') ?>
       </div>
+      <?php if ($plat === 'meta'): ?>
+      <a class="btn btn-sm btn-o" style="margin-top:12px" href="?conta=<?= urlencode($acc['account_id']) ?>">Ver funil</a>
+      <?php endif; ?>
     </div>
     <?php endforeach; ?>
   </div>

@@ -44,6 +44,11 @@ $db->execute("INSERT INTO event_campaigns VALUES (1,'c1'),(1,'c1'),(2,'c2')");
 funilGravar($db, true, 'c1', $dia('2026-12-01', 40, 25));
 vale('evento: só as campanhas dele, sem duplicar', funilTotais($db, '2026-12-01', '2026-12-01', ['evento' => 1]) === ['cliques' => 40, 'pagina' => 25, 'conteudo' => 20, 'carrinho' => 4, 'checkout' => 3, 'compras' => 1]);
 
+$db->execute('CREATE TABLE ad_accounts (account_id TEXT, status TEXT)');
+$db->execute("INSERT INTO ad_accounts VALUES ('a','ACTIVE'),('b','ACTIVE'),('x','inactive')");
+vale('admin: todas menos as inativas', funilContas($db, null) === ['a', 'b']);
+vale('usuário: só as permitidas', funilContas($db, ['b', 'x', 'z']) === ['b'] && funilContas($db, []) === []);
+
 $velho = new Banco(false);
 $velho->execute("INSERT INTO conversion_snapshots (account_id,snapshot_date,views) VALUES ('a','2026-12-01',5)");
 $v = funilTotais($velho, '2026-12-01', '2026-12-01', ['contas' => ['a']]);

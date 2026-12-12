@@ -174,6 +174,7 @@ $currentPage = 'events';
 require __DIR__ . '/includes/sidebar.php';
 ?>
 <main class="main">
+<?php require_once __DIR__ . '/includes/funil_view.php'; funil_view_assets(); ?>
   <a class="back-link" href="events">← Voltar aos eventos</a>
 
   <div class="ev-header" id="evHeader">
@@ -425,6 +426,7 @@ require __DIR__ . '/includes/sidebar.php';
       <button class="btn btn-p btn-sm" onclick="aplicarPeriodoCustom()" style="font-size:12.5px;padding:7px 14px">Aplicar</button>
       <button class="btn btn-o btn-sm" onclick="document.getElementById('convCustomBox').style.display='none'" style="font-size:12.5px;padding:7px 12px">Fechar</button>
     </div>
+    <div id="convFunil6" style="margin-bottom:14px"></div>
     <div id="convHighlights" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px"></div>
     <div id="convVendasTotais"></div>
     <div id="convRecs" style="margin-bottom:16px"></div>
@@ -2094,6 +2096,8 @@ async function loadEventConversions() {
   if (hl) hl.innerHTML = '';
   var rc     = document.getElementById('convRecs');
   if (rc) rc.innerHTML = '';
+  var f6 = document.getElementById('convFunil6');
+  f6.innerHTML = ''; f6.className = '';
   empty.style.display = 'none';
   funnel.innerHTML = '<div style="color:var(--mt);font-size:13px">Carregando...</div>';
   byCamp.innerHTML = ''; daily.innerHTML = '';
@@ -2115,6 +2119,7 @@ async function loadEventConversions() {
     }
 
     var t = d.totals;
+    if (d.funil) mdFunil(f6, d.funil, {periodo: d.date_start.split('-').reverse().join('/') + ' a ' + d.date_end.split('-').reverse().join('/')});
     if (d.ajuste) {
       var av = document.getElementById('convCustomBox');
       if (av) {

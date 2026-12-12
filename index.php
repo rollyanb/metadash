@@ -2,6 +2,8 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/includes/spark.php';
+require_once __DIR__ . '/includes/funil.php';
+require_once __DIR__ . '/includes/funil_view.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/meta_api.php';
 
@@ -556,6 +558,11 @@ require __DIR__ . '/includes/sidebar.php';
     <?php endif; ?>
   </div>
   <?php endif; ?>
+
+  <div style="margin-bottom:28px">
+  <?php funil_view(array_values(funilTotais($db, $curStart, $curEnd, ['contas' => funilContas($db, $allowedAccounts)])),
+      ['titulo' => 'Funil de vendas · todas as contas', 'periodo' => $periods[$period]]); ?>
+  </div>
 
   <!-- Contas -->
   <div class="totals-section-label">

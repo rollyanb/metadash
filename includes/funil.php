@@ -36,6 +36,12 @@ function funilGravar($db, bool $porCampanha, string $chave, array $dia): void {
         [$t['link_click'], $t['landing_page_view'], $chave, $dia['date_start']]);
 }
 
+/** Contas que entram no funil do total: as permitidas ($permitidas null = admin, todas), sem as inativas. */
+function funilContas($db, ?array $permitidas): array {
+    $ids = array_column($db->fetchAll("SELECT account_id FROM ad_accounts WHERE status != 'inactive'"), 'account_id');
+    return $permitidas === null ? $ids : array_values(array_intersect($ids, $permitidas));
+}
+
 /**
  * Totais do funil no intervalo (datas AAAA-MM-DD, inclusive).
  * $filtro: ['contas' => [ids permitidos ou um só]] ou ['evento' => id] (campanhas ligadas ao evento).
