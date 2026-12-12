@@ -26,6 +26,7 @@ require_once ROOT_PATH . '/includes/meta_api.php';
 require_once ROOT_PATH . '/includes/fx.php';
 require_once ROOT_PATH . '/includes/sync_alvos.php';
 require_once ROOT_PATH . '/includes/conv_insights.php';
+require_once ROOT_PATH . '/includes/funil.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 ini_set('memory_limit', '256M');
@@ -67,6 +68,7 @@ $dateStart = date('Y-m-d', strtotime('-' . DIAS . ' days'));
 $dateEnd   = date('Y-m-d');
 
 $accounts = contasParaConversoes($db);
+$temFunil = funilTemColunas($db);       // sem a migração, o resto sincroniza igual
 $GLOBALS['CONV_PRAZO'] = $startTime + MAX_RUNTIME;
 log_msg('Iniciando conversões: ' . count($accounts) . ' conta(s), ' . $dateStart . ' a ' . $dateEnd);
 
@@ -154,6 +156,7 @@ foreach ($accounts as $account) {
                     $spendOrig, $revOrig, $moeda, $taxa,
                 ]
             );
+            if ($temFunil) funilGravar($db, false, $accountId, $day);
             $convSynced++;
         }
     } catch (Throwable $e) {
@@ -206,6 +209,7 @@ foreach ($accounts as $account) {
                     $revenue, $revOrig, $spend, $spendOrig, $moeda, $taxa,
                 ]
             );
+            if ($temFunil) funilGravar($db, true, (string)$day['campaign_id'], $day);
             $campSynced++;
         }
     } catch (Throwable $e) {

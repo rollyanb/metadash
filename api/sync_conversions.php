@@ -27,6 +27,8 @@ $dateStart = date('Y-m-d', strtotime('-32 days'));
 $dateEnd   = date('Y-m-d');
 
 require_once __DIR__ . '/../includes/sync_alvos.php';
+require_once __DIR__ . '/../includes/funil.php';
+$temFunil = funilTemColunas($db);
 $allAccounts = contasParaConversoes($db);
 // os lotes são pedidos um a um: a ordem precisa ser a mesma em todos
 usort($allAccounts, function ($a, $b) { return strcmp($a['account_id'], $b['account_id']); });
@@ -89,6 +91,7 @@ foreach ($slice as $account) {
                 spend_original=VALUES(spend_original),revenue_original=VALUES(revenue_original),
                 currency=VALUES(currency),fx_rate=VALUES(fx_rate),synced_at=NOW()",
             [$accountId,$date,$views,$cart,$checkout,$purchases,$leads,$revenue,$spend,$cpv,$cpaCart,$cpaCheck,$cpa,$cpl,$roas,$spendOrigV,$revOrigV,$moedaV,$taxaV]);
+            if ($temFunil) funilGravar($db, false, $accountId, $day);
             $synced++;
         }
         usleep(150000); // 150ms entre contas
