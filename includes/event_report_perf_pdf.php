@@ -68,36 +68,39 @@ class EventPerfPdf extends LocalReportPdf
         return $y;
     }
 
-    /** Altura da caixa de uma perda e as linhas já quebradas. */
-    private function medir(array $p) {
-        $h = 15; $linhas = [];
+    /** Altura da caixa de uma perda, numa largura $w, e o texto já quebrado. */
+    private function medir(array $p, $w, bool $parcial = false) {
+        $titulo = $this->lines(evTitulo(['perdas' => [$p], 'parcial' => $parcial]), $w - 12, 'bold', 11);
+        $h = 8 + count($titulo) * 5; $linhas = [];
         foreach ($p['blocos'] as $b) {
-            $l = array_map(function ($t) { return $this->lines($t, 158, '', 9.2); }, $b[1]);
-            $h += 6; foreach ($l as $x) $h += count($x) * 4.4 + .8;
+            $l = array_map(function ($t) use ($w) { return $this->lines($t, $w - 16, '', 8.8); }, $b[1]);
+            $h += 5.6; foreach ($l as $x) $h += count($x) * 4.1 + .6;
             $linhas[] = [$b[0], $l];
         }
-        return [$h, $linhas];
+        return [$h, $linhas, $titulo];
     }
 
-    public function caixaPerda($y, array $p, bool $parcial = false) {
-        [$h, $linhas] = $this->medir($p);
-        $this->box(17, $y, 176, $h, 4, EV_VERMELHO_F);
-        $this->rule(17, $y + 3, 1.2, EV_VERMELHO, $h - 6);
-        $this->fit(23, $y + 7, 164, evTitulo(['perdas' => [$p], 'parcial' => $parcial]), 'bold', 12, EV_VERMELHO);
-        $yy = $y + 13;
+    public function caixaPerda($y, array $p, bool $parcial = false, $x = 17, $w = 176) {
+        [$h, $linhas, $titulo] = $this->medir($p, $w, $parcial);
+        $this->box($x, $y, $w, $h, 4, EV_VERMELHO_F);
+        $this->rule($x, $y + 3, 1.2, EV_VERMELHO, $h - 6);
+        $yy = $y + 7;
+        foreach ($titulo as $t) { $this->at($x + 6, $yy, $t, 'bold', 11, EV_VERMELHO); $yy += 5; }
+        $yy += .5;
         foreach ($linhas as $b) {
-            $this->at(23, $yy, $b[0], 'bold', 9.2, self::TINTA); $yy += 4.8;
-            foreach ($b[1] as $l) { foreach ($l as $n => $t) { $this->at($n ? 26 : 23, $yy, ($n ? '' : '•  ') . $t, '', 9.2, self::TINTA); $yy += 4.4; } $yy += .8; }
-            $yy += 1.2;
+            $this->at($x + 6, $yy, $b[0], 'bold', 8.8, self::TINTA); $yy += 4.5;
+            foreach ($b[1] as $l) { foreach ($l as $n => $t) { $this->at($x + ($n ? 9 : 6), $yy, ($n ? '' : '•  ') . $t, '', 8.8, self::TINTA); $yy += 4.1; } $yy += .6; }
+            $yy += 1.1;
         }
         return $y + $h;
     }
 
     /**
-     * Funil em pé. $v: cinco valores (int|null). A faixa nunca alarga (menor valor acumulado);
-     * o número escrito é o real. $diag: retorno de eventDiagnostico().
+     * Funil em pé, inteiro e contínuo à esquerda; cada caixa de perda fica só na coluna da direita, na altura
+     * da sua passagem. $soltas devolve true quando o texto completo precisa ir para a página seguinte.
+     * $v: cinco valores (int|null). A faixa nunca alarga (menor valor acumulado); o número escrito é o real.
      */
-    public function funil($y, array $v, array $diag) {
+    public function funil($y, array $v, array $diag, &$soltas = null) {
         $teto = null; $base = null; $larg = [];
         foreach ($v as $x) {
             if ($x === null) { $larg[] = null; continue; }
@@ -105,19 +108,36 @@ class EventPerfPdf extends LocalReportPdf
             $teto = min($teto === null ? 58 : $teto, $x > 0 ? min(58, max(1.5, 58 * $x / $base)) : 0);
             $larg[] = $teto;
         }
-        $alt = 17; $cx = 47;
-        $perdas = $diag['perdas'] ?? []; $gs = array_column($perdas, 'etapa');
-        $g = count($perdas) === 1 ? $gs[0] : null;        // caixa dentro do cartão só quando é uma
-        $caixa = $g ? $this->medir($perdas[0])[0] : 0;
-        $this->box(13, $y, 184, count($v) * $alt + ($caixa ? $caixa + 4 : 0) + 8, 5, self::FUNDO);
+        $cx = 47;
+        $perdas = $diag['perdas'] ?? []; $gs = array_column($perdas, 'etapa'); $parcial = !empty($diag['parcial']);
+        $alt = count($perdas) > 1 ? 14.5 : 17;   // duas caixas: etapas um pouco mais juntas, para caber na página
+        // Caixas completas na coluna da direita; se não couberem na página, ali fica só o "Fato" de cada uma
+        // e o texto inteiro vai para a página seguinte ($soltas).
+        foreach ([false, true] as $soltas) {
+            $caixas = [];   // etapa => [perda, altura]
+            foreach ($perdas as $p) {
+                if ($soltas) $p['blocos'] = array_slice($p['blocos'], 0, 1);
+                $caixas[$p['etapa']] = [$p, $this->medir($p, 112, $parcial)[0]];
+            }
+            $extra = array_sum(array_map(function ($c) { return $c[1] + 4; }, $caixas));
+            if ($y + count($v) * $alt + 8 + $extra <= 276) break;
+        }
+        $this->box(13, $y, 184, count($v) * $alt + $extra + 8, 5, self::FUNDO);
         $y += 4;
         foreach ($v as $i => $x) {
-            if ($i === $g) { $this->caixaPerda($y + 1, $perdas[0], !empty($diag['parcial'])); $y += $caixa + 4; }
+            if (isset($caixas[$i])) {
+                [$p, $h] = $caixas[$i]; $gap = $h + 4;
+                $de = $larg[$i - 1] ?? null; $ate = $larg[$i] ?? null;
+                if ($de !== null && $ate !== null)   // a passagem com a perda, sem interromper o desenho
+                    $this->poly([[$cx - $de / 2, $y - .4], [$cx + $de / 2, $y - .4], [$cx + max(.8, $ate) / 2, $y + $gap + .4], [$cx - max(.8, $ate) / 2, $y + $gap + .4]], EV_VERMELHO);
+                $this->caixaPerda($y + 2, $p, $parcial, 81, 112);
+                $y += $gap;
+            }
             $cor = in_array($i, $gs, true) ? EV_VERMELHO : self::AZUL;
             if ($larg[$i] === null) {
                 for ($d = 2; $d < $alt - 2; $d += 3.2) $this->rule($cx, $y + $d, .4, '#CDD3DC', 1.8);
             } else {
-                $a = $larg[$i]; $b = ($i + 1 === $g) ? $a : ($larg[$i + 1] ?? $a);
+                $a = $larg[$i]; $b = isset($caixas[$i + 1]) ? $a : ($larg[$i + 1] ?? $a);
                 $this->poly([[$cx - $a / 2, $y + .4], [$cx + $a / 2, $y + .4], [$cx + max(.8, $b) / 2, $y + $alt - .4], [$cx - max(.8, $b) / 2, $y + $alt - .4]], $cor);
             }
             $this->at(83, $y + 7, EV_ETAPAS[$i][0], 'bold', 11, self::TINTA);
@@ -224,14 +244,14 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
 
     // ── 2: funil ──
     $y = $pdf->topo('Do anúncio até a compra', 'Só campanhas de vendas. São contagens de eventos, não de pessoas.');
-    $y = $pdf->funil($y, $v, $diag);
+    $y = $pdf->funil($y, $v, $diag, $soltas);
     if ($v[0] > 0 && $v[4] !== null) { $pdf->at(13, $y + 6, 'Do clique à compra: ' . number_format($v[4] / $v[0] * 100, 1, ',', '.') . '%.', 'bold', 10, $T); $y += 8; }
     foreach ($diag['frases'] as $f) {
         if ($y > 270) $y = $pdf->topo('Do anúncio até a compra (continuação)');
         $y = $pdf->para(13, $y + 5, 184, $f, 9.5, $C) - 4;
     }
-    if (count($diag['perdas']) > 1) {
-        $y = $pdf->topo('Quedas parecidas');
+    if ($soltas && $diag['perdas']) {
+        $y = $pdf->topo(count($diag['perdas']) > 1 ? 'Quedas parecidas' : 'Onde a contagem cai');
         foreach ($diag['perdas'] as $p) $y = $pdf->caixaPerda($y, $p, !empty($diag['parcial'])) + 6;
     }
 

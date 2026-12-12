@@ -196,5 +196,16 @@ if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/amostra-imposto-dolar.pdf', renderEventPerfPdf(eventReportData($b, $evMisto, 'parcial', '2026-12-01', '2026-12-10'), $am));
 }
 
+// funil do PDF: a caixa vai na coluna da direita; com duas quedas fica o resumo ali e o texto inteiro depois
+require_once __DIR__ . '/../includes/event_report_perf_pdf.php';
+$soltas = function (array $perdas) use ($r) {
+    $pdf = new EventPerfPdf($r); $pdf->AddPage(); $s = null;
+    $pdf->funil(53, evFunilCinco($r['funil']), ['perdas' => $perdas] + $r['diagnostico'], $s);
+    return [$s, $pdf->PageNo()];
+};
+$um = $r['diagnostico']['perdas'][0]; $dois = ['etapa' => 3, 'titulo' => 'Carrinho › Início do checkout'] + $um;
+vale('uma queda: caixa inteira na mesma página', $soltas([$um]) === [false, 1]);
+vale('duas quedas: texto completo em página própria, funil não quebra', $soltas([$um, $dois]) === [true, 1]);
+
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);
