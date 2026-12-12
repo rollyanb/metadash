@@ -271,6 +271,7 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
   <div class="card">
     <div class="card-title">🧾 Pagamento em dólar (sem imposto da Meta)</div>
     <?php
+      require_once __DIR__ . '/includes/tax_accounts.php';
       $contasImposto = null;
       try {
         $contasImposto = $db->fetchAll("SELECT account_id, account_name, currency, sem_imposto_meta FROM ad_accounts ORDER BY account_name");
@@ -291,6 +292,7 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
         <?php if (($ci['currency'] ?? 'BRL') === 'USD'): ?><span style="color:var(--yw);font-size:11.5px">moeda USD na Meta · automático</span><?php endif; ?>
       </label>
       <?php endforeach; ?>
+      <?= marcacaoPreservada($contasImposto) ?>
       <button type="submit" name="save_sem_imposto" value="1" class="btn btn-p" style="margin-top:8px">Salvar</button>
     </form>
     <?php endif; ?>

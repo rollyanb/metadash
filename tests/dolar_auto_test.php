@@ -23,5 +23,18 @@ vale('evento misto não é todo isento', !escopoTodoSemImposto($db, ['usd', 'brl
 $t = calcMetaTaxParcial(3922.54, 3922.54, true);
 vale('evento Dimmish: total igual ao gasto', abs($t['total_geral'] - 3922.54) < 0.005 && $t['sem_imposto']);
 vale('texto do dólar aparece', textoContaDolar($t) === TEXTO_CONTA_DOLAR);
+// Salvar não apaga a marcação manual de conta USD (caixa desabilitada não é enviada)
+$h = marcacaoPreservada($pdo->query("SELECT 'usd' account_id, 'USD' currency, 1 sem_imposto_meta UNION SELECT 'usd2','USD',0 UNION SELECT 'marcada','BRL',1")->fetchAll(PDO::FETCH_ASSOC));
+vale('só a USD já marcada vai oculta', substr_count($h, '<input') === 1 && strpos($h, 'value="usd"') !== false);
+vale('settings usa o campo oculto', strpos(file_get_contents(__DIR__ . '/../settings.php'), 'marcacaoPreservada($contasImposto)') !== false);
+// quadro ROAS e ROI
+$real = quadroRetorno(6000, 5000, calcMetaTaxParcial(5000, 0));
+vale('real: sem e com imposto', array_column($real['cartoes'], 1) === ['1,20x', '1,05x', '20,0%', '5,4%'] && strpos($real['nota'], 'atribuído pela Meta') !== false && strpos($real['nota'], 'não outros custos') !== false);
+$dol = quadroRetorno(6000, 3000, calcMetaTaxParcial(3000, 3000, true));
+vale('dólar: um valor só, sem imposto', array_column($dol['cartoes'], 0) === ['ROAS', 'ROI'] && !preg_match('/imposto/', $dol['nota']));
+$mis = quadroRetorno(6000, 5000, calcMetaTaxParcial(5000, 1000));
+vale('misto: diz que o imposto é só do real', count($mis['cartoes']) === 4 && strpos($mis['nota'], 'só sobre a parte em real') !== false);
+$sf = quadroRetorno(0, 5000, calcMetaTaxParcial(5000, 0));
+vale('sem faturamento, nunca 0x', !$sf['cartoes'] && $sf['nota'] === 'ROAS e ROI: sem faturamento informado.');
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

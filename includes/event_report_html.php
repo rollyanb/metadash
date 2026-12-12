@@ -192,6 +192,11 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     ];
     $inv = rhCards($cartoes);
     if (!empty($d['textoDolar'])) $inv .= '<div class="note">' . h($d['textoDolar']) . '</div>';
+    if (!empty($d['retorno'])) {
+        $r = $d['retorno'];
+        if ($r['cartoes']) $inv .= rhCards(array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, $r['cartoes']));
+        $inv .= '<div class="note">' . h($r['nota']) . '</div>';
+    }
     if ($d['budget'] > 0) {
         $pct = $d['budgetPct']; $col = $pct >= 90 ? 'alert' : 'accent'; $left = $d['budget'] - $d['spendAll'];
         $inv .= '<div class="panel budget"><div class="row"><b>Orçamento do evento (todo o período, tráfego sem imposto)</b><b class="c-' . $col . '">' . number_format($pct, 1, ',', '.') . '% utilizado</b></div>'
@@ -215,7 +220,6 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
             ['Faturamento', rMoney($m['revenue']), 'Valor das compras', $m['revenue'] > 0 ? 'revenue' : 'ink'],
             ['Custo por compra', rMoney($m['cpa']), 'Tráfego ÷ compras', 'ink'],
             ['Ticket médio', rMoney($m['ticket']), 'Faturamento ÷ compras', 'ink'],
-            ['ROI', number_format($m['roi'], 1, ',', '.') . '%', 'Sobre o tráfego, sem imposto', $m['roi'] >= 0 ? 'revenue' : 'alert'],
         ]);
         if ($m['leads'] > 0) $x .= rhCards([['Leads', rInt($m['leads']), 'Cadastros captados', 'ink'], ['Custo por lead', rMoney($m['cpl']), 'Tráfego ÷ leads', 'ink']]);
         $b .= rhSection(++$n, 'Conversões', 'Compras e cadastros atribuídos pela Meta.', $x);

@@ -120,6 +120,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         'budgetPct' => $budget > 0 ? $spendAll / $budget * 100 : 0,
         'daily' => array_map(function ($r) { return ['date'=>$r['snapshot_date'], 'm'=>rDerived($r)]; }, $daily),
         'phases' => array_values($phases), 'campaignCount' => count($campaigns),
+        'retorno' => quadroRetorno((float)$m['revenue'], (float)$m['spend'], $tax),
     ];
 
     // Funil e diagnóstico no mesmo período, só campanhas de vendas
@@ -132,7 +133,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
                    : 'Anúncios ' . rMoney($m['spend']) . ' + imposto ' . rMoney($tax['total']), 'ink']];
     if ($hasRevenue) {
         $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];  // só entra com faturamento > 0
-        $h[] = ['ROAS', rX($m['roas']), 'Faturamento ÷ gasto em tráfego, sem imposto', 'ink'];
+        $h[] = ['ROAS', rX($m['roas']), $sem ? 'Faturamento ÷ gasto em anúncios' : 'Faturamento ÷ gasto em anúncios, sem imposto', 'ink'];
         $h[] = [$balance >= 0 ? 'Saldo positivo' : 'Saldo negativo', rMoney($balance), 'Faturamento menos o investimento total', $balance >= 0 ? 'revenue' : 'alert'];
     } elseif ($m['leads'] > 0) {
         $h[] = ['Leads', rInt($m['leads']), 'Cadastros captados no período', 'ink'];
@@ -156,8 +157,8 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     $d['glossary'] = [
         [$sem ? 'Valor gasto em anúncios' : 'Investimento total', $sem ? 'Gasto em tráfego.' : ($partes ? 'Gasto em tráfego em dólar e em real, somado ao imposto da Meta (ISS, PIS e COFINS), que incide só sobre a parte em real.' : 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).')],
         ['Faturamento', 'Valor das compras que a Meta atribuiu às campanhas vinculadas. Pode diferir da bilheteria.'],
-        ['ROAS', 'Quantos reais de faturamento para cada real gasto em tráfego. Não considera impostos.'],
-        ['ROI', 'Retorno percentual sobre o gasto em tráfego: (faturamento - tráfego) ÷ tráfego.'],
+        ['ROAS', 'Quantos reais de faturamento voltaram para cada real gasto.' . ($sem ? '' : ' Aparece sem imposto e com imposto.')],
+        ['ROI', 'Quanto sobrou sobre o gasto: (faturamento - gasto) ÷ gasto. Desconta só mídia' . ($sem ? '' : ' e imposto') . ', não outros custos do evento.'],
         ['Saldo', 'Faturamento menos o investimento total. Não inclui outras despesas do evento.'],
         ['Custo por compra / lead', 'Gasto em tráfego dividido pela quantidade de compras ou leads.'],
         ['Impressões e cliques', 'Quantas vezes os anúncios apareceram e quantas vezes foram clicados.'],

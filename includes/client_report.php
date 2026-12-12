@@ -44,13 +44,12 @@ function clientReportData(array $x) {
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
     $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
     $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Imposto ' . rMoney($tax['total']) . (partesContaMista($tax, (float)$s - $tt) ? ' (só sobre o real)' : '') : 'Gasto em anúncios', 'ink'];
-    $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', 'Faturamento ÷ investimento', 'ink'];
-    $cRoi  = ['ROI', $s > 0 && $rev > 0 ? number_format($x['roi'], 1, ',', '.') . '%' : '—', '(faturamento - investimento) ÷ investimento', $rev <= 0 ? 'ink' : ($x['roi'] >= 0 ? 'revenue' : 'alert')];
+    $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', $sem ? 'Faturamento ÷ gasto em anúncios' : 'Faturamento ÷ gasto, sem imposto', 'ink'];
     $cLead = ['Leads', rInt($l), $x['cpl'] > 0 ? rMoney($x['cpl']) . ' por lead' : 'Cadastros captados', 'ink'];
     $cCli  = ['Cliques', rInt($x['clicks']), 'Cliques nos anúncios', 'ink'];
     $cImp  = ['Impressões', rInt($x['impressions']), $sub(crCompare($x['show'], $x['cmp']['impressions']), 'Exibições dos anúncios'), 'ink'];
 
-    if ($rev > 0 || $p > 0) { $main = [$cFat, $cVen, $cInv, $cRoas]; $extra = [$cRoi]; if ($l > 0) $extra[] = $cLead; }
+    if ($rev > 0 || $p > 0) { $main = [$cFat, $cVen, $cInv, $cRoas]; $extra = []; if ($l > 0) $extra[] = $cLead; }
     else                    { $main = [$cInv, $cLead, $cImp, $cCli]; $extra = []; }
 
     $delivery = [];
@@ -90,8 +89,8 @@ function clientReportData(array $x) {
         ['Investimento', $sem ? 'Valor gasto nos anúncios no período.' : 'Valor gasto nos anúncios no período, antes dos impostos.'],
         ['Impostos da Meta', 'ISS 2,90%, PIS 1,65% e COFINS 7,60% sobre o total cobrado (12,15%), calculados a partir do gasto, como a Meta faz na fatura.'],
         ['Faturamento', 'Valor das compras registradas pelo pixel e atribuídas aos anúncios.'],
-        ['ROAS', 'Quantas vezes o gasto em anúncios (sem impostos) voltou em faturamento.'],
-        ['ROI', 'Retorno percentual: (faturamento - investimento) ÷ investimento.'],
+        ['ROAS', 'Quantos reais de faturamento voltaram para cada real gasto.' . ($sem ? '' : ' Aparece sem imposto e com imposto.')],
+        ['ROI', 'Quanto sobrou sobre o gasto: (faturamento - gasto) ÷ gasto. Desconta só mídia' . ($sem ? '' : ' e imposto') . ', não outros custos do evento.'],
         ['CTR e CPM', 'CTR: cliques a cada 100 exibições. CPM: custo de mil exibições.'],
         ['Funil', 'Etapas registradas pelo pixel no site de vendas. As contagens podem não ser exatamente sequenciais.'],
     ];
@@ -103,7 +102,7 @@ function clientReportData(array $x) {
     return [
         'typeLabel' => 'Relatório ao vivo', 'name' => $x['name'], 'period' => $period, 'generated' => date('d/m/Y H:i'),
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
-        'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'taxCards' => $taxCards, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
+        'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'taxCards' => $taxCards, 'retorno' => (float)$s > 0 ? quadroRetorno((float)$rev, (float)$s, $tax) : null, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
         'creatives' => $x['creatives'], 'assets' => $x['assets'],
         'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
         'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
@@ -237,6 +236,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
 
     if (!$empty) {
         if ($d['has']['spend']) $b .= rhSection(++$n, semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']) . ($d['textoDolar'] ? '<div class="note">' . h($d['textoDolar']) . '</div>' : ''));
+        if ($d['retorno']) $b .= rhSection(++$n, 'ROAS e ROI', 'O que voltou para cada real gasto.', ($d['retorno']['cartoes'] ? rhCards(array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, $d['retorno']['cartoes'])) : '') . '<div class="note">' . h($d['retorno']['nota']) . '</div>');
         if ($d['daily']) {
             $tabs = ''; $panes = ''; $i = 0;
             foreach (crSeries($d) as $k => $s) {
@@ -324,6 +324,11 @@ function renderClientReportPdf(array $d) {
         $pdf->section(semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
         $pdf->cards($d['taxCards'], count($d['taxCards']), 27);
         if ($d['textoDolar']) $pdf->note($d['textoDolar']);
+    }
+    if ($d['retorno']) {
+        $pdf->section('ROAS e ROI', 'O que voltou para cada real gasto.', 40);
+        if ($d['retorno']['cartoes']) $pdf->cards(array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, $d['retorno']['cartoes']), 4, 30);
+        $pdf->note($d['retorno']['nota']);
     }
     $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
     $pdf->cards($d['delivery'], min(5, max(2, count($d['delivery']))), 27);

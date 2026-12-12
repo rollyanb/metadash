@@ -185,6 +185,8 @@ vale('real: anúncios e imposto separados', strpos($q, '>Valor gasto em anúncio
 $q = $quadro($u);
 vale('dólar: só anúncios, sem linha de imposto', strpos($q, '>Valor gasto em anúncios<') !== false && strpos($q, 'Valor gasto em imposto') === false && strpos($q, 'PIS') === false
     && $u['headline'][0][0] === 'Valor gasto em anúncios' && semQuadroImposto($u['tax']));
+vale('quadro ROAS/ROI na tela', strpos($quadro($r), '>ROI com imposto<') !== false && strpos($quadro($u), 'com imposto<') === false && strpos($quadro($u), '>ROAS<') !== false);
+vale('glossário não diz que ignora imposto', strpos(json_encode($r['glossary'], JSON_UNESCAPED_UNICODE), 'Não considera') === false);
 vale('misto: imposto só sobre o real, dito', strpos($quadro($m), 'Só sobre a parte em real') !== false && strpos($m['headline'][0][2], 'só sobre o real') !== false);
 if (($argv[1] ?? '') === 'gravar') {
     $am = ['rodape' => 'AMOSTRA · dados fictícios'];

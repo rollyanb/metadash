@@ -21,6 +21,40 @@ function semQuadroImposto(array $tax): bool {
     return !empty($tax['sem_imposto']) || (($tax['isento'] ?? 0) > 0 && ($tax['total'] ?? 0) <= 0);
 }
 
+/** Caixa desabilitada (USD) não vai no envio: a marcação manual que já existe segue em campo oculto. */
+function marcacaoPreservada(array $contas): string {
+    $h = '';
+    foreach ($contas as $c)
+        if (($c['currency'] ?? '') === 'USD' && !empty($c['sem_imposto_meta']))
+            $h .= '<input type="hidden" name="sem_imposto[]" value="' . htmlspecialchars($c['account_id']) . '">';
+    return $h;
+}
+
+/**
+ * Quadro ROAS e ROI. $gasto = anúncios, sem imposto; 'total_geral' de $tax = anúncios + imposto.
+ * Devolve ['cartoes' => [[rótulo, valor, explicação]], 'nota' => texto]. Sem faturamento ou gasto: só a nota, nunca 0x.
+ */
+function quadroRetorno(float $faturamento, float $gasto, array $tax): array {
+    if ($faturamento <= 0) return ['cartoes' => [], 'nota' => 'ROAS e ROI: sem faturamento informado.'];
+    if ($gasto <= 0) return ['cartoes' => [], 'nota' => 'ROAS e ROI: sem gasto em anúncios no período.'];
+    $n = function ($v, $c) { return number_format($v, $c, ',', '.'); };
+    $roas = function ($g) use ($faturamento, $n) { return $n($faturamento / $g, 2) . 'x'; };
+    $roi = function ($g) use ($faturamento, $n) { return $n(($faturamento - $g) / $g * 100, 1) . '%'; };
+    $eRoas = 'Quanto voltou para cada R$ 1,00 gasto';
+    $eRoi = 'Quanto sobrou, em %, sobre o gasto';
+    $origem = 'Faturamento de R$ ' . $n($faturamento, 2) . ', atribuído pela Meta.';
+    if (semQuadroImposto($tax)) return [
+        'cartoes' => [['ROAS', $roas($gasto), $eRoas], ['ROI', $roi($gasto), $eRoi]],
+        'nota' => $origem . ' O ROI desconta só a mídia, não outros custos do evento.'];
+    $com = (float)$tax['total_geral'];
+    return ['cartoes' => [
+            ['ROAS sem imposto', $roas($gasto), $eRoas], ['ROAS com imposto', $roas($com), $eRoas],
+            ['ROI sem imposto', $roi($gasto), $eRoi], ['ROI com imposto', $roi($com), $eRoi]],
+        'nota' => $origem . ' ROI = (faturamento - gasto) ÷ gasto; com imposto, o gasto soma o imposto'
+            . (($tax['isento'] ?? 0) > 0 ? ', que incide só sobre a parte em real' : '')
+            . '. Desconta só mídia e imposto, não outros custos do evento.'];
+}
+
 /** Gasto com parte em dólar e parte em real: os três valores a mostrar separados. null = não é misto. */
 function partesContaMista(array $tax, float $gasto): ?array {
     $isento = (float)($tax['isento'] ?? 0);

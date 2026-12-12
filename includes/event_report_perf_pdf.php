@@ -261,13 +261,17 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
         $yy = $y + 6.5; foreach ($lin as $l) { $pdf->at(19, $yy, $l, '', 9, $T); $yy += 4.4; }
         $y += count($lin) * 4.4 + 10;
     }
+    if (!empty($d['retorno'])) {
+        $r = $d['retorno'];
+        if ($r['cartoes']) $secao('ROAS e ROI', array_map(function ($c) { return [$c[1], $c[0], $c[2]]; }, $r['cartoes']), 4);
+        $y = $pdf->para(13, $y + 3, 184, $r['nota'], 9, $C) + 2;
+    }
     $volta = [];
     if ($m['purchases'] > 0) $volta = [
         [lrInt($m['purchases']), 'compras', 'atribuídas pela Meta'],
         [rMoney($m['revenue']), 'faturamento', 'valor das compras', $m['revenue'] > 0 ? $V : $T],
         [rMoney($m['cpa']), 'custo por compra', 'tráfego ÷ compras'],
         [rMoney($m['ticket']), 'ticket médio', 'faturamento ÷ compras'],
-        [number_format($m['roi'], 1, ',', '.') . '%', 'ROI', 'sobre o tráfego, sem imposto', $m['roi'] >= 0 ? $V : EV_VERMELHO],
     ];
     if ($m['leads'] > 0) array_push($volta, [lrInt($m['leads']), 'leads', 'cadastros captados'], [rMoney($m['cpl']), 'custo por lead', 'tráfego ÷ leads']);
     if ($volta) $secao('O que voltou', $volta, 3);

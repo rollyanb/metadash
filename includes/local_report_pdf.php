@@ -191,6 +191,7 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
         $pdf->at(19.5, 258 - $sobe, 'Nenhuma venda informada como fechada ' . $neste . '.', 'bold', 14, $T);
     }
     if ($livre && !empty($d['desde']) && $d['desde'] > $d['de']) $d['sem_dado'][] = 'dias antes de ' . lrBr($d['desde']) . ' (há dados desde então)';
+    if ($d['investido'] > 0) $pdf->at(13, 273.5, 'ROAS e ROI: sem faturamento informado.', '', 8.5, $C);
     if (!empty($d['sem_dado'])) $pdf->para(13, 277, 184, 'Sem dado neste período: ' . implode(', ', $d['sem_dado']) . '.', 8.5, $C, 3.8);
     if (!$duas) { lrDesenharExtra($pdf, $extras, $d['nome'] . ' · ' . $quando); return $pdf->Output('S'); }
 
