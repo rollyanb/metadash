@@ -171,19 +171,20 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
         $pdf->para($x + 5, $y + 2, 79, 'Conta o destino escolhido no anúncio. Quem chegou sem anúncio não entra.', 8.5, $C, 3.9);
     }
 
-    $pdf->box(13, 241.5, 184, 29, 5, $A); $pdf->box(13.6, 242.1, 182.8, 27.8, 4.5, '#FFFFFF');
+    $sobe = $d['semanas'] || $d['canais'] ? 0 : 71.5;     // sem os dois quadros, a caixa de vendas sobe
+    $pdf->box(13, 241.5 - $sobe, 184, 29, 5, $A); $pdf->box(13.6, 242.1 - $sobe, 182.8, 27.8, 4.5, '#FFFFFF');
     if ($d['vendas'] === null) {
-        $pdf->at(19.5, 252, 'Quantas viraram venda?', 'bold', 14, $T);
-        $pdf->para(19.5, 258, 112, 'Só você sabe. Anote e nos conte: assim o próximo relatório mostra quanto custou cada cliente.', 9.5, '#3F4A5C', 4.6);
-        $pdf->rule(157, 259, 34, $C, .25); $pdf->at(157, 264, 'vendas', '', 9, $C, 'C', 34);
+        $pdf->at(19.5, 252 - $sobe, 'Quantas viraram venda?', 'bold', 14, $T);
+        $pdf->para(19.5, 258 - $sobe, 112, 'Só você sabe. Anote e nos conte: assim o próximo relatório mostra quanto custou cada cliente.', 9.5, '#3F4A5C', 4.6);
+        $pdf->rule(157, 259 - $sobe, 34, $C, .25); $pdf->at(157, 264 - $sobe, 'vendas', '', 9, $C, 'C', 34);
     } elseif ($d['vendas'] > 0) {
-        $pdf->at(19.5, 254, lrInt($d['vendas']) . ($d['vendas'] == 1 ? ' virou venda' : ' viraram venda'), 'bold', 20, $T);
+        $pdf->at(19.5, 254 - $sobe, lrInt($d['vendas']) . ($d['vendas'] == 1 ? ' virou venda' : ' viraram venda'), 'bold', 20, $T);
         if ($d['gasto_conversa'] > 0) {
-            $pdf->at(19.5, 261.5, 'Cada cliente custou ' . lrReais($d['gasto_conversa'] / $d['vendas']), '', 9.5, '#3F4A5C');
-            $pdf->at(19.5, 266.5, lrReais($d['gasto_conversa']) . ' em anúncios de conversa ÷ ' . lrInt($d['vendas']) . ($d['vendas'] == 1 ? ' venda' : ' vendas'), '', 8.5, $C);
+            $pdf->at(19.5, 261.5 - $sobe, 'Cada cliente custou ' . lrReais($d['gasto_conversa'] / $d['vendas']), '', 9.5, '#3F4A5C');
+            $pdf->at(19.5, 266.5 - $sobe, lrReais($d['gasto_conversa']) . ' em anúncios de conversa ÷ ' . lrInt($d['vendas']) . ($d['vendas'] == 1 ? ' venda' : ' vendas'), '', 8.5, $C);
         }
     } else {
-        $pdf->at(19.5, 258, 'Nenhuma venda informada como fechada ' . $neste . '.', 'bold', 14, $T);
+        $pdf->at(19.5, 258 - $sobe, 'Nenhuma venda informada como fechada ' . $neste . '.', 'bold', 14, $T);
     }
     if ($livre && !empty($d['desde']) && $d['desde'] > $d['de']) $d['sem_dado'][] = 'dias antes de ' . lrBr($d['desde']) . ' (há dados desde então)';
     if (!empty($d['sem_dado'])) $pdf->para(13, 277, 184, 'Sem dado neste período: ' . implode(', ', $d['sem_dado']) . '.', 8.5, $C, 3.8);

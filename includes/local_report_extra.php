@@ -182,14 +182,14 @@ function lrHistorico($db, array $contas, string $mes, string $ate, bool $parcial
 }
 
 /** Barras de uma quebra: soma por rótulo e fecha com o total das conversas. Passou do total = bloco não sai. */
-function lrQuebra(array $linhas, callable $rotulo, array $ordem, string $resto, int $total): array {
+function lrQuebra(array $linhas, callable $rotulo, array $ordem, string $resto, int $total, bool $comZero = false): array {
     $s = array_fill_keys($ordem, 0);
     foreach ($linhas as $l) { $k = $rotulo($l); if (!isset($s[$k])) $k = $resto; $s[$k] = ($s[$k] ?? 0) + $l['conversas']; }
     $soma = array_sum($s);
     if (!$linhas || $soma > $total || $soma === 0) return [];
     if ($soma < $total) $s[$resto] = ($s[$resto] ?? 0) + $total - $soma;
     $out = [];
-    foreach ($s as $k => $v) if ($v > 0) $out[] = [(string)$k, $v];
+    foreach ($s as $k => $v) if ($v > 0 || ($comZero && in_array($k, $ordem, true))) $out[] = [(string)$k, $v];
     return $out;
 }
 
@@ -218,12 +218,12 @@ function lrPaginasExtra(array $d): array {
             ['Celular Android', 'iPhone', 'Computador e tablet'], 'Não informado', $total);
         $hora = lrQuebra($x['horario'] ?? [], function ($l) { $h = (int)substr($l['k'][0], 0, 2);
             return ['Madrugada (0h às 6h)', 'Manhã (6h às 12h)', 'Tarde (12h às 18h)', 'Noite (18h às 24h)'][intdiv(min(23, $h), 6)]; },
-            ['Madrugada (0h às 6h)', 'Manhã (6h às 12h)', 'Tarde (12h às 18h)', 'Noite (18h às 24h)'], 'Não informado', $total);
+            ['Madrugada (0h às 6h)', 'Manhã (6h às 12h)', 'Tarde (12h às 18h)', 'Noite (18h às 24h)'], 'Não informado', $total, true);
         foreach ([['Idade', 'Faixa de idade de quem chamou.', $idade], ['Sexo', 'Como está no cadastro da pessoa na Meta.', $sexo],
                   ['Onde o anúncio apareceu', 'O lugar do aplicativo em que a pessoa viu.', $lugar], ['Aparelho', 'Onde a pessoa estava olhando.', $ap],
-                  ['Que horas chamaram', 'Ajuda a saber quando ter alguém para responder.', $hora]] as $b)
+                  ['Em que horário chamaram', 'Ajuda a saber quando ter alguém para responder.', $hora]] as $b)
             if ($b[2]) $q[] = ['tipo' => 'quadro', 'nome' => $b[0], 'leigo' => $b[1], 'itens' => $b[2]];
-        if ($q) $pags['Quem conversou e onde viu'] = ['Os ' . lrInt($total) . ' que começaram uma conversa pelo anúncio, separados.', $q];
+        if ($q) $pags['Quem conversou e onde viu'] = ['Os ' . lrInt($total) . ' que começaram uma conversa pelo anúncio, separados de várias formas.', $q];
     }
 
     // do anúncio até a conversa
