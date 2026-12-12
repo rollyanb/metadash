@@ -184,6 +184,12 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
         ['Investimento total', rMoney($d['tax']['total_geral']), $d['tax']['sem_imposto'] ? 'Gasto em tráfego' : 'Tráfego + impostos', 'ink'],
     ];
     if (!$d['tax']['sem_imposto']) array_splice($cartoes, 1, 0, [['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink']]);
+    if ($partes = partesContaMista($d['tax'], $m['spend'])) $cartoes = [
+        ['Em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
+        ['Em real', rMoney($partes['real']), 'Tráfego com imposto', 'ink'],
+        ['Impostos da Meta', rMoney($partes['imposto']), 'Só sobre o real: ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
+        ['Investimento total', rMoney($d['tax']['total_geral']), 'Dólar + real + imposto', 'ink'],
+    ];
     $inv = rhCards($cartoes);
     if (!empty($d['textoDolar'])) $inv .= '<div class="note">' . h($d['textoDolar']) . '</div>';
     if ($d['budget'] > 0) {

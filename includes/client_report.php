@@ -32,6 +32,13 @@ function clientReportData(array $x) {
         ['Total com impostos', rMoney($tax['total_geral']), 'Gasto em anúncios + impostos', 'ink'],
     ];
     if ($sem) $taxCards = [$taxCards[0]];
+    $partes = partesContaMista($tax, (float)$s - $tt);
+    if ($partes) $taxCards = [
+        ['Em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
+        ['Em real', rMoney($partes['real']), 'Anúncios com imposto', 'ink'],
+        ['Impostos da Meta', rMoney($partes['imposto']), 'Só sobre o valor em real', 'ink'],
+        ['Total com impostos', rMoney($tax['total_geral']), 'Dólar + real + imposto', 'ink'],
+    ];
     if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
@@ -90,6 +97,7 @@ function clientReportData(array $x) {
     ];
 
     if ($sem) array_splice($glossary, 1, 1);
+    if ($partes) $glossary[1][1] .= ' Incide só sobre a parte paga em real.';
     if ($tt > 0) $glossary[] = ['TikTok Ads', 'Cobranças do TikTok ligadas ao evento, somadas ao investimento, sem imposto. Impressões, cliques, CTR e CPM são só da Meta.'];
 
     return [

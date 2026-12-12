@@ -247,6 +247,12 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
     $inv = [[rMoney($m['spend']), 'gasto em tráfego', 'valor aplicado nos anúncios']];
     if (!$tax['sem_imposto']) $inv[] = [rMoney($tax['total']), 'impostos da Meta', 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins'])];
     $inv[] = [rMoney($tax['total_geral']), 'investimento total', $tax['sem_imposto'] ? 'gasto em tráfego' : 'tráfego + impostos'];
+    if ($partes = partesContaMista($tax, $m['spend'])) $inv = [
+        [rMoney($partes['dolar']), 'em dólar', 'sem imposto da Meta'],
+        [rMoney($partes['real']), 'em real', 'tráfego com imposto'],
+        [rMoney($partes['imposto']), 'imposto da Meta', 'só sobre o real'],
+        [rMoney($tax['total_geral']), 'investimento total', 'dólar + real + imposto'],
+    ];
     $secao('Investimento', $inv, count($inv));
     if (!empty($d['textoDolar'])) {
         $lin = $pdf->lines($d['textoDolar'], 172, '', 9);

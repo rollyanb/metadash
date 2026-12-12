@@ -107,6 +107,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     $budget = (float)($event['budget'] ?? 0);
     $hasRevenue = $m['revenue'] > 0;
     $balance = $m['revenue'] - $tax['total_geral'];
+    $partes = partesContaMista($tax, $m['spend']);   // contas em dólar e em real no mesmo evento
 
     $d = [
         'type' => $type, 'typeLabel' => $type === 'final' ? 'Relatório final' : 'Resultado parcial',
@@ -125,7 +126,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     [$d['funil'], $d['diagnostico']] = evFunilEvento($db, (int)$event['id'], $start, $end);
 
     // Números principais: cada um é [rótulo, valor, explicação, cor]
-    $h = [['Investimento total', rMoney($tax['total_geral']), $sem ? 'Tráfego pago' : 'Tráfego pago + impostos da Meta', 'ink']];
+    $h = [['Investimento total', rMoney($tax['total_geral']), $sem ? 'Tráfego pago' : ($partes ? 'Tráfego + imposto só sobre o real' : 'Tráfego pago + impostos da Meta'), 'ink']];
     if ($hasRevenue) {
         $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];  // só entra com faturamento > 0
         $h[] = ['ROAS', rX($m['roas']), 'Faturamento ÷ gasto em tráfego, sem imposto', 'ink'];
@@ -141,14 +142,16 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     }
     $d['headline'] = $h;
 
-    $s = 'Entre ' . rDate($start) . ' e ' . rDate($end) . ', o evento investiu ' . rMoney($tax['total_geral']) . ($sem ? ' em tráfego' : ' (' . rMoney($m['spend']) . ' em tráfego e ' . rMoney($tax['total']) . ' em impostos)');
+    $s = 'Entre ' . rDate($start) . ' e ' . rDate($end) . ', o evento investiu ' . rMoney($tax['total_geral']) . ($sem ? ' em tráfego' : ($partes
+        ? ' (' . rMoney($partes['dolar']) . ' em dólar, sem imposto da Meta; ' . rMoney($partes['real']) . ' em real; e ' . rMoney($partes['imposto']) . ' de imposto da Meta sobre a parte em real)'
+        : ' (' . rMoney($m['spend']) . ' em tráfego e ' . rMoney($tax['total']) . ' em impostos)'));
     $got = [];
     if ($m['purchases'] > 0) $got[] = rInt($m['purchases']) . ($m['purchases'] == 1 ? ' compra' : ' compras') . ($hasRevenue ? ', somando ' . rMoney($m['revenue']) . ' em faturamento' : '');
     if ($m['leads'] > 0)     $got[] = rInt($m['leads']) . ($m['leads'] == 1 ? ' lead' : ' leads');
     $d['summary'] = $s . ($got ? ' e registrou ' . implode(' e ', $got) . '.' : ' e ainda não registrou compras nem leads.');
 
     $d['glossary'] = [
-        ['Investimento total', $sem ? 'Gasto em tráfego.' : 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).'],
+        ['Investimento total', $sem ? 'Gasto em tráfego.' : ($partes ? 'Gasto em tráfego em dólar e em real, somado ao imposto da Meta (ISS, PIS e COFINS), que incide só sobre a parte em real.' : 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).')],
         ['Faturamento', 'Valor das compras que a Meta atribuiu às campanhas vinculadas. Pode diferir da bilheteria.'],
         ['ROAS', 'Quantos reais de faturamento para cada real gasto em tráfego. Não considera impostos.'],
         ['ROI', 'Retorno percentual sobre o gasto em tráfego: (faturamento - tráfego) ÷ tráfego.'],

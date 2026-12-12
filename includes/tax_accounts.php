@@ -16,6 +16,13 @@ function textoContaDolar(array $tax, bool $outraFonte = false): string {
     return ($tax['isento'] ?? 0) > 0 ? TEXTO_CONTA_DOLAR_MISTO : '';
 }
 
+/** Gasto com parte em dólar e parte em real: os três valores a mostrar separados. null = não é misto. */
+function partesContaMista(array $tax, float $gasto): ?array {
+    $isento = (float)($tax['isento'] ?? 0);
+    if ($isento <= 0 || ($tax['total'] ?? 0) <= 0) return null;
+    return ['dolar' => round($isento, 2), 'real' => round($gasto - $isento, 2), 'imposto' => (float)$tax['total']];
+}
+
 /** IDs sem imposto: moeda USD ou marcados à mão. Sem a migração da marcação vale só a moeda. */
 function contasSemImposto($db): array {
     try {

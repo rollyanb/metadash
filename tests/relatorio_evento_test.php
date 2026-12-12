@@ -150,5 +150,32 @@ if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/anl.pdf', renderEventPerfPdf($anlD, ['rodape' => 'amostra, números da Meta API, não conferidos no painel', 'soFunil' => true]));
 }
 
+// contas mistas e conta toda em dólar, pelo caminho real e pelo renderizador novo
+$evMisto = ['id' => 1, 'name' => 'Festa Exemplo', 'account_id' => '1', 'date_event' => '2026-12-20', 'budget' => 0,
+    'status' => 'active', 'created_at' => '2026-12-01', 'date_campaign_start' => '2026-12-01', 'date_campaign_end' => '2026-12-10'];
+$rel = function (array $dolar) use ($evMisto) {
+    $b = new BancoEvento;
+    $b->execute("INSERT INTO ad_accounts VALUES ('2','Conta Dólar','USD',0)");
+    $b->execute("INSERT INTO campaign_snapshots VALUES ('c1','2','2026-12-01',1000,0,0,0,0,0)");
+    foreach ($dolar as $id) $b->execute("UPDATE ad_accounts SET sem_imposto_meta=1 WHERE account_id=?", [$id]);
+    return eventReportData($b, $evMisto, 'parcial', '2026-12-01', '2026-12-10');
+};
+// texto do PDF: as fontes vão em UTF-16, então a conferência é no fonte do desenho
+$m = $rel(['2']);
+$p = partesContaMista($m['tax'], $m['m']['spend']);
+vale('misto: três partes', $p['dolar'] === 1000.0 && $p['real'] === 5000.0 && $p['imposto'] > 0 && abs($m['tax']['total_geral'] - 6000 - $p['imposto']) < 0.01);
+foreach (['summary', 'headline', 'glossary'] as $k) vale("misto: $k não diz imposto sobre tudo", strpos(json_encode($m[$k], JSON_UNESCAPED_UNICODE), 'pago + impostos') === false
+    && preg_match('/dólar|real/u', json_encode($m[$k], JSON_UNESCAPED_UNICODE)));
+$h = renderEventReportHtml($m);
+vale('misto na tela: cartões separados', strpos($h, '>Em dólar<') !== false && strpos($h, '>Em real<') !== false && strpos($h, 'Só sobre o real') !== false && strpos($h, h(TEXTO_CONTA_DOLAR_MISTO)) !== false);
+vale('misto no PDF', strncmp(renderEventPerfPdf($m), '%PDF', 4) === 0);
+if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/misto.pdf', renderEventPerfPdf($m));
+$u = $rel(['1', '2']);
+vale('tudo em dólar: tráfego pago e texto do dono', $u['headline'][0][2] === 'Tráfego pago' && $u['textoDolar'] === TEXTO_CONTA_DOLAR && partesContaMista($u['tax'], $u['m']['spend']) === null);
+vale('tudo em dólar no PDF novo', strncmp(renderEventPerfPdf($u), '%PDF', 4) === 0);
+if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/dolar.pdf', renderEventPerfPdf($u));
+$fonte = file_get_contents(__DIR__ . '/../includes/event_report_perf_pdf.php');
+vale('PDF novo imprime textoDolar e separa o misto', strpos($fonte, "\$pdf->lines(\$d['textoDolar']") !== false && strpos($fonte, "'sem imposto da Meta'],") !== false);
+
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

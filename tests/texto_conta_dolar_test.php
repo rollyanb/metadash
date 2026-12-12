@@ -17,6 +17,8 @@ $todo = cliente(500, 500, true); $misto = cliente(500, 200, false); $real = clie
 vale('só dólar, só real, misto', $todo['textoDolar'] === TEXTO_CONTA_DOLAR && $real['textoDolar'] === '' && $misto['textoDolar'] === TEXTO_CONTA_DOLAR_MISTO);
 vale('dólar com TikTok somado: não afirma sobre o total', cliente(500, 400, true, 100)['textoDolar'] === TEXTO_CONTA_DOLAR_MISTO);
 vale('frase mista não afirma "não há imposto" sobre o total', strpos(TEXTO_CONTA_DOLAR_MISTO, 'Sobre essa parte') !== false);
+$cm = cliente(1500, 1000, false);
+vale('cliente misto: dólar, real e imposto separados', array_column($cm['taxCards'], 0) === ['Em dólar', 'Em real', 'Impostos da Meta', 'Total com impostos']);
 vale('sem percentual nem IOF', !preg_match('/IOF|%/', TEXTO_CONTA_DOLAR . TEXTO_CONTA_DOLAR_MISTO));
 $html = renderClientReportHtml($todo, [], '', '');
 vale('link do cliente mostra uma vez, sem os textos antigos', substr_count($html, h(TEXTO_CONTA_DOLAR)) === 1 && strpos($html, 'Não há imposto da Meta sobre este valor') === false);
