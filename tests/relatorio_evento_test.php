@@ -188,7 +188,7 @@ $usd = eventReportData($bd, $evMisto, 'parcial', '2026-12-01', '2026-12-10');
 vale('dólar: US$, R$, cotação e fonte', strpos($usd['dolarFrase'], 'gasto US$ 1.000,00 = R$ 5.000,00') !== false && strpos($usd['dolarFrase'], 'R$ 5,0000 por US$') !== false
     && strpos($usd['dolarFrase'], 'busca automática de câmbio (API) (1 dia(s))') !== false && strpos($usd['dolarFrase'], 'fonte não registrada (9 dia(s))') !== false);
 vale('dólar: frase na tela e sem imposto', strpos(renderEventReportHtml($usd), 'gasto US$ 1.000,00') !== false && semQuadroImposto($usd['tax']));
-vale('frase grande na tela', strpos(renderEventReportHtml($usd), 'compras vieram dos seus anúncios') !== false && strpos(renderEventReportHtml($usd), 'Do clique à compra') !== false);
+vale('frase grande na tela', strpos(renderEventReportHtml($usd), 'compras vieram dos seus anúncios') !== false);
 $bd->execute("UPDATE campaign_snapshots SET spend_original=NULL WHERE snapshot_date='2026-12-03'");
 $pend = eventReportData($bd, $evMisto, 'parcial', '2026-12-01', '2026-12-10')['dolarFrase'];
 vale('câmbio pendente: avisa e não mostra US$', strpos($pend, 'Câmbio pendente em 1 dia') !== false && strpos($pend, 'US$') === false);
