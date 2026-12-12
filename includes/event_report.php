@@ -103,7 +103,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     $m   = rDerived($total);
     $tax = calcMetaTaxParcial($m['spend'], array_sum(gastoSemImpostoPorDia($db, $ids, $start, $end)),
         escopoTodoSemImposto($db, contasDoEvento($db, (int)$event['id'], $ids)));
-    $sem = $tax['sem_imposto'];
+    $sem = semQuadroImposto($tax);
     $budget = (float)($event['budget'] ?? 0);
     $hasRevenue = $m['revenue'] > 0;
     $balance = $m['revenue'] - $tax['total_geral'];
@@ -126,7 +126,10 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     [$d['funil'], $d['diagnostico']] = evFunilEvento($db, (int)$event['id'], $start, $end);
 
     // Números principais: cada um é [rótulo, valor, explicação, cor]
-    $h = [['Investimento total', rMoney($tax['total_geral']), $sem ? 'Tráfego pago' : ($partes ? 'Tráfego + imposto só sobre o real' : 'Tráfego pago + impostos da Meta'), 'ink']];
+    // quadro de investimento: em dólar só o gasto em anúncios; em real, anúncios e imposto separados
+    $h = [$sem ? ['Valor gasto em anúncios', rMoney($tax['total_geral']), 'Tráfego pago', 'ink']
+               : ['Investimento total', rMoney($tax['total_geral']), 'Anúncios ' . rMoney($m['spend']) . ' + imposto ' . rMoney($tax['total'])
+                   . ($partes ? ' (só sobre o real)' : ''), 'ink']];
     if ($hasRevenue) {
         $h[] = ['Faturamento', rMoney($m['revenue']), 'Vendas atribuídas pela Meta às campanhas', 'revenue'];  // só entra com faturamento > 0
         $h[] = ['ROAS', rX($m['roas']), 'Faturamento ÷ gasto em tráfego, sem imposto', 'ink'];
@@ -151,7 +154,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     $d['summary'] = $s . ($got ? ' e registrou ' . implode(' e ', $got) . '.' : ' e ainda não registrou compras nem leads.');
 
     $d['glossary'] = [
-        ['Investimento total', $sem ? 'Gasto em tráfego.' : ($partes ? 'Gasto em tráfego em dólar e em real, somado ao imposto da Meta (ISS, PIS e COFINS), que incide só sobre a parte em real.' : 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).')],
+        [$sem ? 'Valor gasto em anúncios' : 'Investimento total', $sem ? 'Gasto em tráfego.' : ($partes ? 'Gasto em tráfego em dólar e em real, somado ao imposto da Meta (ISS, PIS e COFINS), que incide só sobre a parte em real.' : 'Gasto em tráfego somado aos impostos cobrados pela Meta (ISS, PIS e COFINS).')],
         ['Faturamento', 'Valor das compras que a Meta atribuiu às campanhas vinculadas. Pode diferir da bilheteria.'],
         ['ROAS', 'Quantos reais de faturamento para cada real gasto em tráfego. Não considera impostos.'],
         ['ROI', 'Retorno percentual sobre o gasto em tráfego: (faturamento - tráfego) ÷ tráfego.'],

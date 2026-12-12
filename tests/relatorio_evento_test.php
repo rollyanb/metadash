@@ -167,7 +167,7 @@ vale('misto: três partes', $p['dolar'] === 1000.0 && $p['real'] === 5000.0 && $
 foreach (['summary', 'headline', 'glossary'] as $k) vale("misto: $k não diz imposto sobre tudo", strpos(json_encode($m[$k], JSON_UNESCAPED_UNICODE), 'pago + impostos') === false
     && preg_match('/dólar|real/u', json_encode($m[$k], JSON_UNESCAPED_UNICODE)));
 $h = renderEventReportHtml($m);
-vale('misto na tela: cartões separados', strpos($h, '>Em dólar<') !== false && strpos($h, '>Em real<') !== false && strpos($h, 'Só sobre o real') !== false && strpos($h, h(TEXTO_CONTA_DOLAR_MISTO)) !== false);
+vale('misto na tela: cartões separados', strpos($h, '>Anúncios em dólar<') !== false && strpos($h, '>Anúncios em real<') !== false && strpos($h, '>Valor gasto em imposto<') !== false && strpos($h, 'Só sobre a parte em real') !== false && strpos($h, h(TEXTO_CONTA_DOLAR_MISTO)) !== false);
 vale('misto no PDF', strncmp(renderEventPerfPdf($m), '%PDF', 4) === 0);
 if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/misto.pdf', renderEventPerfPdf($m));
 $u = $rel(['1', '2']);
@@ -176,6 +176,23 @@ vale('tudo em dólar no PDF novo', strncmp(renderEventPerfPdf($u), '%PDF', 4) ==
 if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/dolar.pdf', renderEventPerfPdf($u));
 $fonte = file_get_contents(__DIR__ . '/../includes/event_report_perf_pdf.php');
 vale('PDF novo imprime textoDolar e separa o misto', strpos($fonte, "\$pdf->lines(\$d['textoDolar']") !== false && strpos($fonte, "'sem imposto da Meta'],") !== false);
+
+// quadro de investimento nos três casos (tela; o PDF usa a mesma condição)
+$quadro = function (array $d) { $h = renderEventReportHtml($d); $i = strpos($h, 'Investimento e orçamento'); return substr($h, $i, strpos($h, 'Alcance e entrega', $i) - $i); };
+// tudo em real: a segunda conta também em BRL (moeda USD entra sozinha como isenta)
+$br = new BancoEvento; $r = eventReportData($br, $evMisto, 'parcial', '2026-12-01', '2026-12-10'); $q = $quadro($r);
+vale('real: anúncios e imposto separados', strpos($q, '>Valor gasto em anúncios<') !== false && strpos($q, '>Valor gasto em imposto<') !== false && strpos($r['headline'][0][2], '+ imposto R$') !== false);
+$q = $quadro($u);
+vale('dólar: só anúncios, sem linha de imposto', strpos($q, '>Valor gasto em anúncios<') !== false && strpos($q, 'Valor gasto em imposto') === false && strpos($q, 'PIS') === false
+    && $u['headline'][0][0] === 'Valor gasto em anúncios' && semQuadroImposto($u['tax']));
+vale('misto: imposto só sobre o real, dito', strpos($quadro($m), 'Só sobre a parte em real') !== false && strpos($m['headline'][0][2], 'só sobre o real') !== false);
+if (($argv[1] ?? '') === 'gravar') {
+    $am = ['rodape' => 'AMOSTRA · dados fictícios'];
+    file_put_contents($argv[2] . '/amostra-imposto-real.pdf', renderEventPerfPdf($r, $am));
+    $b = new BancoEvento; $b->execute('DELETE FROM campaign_snapshots'); $b->execute("UPDATE ad_accounts SET currency='USD'");
+    for ($i = 1; $i <= 10; $i++) $b->execute("INSERT INTO campaign_snapshots VALUES ('c1','1',?,?,6,0,600,31000,510)", [sprintf('2026-12-%02d', $i), $i < 10 ? 392.25 : 392.29]);
+    file_put_contents($argv[2] . '/amostra-imposto-dolar.pdf', renderEventPerfPdf(eventReportData($b, $evMisto, 'parcial', '2026-12-01', '2026-12-10'), $am));
+}
 
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

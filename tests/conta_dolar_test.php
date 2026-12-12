@@ -58,7 +58,7 @@ $db = (new Banco)->evento([['1', 'usd', 1000, 0], ['2', 'brl', 500, 3000]]);
 salvarContasSemImposto($db, ['usd']);
 $m = eventReportData($db, $EV, 'final');
 vale('misto: imposto só sobre o real', $igual($m['tax']['total'], calcMetaTax(500)['total']) && $igual($m['tax']['total_geral'], 1000 + calcMetaTax(500)['total_geral']));
-vale('misto: card aparece e explica', strpos(renderEventReportHtml($m), 'Impostos da Meta') !== false && substr_count(renderEventReportHtml($m), h(TEXTO_CONTA_DOLAR_MISTO)) === 1);
+vale('misto: card aparece e explica', strpos(renderEventReportHtml($m), 'Valor gasto em imposto') !== false && substr_count(renderEventReportHtml($m), h(TEXTO_CONTA_DOLAR_MISTO)) === 1);
 
 // sem a migração
 $velho = (new Banco(false))->evento([['1', 'usd', 3390.62, 0]]);

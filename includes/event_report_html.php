@@ -179,15 +179,15 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     $b = rhSection(++$n, 'Resumo executivo', 'Quanto foi investido e o que voltou no período.', '<div class="note">' . h($d['summary']) . '</div>' . rhCards($d['headline']));
     $b .= rhSection(++$n, 'Funil', 'Do clique no anúncio até a compra.', rhFunil($d));
 
-    $cartoes = [
-        ['Gasto em tráfego', rMoney($m['spend']), 'Valor aplicado nos anúncios', 'ink'],
-        ['Investimento total', rMoney($d['tax']['total_geral']), $d['tax']['sem_imposto'] ? 'Gasto em tráfego' : 'Tráfego + impostos', 'ink'],
-    ];
-    if (!$d['tax']['sem_imposto']) array_splice($cartoes, 1, 0, [['Impostos da Meta', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink']]);
+    $semImp = semQuadroImposto($d['tax']);
+    $cartoes = [['Valor gasto em anúncios', rMoney($m['spend']), 'Tráfego pago', 'ink']];
+    if (!$semImp) array_push($cartoes,
+        ['Valor gasto em imposto', rMoney($d['tax']['total']), 'ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
+        ['Investimento total', rMoney($d['tax']['total_geral']), 'Anúncios + imposto', 'ink']);
     if ($partes = partesContaMista($d['tax'], $m['spend'])) $cartoes = [
-        ['Em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
-        ['Em real', rMoney($partes['real']), 'Tráfego com imposto', 'ink'],
-        ['Impostos da Meta', rMoney($partes['imposto']), 'Só sobre o real: ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
+        ['Anúncios em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
+        ['Anúncios em real', rMoney($partes['real']), 'Parte com imposto', 'ink'],
+        ['Valor gasto em imposto', rMoney($partes['imposto']), 'Só sobre a parte em real: ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
         ['Investimento total', rMoney($d['tax']['total_geral']), 'Dólar + real + imposto', 'ink'],
     ];
     $inv = rhCards($cartoes);
@@ -198,7 +198,7 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
               . '<div class="track-h"><span class="bg-' . $col . '" style="width:' . round(min(100, $pct), 1) . '%"></span></div>'
               . '<div class="row"><span class="c-muted">Usado ' . h(rMoney($d['spendAll'])) . ' de ' . h(rMoney($d['budget'])) . '</span><b class="c-' . ($left >= 0 ? 'ink' : 'alert') . '">' . ($left >= 0 ? 'Restam ' : 'Excedido em ') . h(rMoney(abs($left))) . '</b></div></div>';
     }
-    $b .= rhSection(++$n, 'Investimento e orçamento', $d['tax']['sem_imposto'] ? 'Anúncios e uso do orçamento do evento.' : 'Anúncios, impostos e uso do orçamento do evento.', $inv);
+    $b .= rhSection(++$n, 'Investimento e orçamento', $semImp ? 'Anúncios e uso do orçamento do evento.' : 'Anúncios, impostos e uso do orçamento do evento.', $inv);
 
     $b .= rhSection(++$n, 'Alcance e entrega', 'Como os anúncios foram vistos e quanto custou essa entrega.', rhCards([
         ['Impressões', rInt($m['impressions']), 'Exibições dos anúncios', 'ink'],

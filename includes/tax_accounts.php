@@ -16,6 +16,11 @@ function textoContaDolar(array $tax, bool $outraFonte = false): string {
     return ($tax['isento'] ?? 0) > 0 ? TEXTO_CONTA_DOLAR_MISTO : '';
 }
 
+/** Quadro de investimento sem linha de imposto: tudo o que há nele é isento. */
+function semQuadroImposto(array $tax): bool {
+    return !empty($tax['sem_imposto']) || (($tax['isento'] ?? 0) > 0 && ($tax['total'] ?? 0) <= 0);
+}
+
 /** Gasto com parte em dólar e parte em real: os três valores a mostrar separados. null = não é misto. */
 function partesContaMista(array $tax, float $gasto): ?array {
     $isento = (float)($tax['isento'] ?? 0);

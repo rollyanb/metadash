@@ -244,16 +244,17 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
         $pdf->at(13, $y + 3, $titulo, 'bold', 13, $T);
         $y = $pdf->numeros($y + 8, $it, $cols) + 3;
     };
-    $inv = [[rMoney($m['spend']), 'gasto em tráfego', 'valor aplicado nos anúncios']];
-    if (!$tax['sem_imposto']) $inv[] = [rMoney($tax['total']), 'impostos da Meta', 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins'])];
-    $inv[] = [rMoney($tax['total_geral']), 'investimento total', $tax['sem_imposto'] ? 'gasto em tráfego' : 'tráfego + impostos'];
+    $semImp = semQuadroImposto($tax);
+    $inv = [[rMoney($m['spend']), 'valor gasto em anúncios', 'tráfego pago']];
+    if (!$semImp) $inv[] = [rMoney($tax['total']), 'valor gasto em imposto', 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins'])];
+    if (!$semImp) $inv[] = [rMoney($tax['total_geral']), 'investimento total', 'anúncios + imposto'];
     if ($partes = partesContaMista($tax, $m['spend'])) $inv = [
-        [rMoney($partes['dolar']), 'em dólar', 'sem imposto da Meta'],
-        [rMoney($partes['real']), 'em real', 'tráfego com imposto'],
-        [rMoney($partes['imposto']), 'imposto da Meta', 'só sobre o real'],
+        [rMoney($partes['dolar']), 'anúncios em dólar', 'sem imposto da Meta'],
+        [rMoney($partes['real']), 'anúncios em real', 'parte com imposto'],
+        [rMoney($partes['imposto']), 'valor gasto em imposto', 'só sobre a parte em real'],
         [rMoney($tax['total_geral']), 'investimento total', 'dólar + real + imposto'],
     ];
-    $secao('Investimento', $inv, count($inv));
+    $secao('Investimento', $inv, max(3, count($inv)));
     if (!empty($d['textoDolar'])) {
         $lin = $pdf->lines($d['textoDolar'], 172, '', 9);
         $pdf->box(13, $y, 184, count($lin) * 4.4 + 6, 4, $F);

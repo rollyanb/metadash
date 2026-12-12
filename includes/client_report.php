@@ -25,25 +25,25 @@ function clientReportData(array $x) {
     $tt = (float)($x['tiktok'] ?? 0);           // já incluído em $s; não paga o imposto da Meta
     $tax = calcMetaTaxParcial((float)$s - $tt, (float)($x['isento'] ?? 0), !empty($x['escopo_isento']));
     if ($tt > 0) $tax['total_geral'] += $tt;
-    $sem = $tax['sem_imposto'];
+    $sem = semQuadroImposto($tax);
     $taxCards = [
-        ['Gasto em anúncios', rMoney($s), 'Valor que vai para a divulgação', 'ink'],
-        ['Impostos da Meta', rMoney($tax['total']), 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins']), 'ink'],
+        ['Valor gasto em anúncios', rMoney($s), 'Valor que vai para a divulgação', 'ink'],
+        ['Valor gasto em imposto', rMoney($tax['total']), 'ISS ' . rMoney($tax['iss']) . ' · PIS e COFINS ' . rMoney($tax['pis_cofins']), 'ink'],
         ['Total com impostos', rMoney($tax['total_geral']), 'Gasto em anúncios + impostos', 'ink'],
     ];
     if ($sem) $taxCards = [$taxCards[0]];
     $partes = partesContaMista($tax, (float)$s - $tt);
     if ($partes) $taxCards = [
-        ['Em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
-        ['Em real', rMoney($partes['real']), 'Anúncios com imposto', 'ink'],
-        ['Impostos da Meta', rMoney($partes['imposto']), 'Só sobre o valor em real', 'ink'],
+        ['Anúncios em dólar', rMoney($partes['dolar']), 'Sem imposto da Meta', 'ink'],
+        ['Anúncios em real', rMoney($partes['real']), 'Parte com imposto', 'ink'],
+        ['Valor gasto em imposto', rMoney($partes['imposto']), 'Só sobre a parte em real', 'ink'],
         ['Total com impostos', rMoney($tax['total_geral']), 'Dólar + real + imposto', 'ink'],
     ];
     if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
     $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
-    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Com impostos: ' . rMoney($tax['total_geral']) : 'Gasto em anúncios', 'ink'];
+    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Imposto ' . rMoney($tax['total']) . (partesContaMista($tax, (float)$s - $tt) ? ' (só sobre o real)' : '') : 'Gasto em anúncios', 'ink'];
     $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', 'Faturamento ÷ investimento', 'ink'];
     $cRoi  = ['ROI', $s > 0 && $rev > 0 ? number_format($x['roi'], 1, ',', '.') . '%' : '—', '(faturamento - investimento) ÷ investimento', $rev <= 0 ? 'ink' : ($x['roi'] >= 0 ? 'revenue' : 'alert')];
     $cLead = ['Leads', rInt($l), $x['cpl'] > 0 ? rMoney($x['cpl']) . ' por lead' : 'Cadastros captados', 'ink'];
@@ -236,7 +236,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
     $b = rhSection(++$n, 'Resumo', 'Os principais números do período.', $sum);
 
     if (!$empty) {
-        if ($d['has']['spend']) $b .= rhSection(++$n, $d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']) . ($d['textoDolar'] ? '<div class="note">' . h($d['textoDolar']) . '</div>' : ''));
+        if ($d['has']['spend']) $b .= rhSection(++$n, semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', rhCards($d['taxCards']) . ($d['textoDolar'] ? '<div class="note">' . h($d['textoDolar']) . '</div>' : ''));
         if ($d['daily']) {
             $tabs = ''; $panes = ''; $i = 0;
             foreach (crSeries($d) as $k => $s) {
@@ -321,7 +321,7 @@ function renderClientReportPdf(array $d) {
     $pdf->cards($d['main'], 4, 28);
     if ($d['extra']) $pdf->cards($d['extra'], max(2, count($d['extra'])), 27);
     if ($d['has']['spend']) {
-        $pdf->section($d['tax']['sem_imposto'] ? 'Investimento' : 'Investimento e impostos', $d['tax']['sem_imposto'] ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
+        $pdf->section(semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
         $pdf->cards($d['taxCards'], count($d['taxCards']), 27);
         if ($d['textoDolar']) $pdf->note($d['textoDolar']);
     }

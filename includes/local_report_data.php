@@ -86,7 +86,7 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
     $d = ['nome' => $nome, 'mes' => $mes, 'mes_nome' => lrNomeMes($mes), 'ano' => substr($mes, 0, 4),
           'mes_anterior' => lrNomeMes($ant), 'mes_seguinte' => lrNomeMes(lrMesSeguinte($mes)),
           'parcial' => $parcial, 'ate' => 0, 'ate_ant' => 0, 'sem_dado' => [], 'tem_dados' => false, 'completo' => false, 'cambio_ok' => true, 'conversas' => 0, 'conversas_ant' => null,
-          'investido' => null, 'texto_dolar' => '', 'custo' => null, 'custo_ant' => null, 'gasto_conversa' => null, 'conversas_custo' => 0,
+          'investido' => null, 'imposto' => null, 'base_imposto' => null, 'texto_dolar' => '', 'custo' => null, 'custo_ant' => null, 'gasto_conversa' => null, 'conversas_custo' => 0,
           'primeiras' => null, 'semanas' => [], 'canais' => [], 'canal_unico' => null, 'anuncios' => [], 'novas' => null,
           'alcance' => null, 'alcance_ant' => null, 'interacoes' => null, 'interacoes_ant' => null, 'seguidores' => null, 'video' => null,
           'vendas' => isset($notas['vendas']) && $notas['vendas'] !== '' ? (int)$notas['vendas'] : null];
@@ -157,6 +157,12 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
     if ($d['investido'] > 0) {
         $isentas = contasSemImposto($db); $isento = 0;
         foreach ($atual as $l) if (in_array($l['account_id'], $isentas, true)) $isento += $l['spend'];
+        // imposto só sobre o que é pago em real; tudo em dólar = sem linha de imposto (null)
+        $tax = calcMetaTaxParcial((float)$a['spend'], (float)$isento, $isento >= $a['spend'] - 0.005);
+        if (!semQuadroImposto($tax)) {
+            $d['imposto'] = $tax['total'];
+            if ($isento > 0) $d['base_imposto'] = round($a['spend'] - $isento, 2);
+        }
         if ($isento > 0) $d['texto_dolar'] = $isento >= $a['spend'] - 0.005 ? TEXTO_CONTA_DOLAR : TEXTO_CONTA_DOLAR_MISTO;
     }
     if ($a['primeiras'] > 0) $d['primeiras'] = $a['primeiras'];
