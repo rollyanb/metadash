@@ -78,10 +78,28 @@ function lrDadosDoCliente($db, int $cliente, string $mes, ?string $hoje = null):
     return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), $mes, ['pct_cartao' => lrPct($db, $cliente, $mes)] + ($n ?: []), $hoje);
 }
 
-/** % do imposto do cartão: o gravado para o mês; sem ele, o último do cliente. */
-function lrPct($db, int $cliente, string $mes = ''): float {
-    $ultimo = pctSalvo($db, "pct_dolar_local_$cliente");
-    return $mes === '' ? $ultimo : pctSalvo($db, "pct_dolar_local_{$cliente}_$mes", $ultimo);
+/** % do cartão usado no relatório do mês: só o gravado para ele. Sem registro, 0 (relatório antigo não muda sozinho). */
+function lrPct($db, int $cliente, string $mes): float {
+    return pctSalvo($db, "pct_dolar_local_{$cliente}_$mes");
+}
+
+/** Valor que preenche o campo: o do mês; sem ele, o último do cliente. */
+function lrPctCampo($db, int $cliente, string $mes): float {
+    return pctSalvo($db, "pct_dolar_local_{$cliente}_$mes", pctSalvo($db, "pct_dolar_local_$cliente"));
+}
+
+/** Grava o % do mês. O "último" do cliente só anda pelo mês atual ou o anterior. */
+function lrSalvarPct($db, int $cliente, string $mes, float $pct, ?string $hoje = null): void {
+    salvarPct($db, "pct_dolar_local_{$cliente}_$mes", $pct);
+    if ($mes >= lrMesAnterior(substr($hoje ?: date('Y-m-d'), 0, 7))) salvarPct($db, "pct_dolar_local_$cliente", $pct);
+}
+
+/** Ao gerar ou enviar, deixa registrado o valor usado no mês. */
+function lrFixarPct($db, int $cliente, string $mes): void {
+    if (pctSalvo($db, "pct_dolar_local_{$cliente}_$mes", -1) < 0) {
+        try { salvarPct($db, "pct_dolar_local_{$cliente}_$mes", 0); }
+        catch (PDOException $e) { if (!preg_match('/no such table|doesn\'t exist/i', $e->getMessage())) throw $e; }
+    }
 }
 
 /** Contas deste cliente que também estão em outro cliente não arquivado. */
@@ -96,7 +114,7 @@ function lrContasCompartilhadas($db, int $cliente): array {
 function lrDadosDoPeriodo($db, int $cliente, array $per, ?string $hoje = null): array {
     if ($per['tipo'] === 'mes') return lrDadosDoCliente($db, $cliente, $per['mes'], $hoje);
     $c = $db->fetch("SELECT name FROM local_clients WHERE id=?", [$cliente]);
-    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), '', ['pct_cartao' => lrPct($db, $cliente)], $hoje, $per);
+    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), '', ['pct_cartao' => lrPct($db, $cliente, substr($per['ate'], 0, 7))], $hoje, $per);
 }
 function lrImpedimento($db, int $cliente, string $mes, ?string $hoje = null): ?string {
     if (lrContasCompartilhadas($db, $cliente)) return 'conta de anúncio ligada a mais de um cliente';
@@ -248,6 +266,7 @@ function lrGeradorPadrao($db): callable {
     return function (int $cliente, string $mes) use ($db) {
         $d = lrDadosDoCliente($db, $cliente, $mes);
         if (!$d['tem_dados']) throw new RuntimeException('Sem dados no mês.');
+        lrFixarPct($db, $cliente, $mes);
         $pdf = lrPdfComImagens($d);
         $p = $d['parcial'] ? ' parcial' : '';
         return [$pdf, 'Relatório' . $p . ' de ' . $d['mes_nome'] . ' · ' . $d['nome'],

@@ -3440,13 +3440,15 @@ function gerarRelatorioFinanceiro(formato) {
 // ── RELATÓRIO PDF ─────────────────────────────────────────────
 async function salvarPctDolar() {
   var campo = document.getElementById('pctDolar');
-  if (!campo) return true;
+  // só grava o que o usuário mudou: aba velha não pode apagar o % gravado por outra pessoa
+  if (!campo || campo.value === campo.defaultValue) return true;
+  var valor = campo.value;
   try {
     var r = await (await fetch('api/event_performance.php?action=save_pct_dolar', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({action:'save_pct_dolar', event_id:EVENT_ID, pct:campo.value})
+      body: JSON.stringify({action:'save_pct_dolar', event_id:EVENT_ID, pct:valor})
     })).json();
-    if (r.success) return true;
+    if (r.success) { campo.defaultValue = valor; return true; }
     alert(r.error || 'Não foi possível gravar o percentual.');
   } catch (e) { alert('Não foi possível gravar o percentual.'); }
   return false;

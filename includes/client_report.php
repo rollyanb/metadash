@@ -43,14 +43,19 @@ function clientReportData(array $x) {
     ];
     if ($cartao > 0) {
         $partes = null;
-        $taxCards = array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, cartoesImpostoCartao($tax, (float)$s - $tt));
+        $taxCards = array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, cartoesImpostoCartao($tax, (float)$s - $tt, $tt > 0));
         if ($tt > 0 && $tax['total'] <= 0) $taxCards[0][1] = rMoney($s);
     }
-    if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
+    // misto com cartão são 6 cartões: TikTok depois dos anúncios e legenda curta para não cortar
+    if ($tt > 0) array_splice($taxCards, count($taxCards) === 5 ? 2 : 1, 0, [['TikTok Ads', rMoney($tt), count($taxCards) === 5 ? 'Sem imposto' : 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
     $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
-    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Imposto ' . rMoney($tax['total'] + $cartao) . (partesContaMista($tax, (float)$s - $tt) ? ' (só sobre o real)' : '') : 'Gasto em anúncios', 'ink'];
+    if ($cartao > 0) $legInv = $tax['total'] > 0
+        ? 'Imposto: cartão ' . rMoney($cartao) . ' (dólar) e Meta ' . rMoney($tax['total']) . ' (real)'
+        : 'Imposto do cartão ' . rMoney($cartao);
+    else $legInv = 'Imposto ' . rMoney($tax['total']) . (partesContaMista($tax, (float)$s - $tt) ? ' (só sobre o real)' : '');
+    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? $legInv : 'Gasto em anúncios', 'ink'];
     $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', $sem ? 'Faturamento ÷ gasto em anúncios' : 'Faturamento ÷ gasto, sem imposto', 'ink'];
     $cLead = ['Leads', rInt($l), $x['cpl'] > 0 ? rMoney($x['cpl']) . ' por lead' : 'Cadastros captados', 'ink'];
     $cCli  = ['Cliques', rInt($x['clicks']), 'Cliques nos anúncios', 'ink'];

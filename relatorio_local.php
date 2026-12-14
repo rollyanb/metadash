@@ -62,7 +62,7 @@ if ($pronto && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->execute("DELETE FROM local_report_config WHERE client_id=?", [$id]);
             $db->execute("INSERT INTO local_report_config (client_id,report_email,report_auto) VALUES (?,?,?)",
                 [$id, $email ?: null, !empty($_POST['report_auto']) && $email !== '' ? 1 : 0]);
-            if ($pct !== false) { salvarPct($db, "pct_dolar_local_$id", $pct); salvarPct($db, "pct_dolar_local_{$id}_$mes", $pct); }
+            if ($pct !== false) { lrSalvarPct($db, $id, $mes, $pct); }
             $msg = 'Salvo.';
         }
     } elseif (isset($_POST['testar'])) {
@@ -160,9 +160,9 @@ $h = function ($v) { return htmlspecialchars((string)$v); };
       <?php endforeach; ?>
       <label for="rm-vendas">Quantas conversas viraram venda?</label><input type="text" id="rm-vendas" name="vendas" inputmode="numeric" value="<?= $h($notas['vendas'] ?? '') ?>">
       <p class="apoio">Em branco = o cliente não informou. Zero = nenhuma venda.</p>
-      <?php if ($temDolar): $pctAtual = lrPct($db, $id, $mes); ?>
+      <?php if ($temDolar): $pctAtual = lrPctCampo($db, $id, $mes); ?>
       <label for="rm-pct">Imposto do cartão sobre o gasto em dólar (%)</label><input type="text" id="rm-pct" name="pct_cartao" inputmode="decimal" placeholder="ex.: 15" value="<?= $h(isset($_POST['salvar']) && $msg !== 'Salvo.' ? ($_POST['pct_cartao'] ?? '') : ($pctAtual > 0 ? rtrim(fmtPct($pctAtual), '%') : '')) ?>">
-      <p class="apoio">Aparece no relatório como imposto do cartão. Em branco ou 0 = sem imposto.</p>
+      <p class="apoio">Vale para o mês em que for salvo; mês sem salvar sai sem imposto. Em branco ou 0 = sem imposto.</p>
       <?php endif; ?>
       <div class="section-title" style="margin:26px 0 0">Envio</div>
       <label for="rm-email">E-mail do cliente</label><input type="email" id="rm-email" name="report_email" value="<?= $h($cfg['report_email'] ?? '') ?>">

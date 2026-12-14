@@ -11,7 +11,7 @@ preg_match('/^class BancoEvento \{.*?^\}/ms', file_get_contents(__DIR__ . '/rela
 eval($classe[0]);
 function banco($moeda, $pct = null, $misto = false) {
     $b = new BancoEvento;
-    $b->execute('CREATE TABLE system_settings (`key` TEXT, `value` TEXT)');
+    $b->execute('CREATE TABLE system_settings (`key` TEXT PRIMARY KEY, `value` TEXT)');
     $b->execute('UPDATE ad_accounts SET currency=?', [$moeda]);
     if ($misto) {   // segunda conta, em real, no mesmo evento
         $b->execute("INSERT INTO ad_accounts VALUES ('2','Conta em real','BRL',0)");
@@ -77,6 +77,26 @@ vale('mensal: vazio = igual a hoje', lrDadosDoMes($l, ['act_1'], 'Padaria', '202
 vale('mensal 15%', $l15['cartao'] === round($l15['investido'] * .15, 2) && abs($l15['com_imposto'] - $l15['investido'] * 1.15) < 0.01 && $l15['imposto'] === null);
 vale('mensal 15%: texto', strpos($l15['texto_dolar'], 'informado pela agência') !== false);
 vale('mensal 15%: PDF', strncmp(renderLocalReportPdf($l15), '%PDF', 4) === 0);
+
+// revisão: legenda do misto, meses, TikTok e upsert
+$xm = ['spend' => 1500, 'isento' => 1000, 'escopo_isento' => false] + $x;
+$cm = clientReportData($xm + ['pct_cartao' => 15]);
+vale('misto: legenda separa cartão e Meta', strpos($cm['main'][2][2], 'cartão R$ 150,00 (dólar)') !== false && strpos($cm['main'][2][2], '(real)') !== false && strpos($cm['main'][2][2], 'só sobre o real') === false);
+$ct = clientReportData(['spend' => 1800, 'tiktok' => 300] + $xm + ['pct_cartao' => 15]);
+vale('misto com TikTok: 6 cartões e legenda', count($ct['taxCards']) === 6 && end($ct['taxCards'])[2] === 'Dólar + real + TikTok + impostos');
+
+require_once __DIR__ . '/../includes/local_report_mail.php';
+$s = new BancoEvento; $s->execute('CREATE TABLE system_settings (`key` TEXT PRIMARY KEY, `value` TEXT)');
+lrSalvarPct($s, 7, '2026-12', 15.0, '2026-12-14');
+salvarPct($s, 'pct_dolar_local_7', 15.0);
+vale('upsert: uma linha por chave', count($s->fetchAll("SELECT * FROM system_settings WHERE `key`='pct_dolar_local_7'")) === 1);
+lrSalvarPct($s, 7, '2026-08', 5.0, '2026-12-14');
+vale('mês antigo não troca o último', pctSalvo($s, 'pct_dolar_local_7') === 15.0 && lrPct($s, 7, '2026-08') === 5.0);
+vale('mês sem registro não herda', lrPct($s, 7, '2026-09') === 0.0 && lrPctCampo($s, 7, '2026-09') === 15.0);
+lrFixarPct($s, 7, '2026-09'); lrFixarPct($s, 7, '2026-08');
+vale('gerar fixa o usado e não troca o gravado', lrPctCampo($s, 7, '2026-09') === 0.0 && lrPct($s, 7, '2026-08') === 5.0);
+vale('chaves cabem em 50 letras', strlen('pct_dolar_local_2147483647_2026-12') <= 50);
+vale('tela só grava se o campo mudou', strpos(file_get_contents(__DIR__ . '/../event.php'), 'campo.value === campo.defaultValue') !== false);
 
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

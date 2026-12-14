@@ -53,8 +53,8 @@ function pctSalvo($db, string $chave, float $padrao = 0.0): float {
 }
 
 function salvarPct($db, string $chave, float $pct): void {
-    $db->execute("DELETE FROM system_settings WHERE `key`=?", [$chave]);
-    $db->execute("INSERT INTO system_settings (`key`,`value`) VALUES (?,?)", [$chave, (string)$pct]);
+    // `key` é a chave primária: troca numa instrução só (MariaDB e SQLite)
+    $db->execute("REPLACE INTO system_settings (`key`,`value`) VALUES (?,?)", [$chave, (string)$pct]);
 }
 
 /** Imposto do cartão sobre a parte paga em dólar (a isenta da Meta). 0% ou sem dólar: nada muda. */
@@ -68,7 +68,7 @@ function aplicarImpostoCartao(array $tax, float $pct): array {
 }
 
 /** Cartões de investimento com imposto do cartão: [rótulo, valor, explicação] já em texto. */
-function cartoesImpostoCartao(array $tax, float $gasto): array {
+function cartoesImpostoCartao(array $tax, float $gasto, bool $tiktok = false): array {
     $r = function ($v) { return 'R$ ' . number_format((float)$v, 2, ',', '.'); };
     $p = fmtPct($tax['pct']);
     $total = 'Valor gasto em anúncios + imposto';
@@ -77,7 +77,7 @@ function cartoesImpostoCartao(array $tax, float $gasto): array {
         ['Anúncios em real', $r($gasto - $tax['isento']), 'Parte com imposto da Meta'],
         ['Imposto da Meta', $r($tax['total']), 'Só sobre a parte em real'],
         ["Imposto do cartão ($p)", $r($tax['cartao']), 'Só sobre a parte em dólar'],
-        ['Anúncios + imposto', $r($tax['total_geral']), 'Dólar + real + impostos'],   // rótulo curto: são 5 cartões lado a lado
+        ['Anúncios + imposto', $r($tax['total_geral']), $tiktok ? 'Dólar + real + TikTok + impostos' : 'Dólar + real + impostos'],   // rótulo curto: são 5 cartões lado a lado
     ];
     return [
         ['Valor gasto em anúncios', $r($gasto), 'Tráfego pago'],
