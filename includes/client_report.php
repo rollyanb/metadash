@@ -25,6 +25,8 @@ function clientReportData(array $x) {
     $tt = (float)($x['tiktok'] ?? 0);           // já incluído em $s; não paga o imposto da Meta
     $tax = calcMetaTaxParcial((float)$s - $tt, (float)($x['isento'] ?? 0), !empty($x['escopo_isento']));
     if ($tt > 0) $tax['total_geral'] += $tt;
+    $tax = aplicarImpostoCartao($tax, (float)($x['pct_cartao'] ?? 0));
+    $cartao = (float)($tax['cartao'] ?? 0);
     $sem = semQuadroImposto($tax);
     $taxCards = [
         ['Valor gasto em anúncios', rMoney($s), 'Valor que vai para a divulgação', 'ink'],
@@ -39,11 +41,16 @@ function clientReportData(array $x) {
         ['Valor gasto em imposto', rMoney($partes['imposto']), 'Só sobre a parte em real', 'ink'],
         ['Total com impostos', rMoney($tax['total_geral']), $tt > 0 ? 'Dólar + real + TikTok + imposto' : 'Dólar + real + imposto', 'ink'],
     ];
+    if ($cartao > 0) {
+        $partes = null;
+        $taxCards = array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, cartoesImpostoCartao($tax, (float)$s - $tt));
+        if ($tt > 0 && $tax['total'] <= 0) $taxCards[0][1] = rMoney($s);
+    }
     if ($tt > 0) array_splice($taxCards, 1, 0, [['TikTok Ads', rMoney($tt), 'Já incluído no gasto, sem imposto', 'ink']]);
     $sub = function ($cmp, $else) { return $cmp ?: $else; };
     $cFat  = ['Faturamento', rMoney($rev), $sub(crCompare($x['show'], $x['cmp']['revenue']), 'Valor das compras (pixel)'), $rev > 0 ? 'revenue' : 'ink'];
     $cVen  = ['Vendas', rInt($p), $x['cpa'] > 0 ? rMoney($x['cpa']) . ' por venda' : 'Compras registradas', 'ink'];
-    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Imposto ' . rMoney($tax['total']) . (partesContaMista($tax, (float)$s - $tt) ? ' (só sobre o real)' : '') : 'Gasto em anúncios', 'ink'];
+    $cInv  = ['Investimento', rMoney($s), $s > 0 && !$sem ? 'Imposto ' . rMoney($tax['total'] + $cartao) . (partesContaMista($tax, (float)$s - $tt) ? ' (só sobre o real)' : '') : 'Gasto em anúncios', 'ink'];
     $cRoas = ['ROAS', $x['roas'] > 0 ? rX($x['roas']) : '—', $sem ? 'Faturamento ÷ gasto em anúncios' : 'Faturamento ÷ gasto, sem imposto', 'ink'];
     $cLead = ['Leads', rInt($l), $x['cpl'] > 0 ? rMoney($x['cpl']) . ' por lead' : 'Cadastros captados', 'ink'];
     $cCli  = ['Cliques', rInt($x['clicks']), 'Cliques nos anúncios', 'ink'];
@@ -77,7 +84,8 @@ function clientReportData(array $x) {
         'spend' => $d['spend'], 'revenue' => $d['revenue'], 'purchases' => $d['purchases'], 'leads' => $d['leads'],
         'impressions' => $d['impressions'], 'clicks' => $d['clicks']]) + ['add_to_cart' => (int)$d['add_to_cart']]
         + (!empty($d['tiktok']) ? ['tiktok' => (float)$d['tiktok']] : [])
-        + (!empty($d['isento']) ? ['isento' => (float)$d['isento']] : [])];
+        + (!empty($d['isento']) ? ['isento' => (float)$d['isento']] : [])
+        + ($cartao > 0 ? ['pct' => (float)$tax['pct']] : [])];
 
     $period = ($x['all'] ? 'Campanha completa: ' : '') . rDate($x['dateStart']) . ' a ' . rDate($x['dateEnd']);
     $updated = $x['syncedAt'] ? date('d/m/Y \à\s H:i', strtotime($x['syncedAt'])) : 'sem dados no período';
@@ -97,6 +105,11 @@ function clientReportData(array $x) {
 
     if ($sem) array_splice($glossary, 1, 1);
     if ($partes) $glossary[1][1] .= ' Incide só sobre a parte paga em real.';
+    if ($cartao > 0) {
+        $g = ['Imposto do cartão', fmtPct($tax['pct']) . ' sobre o valor gasto em dólar, informado pela agência. É o imposto do cartão de crédito, não uma cobrança da Meta.'];
+        if ($tax['total'] > 0) { $glossary[1][1] .= ' Incide só sobre a parte paga em real.'; array_splice($glossary, 2, 0, [$g]); }
+        else $glossary[1] = $g;
+    }
     if ($tt > 0) $glossary[] = ['TikTok Ads', 'Cobranças do TikTok ligadas ao evento, somadas ao investimento, sem imposto. Impressões, cliques, CTR e CPM são só da Meta.'];
 
     return [
@@ -113,7 +126,7 @@ function clientReportData(array $x) {
 /** Gasto do dia com o imposto da Meta; a parte TikTok entra sem imposto. */
 function crComImposto(array $m) {
     $tt = $m['tiktok'] ?? 0;
-    return calcMetaTaxParcial($m['spend'] - $tt, $m['isento'] ?? 0)['total_geral'] + $tt;
+    return aplicarImpostoCartao(calcMetaTaxParcial($m['spend'] - $tt, $m['isento'] ?? 0), (float)($m['pct'] ?? 0))['total_geral'] + $tt;
 }
 
 /** Métricas disponíveis no gráfico diário: chave => [rótulo, cor, é dinheiro]. */

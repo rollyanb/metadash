@@ -83,6 +83,18 @@ function hasEventAccess($db, $eventId, $uid, $isAdmin) {
     return (bool)$db->fetch("SELECT 1 FROM event_user_access WHERE event_id=? AND user_id=?", [$eventId, $uid]);
 }
 
+// ── % DO CARTÃO (conta em dólar), usado nos relatórios e no link do cliente ──
+if ($action === 'save_pct_dolar') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') { echo json_encode(['error'=>'Método inválido']); exit; }   // o CSRF só vale em POST
+    if (!$isAdmin) { echo json_encode(['error'=>'Apenas administradores']); exit; }
+    require_once __DIR__ . '/../includes/tax_accounts.php';
+    $eventId = intval($body['event_id'] ?? 0);
+    $pct = lerPercentual($body['pct'] ?? '');
+    if (!$eventId || $pct === null) { echo json_encode(['error'=>'Informe um percentual de 0 a 100.'], JSON_UNESCAPED_UNICODE); exit; }
+    salvarPct($db, 'pct_dolar_evento_' . $eventId, $pct);
+    echo json_encode(['success'=>true, 'pct'=>$pct]); exit;
+}
+
 // ── GET PERFORMANCE ───────────────────────────────────────────
 if ($action === 'get_performance') {
     $eventId = intval($body['event_id'] ?? $_GET['event_id'] ?? 0);

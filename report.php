@@ -345,6 +345,7 @@ foreach ($daily as &$d) $d['isento'] = $isentoDias[$d['snapshot_date']] ?? 0;
 unset($d);
 $data = clientReportData([
     'dolar_frase' => $dolarFrase,
+    'pct_cartao' => $isEventReport ? pctSalvo($db, 'pct_dolar_evento_' . (int)$tokenRow['event_id']) : 0,
     'name' => $accountName, 'eventDate' => $isEventReport ? ($tokenRow['date_event'] ?? null) : null,
     'dateStart' => $dateStart, 'dateEnd' => $dateEnd, 'all' => $isEventReport && $periodKey === 'tudo', 'syncedAt' => $syncedAt,
     'spend' => $spend, 'revenue' => $revenue, 'purchases' => $purchases, 'leads' => $leads, 'views' => $views,

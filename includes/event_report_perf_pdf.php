@@ -264,6 +264,7 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
         [rMoney($partes['imposto']), 'valor gasto em imposto', 'só sobre a parte em real'],
         [rMoney($tax['total_geral']), 'investimento total', 'dólar + real + imposto'],
     ];
+    if (!empty($tax['cartao'])) $inv = array_map(function ($c) { return [$c[1], $c[0], $c[2]]; }, cartoesImpostoCartao($tax, (float)$m['spend']));
     $secao('Investimento', $inv, max(3, count($inv)));
     foreach (array_filter([$d['textoDolar'] ?? '', $d['dolarFrase'] ?? '']) as $texto) {
         $lin = $pdf->lines($texto, 172, '', 9);

@@ -103,7 +103,9 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
     $m   = rDerived($total);
     $tax = calcMetaTaxParcial($m['spend'], array_sum(gastoSemImpostoPorDia($db, $ids, $start, $end)),
         escopoTodoSemImposto($db, contasDoEvento($db, (int)$event['id'], $ids)));
+    $tax = aplicarImpostoCartao($tax, pctSalvo($db, 'pct_dolar_evento_' . (int)$event['id']));
     $sem = semQuadroImposto($tax);
+    $cartao = (float)($tax['cartao'] ?? 0);
     $budget = (float)($event['budget'] ?? 0);
     $hasRevenue = $m['revenue'] > 0;
     $balance = $m['revenue'] - $tax['total_geral'];
@@ -144,11 +146,21 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         $h[] = ['Cliques', rInt($m['clicks']), 'CTR de ' . rPct($m['ctr']), 'ink'];
         $h[] = ['Custo por clique', rMoney($m['cpc']), 'Gasto em tráfego ÷ cliques', 'ink'];
     }
+    if ($cartao > 0) {          // ROAS e saldo com e sem o imposto do cartão
+        $h[0] = ['Valor gasto em anúncios + imposto', rMoney($tax['total_geral']),
+            'Anúncios ' . rMoney($m['spend']) . ' + imposto ' . rMoney($tax['total'] + $cartao), 'ink'];
+        if ($hasRevenue && $m['spend'] > 0) {
+            $h[2][2] = 'Sem imposto. Com imposto: ' . rX($m['revenue'] / $tax['total_geral']);
+            $h[3][2] = 'Com imposto. Sem imposto: ' . rMoney($m['revenue'] - $m['spend']);
+        }
+    }
     $d['headline'] = $h;
 
     $s = 'Entre ' . rDate($start) . ' e ' . rDate($end) . ', o evento investiu ' . rMoney($tax['total_geral']) . ($sem ? ' em tráfego' : ($partes
         ? ' (' . rMoney($partes['dolar']) . ' em dólar, sem imposto da Meta; ' . rMoney($partes['real']) . ' em real; e ' . rMoney($partes['imposto']) . ' de imposto da Meta sobre a parte em real)'
         : ' (' . rMoney($m['spend']) . ' em tráfego e ' . rMoney($tax['total']) . ' em impostos)'));
+    if ($cartao > 0) $s = 'Entre ' . rDate($start) . ' e ' . rDate($end) . ', o evento gastou ' . rMoney($m['spend']) . ' em anúncios; com imposto, '
+        . rMoney($tax['total_geral']) . ' (cartão ' . fmtPct($tax['pct']) . ': ' . rMoney($cartao) . ($tax['total'] > 0 ? '; Meta sobre a parte em real: ' . rMoney($tax['total']) : '') . ')';
     $got = [];
     if ($m['purchases'] > 0) $got[] = rInt($m['purchases']) . ($m['purchases'] == 1 ? ' compra' : ' compras') . ($hasRevenue ? ', somando ' . rMoney($m['revenue']) . ' em faturamento' : '');
     if ($m['leads'] > 0)     $got[] = rInt($m['leads']) . ($m['leads'] == 1 ? ' lead' : ' leads');
@@ -165,6 +177,8 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         ['CTR, CPC e CPM', 'Percentual de cliques, custo de cada clique e custo a cada mil impressões.'],
         ['Funil', 'Conta eventos, não pessoas. A faixa nunca alarga; o número escrito é o real. "Sem dado" é o que ainda não foi coletado.'],
     ];
+    if ($cartao > 0) $d['glossary'][0] = ['Valor gasto em anúncios + imposto', 'Gasto em tráfego somado ao imposto do cartão (' . fmtPct($tax['pct'])
+        . ' sobre a parte em dólar, informado pela agência; não é cobrança da Meta)' . ($tax['total'] > 0 ? ' e ao imposto da Meta sobre a parte em real' : '') . '.'];
     return $d;
 }
 

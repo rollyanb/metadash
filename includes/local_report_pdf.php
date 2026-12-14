@@ -119,8 +119,11 @@ function renderLocalReportPdf(array $d, array $opc = []): string {
     $trio = [];
     if ($d['investido'] > 0) {
         $imp = $d['imposto'] ?? null; $base = $d['base_imposto'] ?? null;
-        $trio[] = ['Valor gasto em anúncios', lrReais($d['investido']), $imp !== null ? 'Valor gasto em imposto: ' . lrReais($imp) : '',
-            $base !== null ? 'Só sobre ' . lrReais($base) . ' em real.' : ''];
+        $trio[] = !empty($d['cartao'])
+            ? ['Valor gasto em anúncios', lrReais($d['investido']), 'Com imposto: ' . lrReais($d['com_imposto']),
+               'Cartão ' . fmtPct($d['pct']) . ': ' . lrReais($d['cartao']) . ($imp !== null ? '. Meta: ' . lrReais($imp) : '') . '.']
+            : ['Valor gasto em anúncios', lrReais($d['investido']), $imp !== null ? 'Valor gasto em imposto: ' . lrReais($imp) : '',
+               $base !== null ? 'Só sobre ' . lrReais($base) . ' em real.' : ''];
     }
     if ($d['custo'] > 0) {
         $v = '';

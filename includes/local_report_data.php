@@ -159,11 +159,13 @@ function lrDadosDoMes($db, array $contas, string $nome, string $mes, array $nota
         foreach ($atual as $l) if (in_array($l['account_id'], $isentas, true)) $isento += $l['spend'];
         // imposto só sobre o que é pago em real; tudo em dólar = sem linha de imposto (null)
         $tax = calcMetaTaxParcial((float)$a['spend'], (float)$isento, $isento >= $a['spend'] - 0.005);
-        if (!semQuadroImposto($tax)) {
+        $tax = aplicarImpostoCartao($tax, (float)($notas['pct_cartao'] ?? 0));
+        if (!empty($tax['cartao'])) { $d['cartao'] = $tax['cartao']; $d['pct'] = $tax['pct']; $d['com_imposto'] = $tax['total_geral']; }
+        if (!semQuadroImposto($tax) && $tax['total'] > 0) {
             $d['imposto'] = $tax['total'];
             if ($isento > 0) $d['base_imposto'] = round($a['spend'] - $isento, 2);
         }
-        if ($isento > 0) $d['texto_dolar'] = $isento >= $a['spend'] - 0.005 ? TEXTO_CONTA_DOLAR : TEXTO_CONTA_DOLAR_MISTO;
+        if ($isento > 0) $d['texto_dolar'] = textoContaDolar($tax);
     }
     if ($a['primeiras'] > 0) $d['primeiras'] = $a['primeiras'];
     if ($a['inter'] > 0) { $d['interacoes'] = $a['inter']; $d['interacoes_ant'] = $b ? $b['inter'] : null; }

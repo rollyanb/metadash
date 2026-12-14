@@ -12,13 +12,77 @@ const TEXTO_CONTA_DOLAR_MISTO = 'Parte deste valor é paga em dólar. Sobre essa
 /** $tax: retorno de calcMetaTaxParcial. $outraFonte: o valor soma gasto que não é da conta Meta (TikTok). '' = nada a explicar. */
 function textoContaDolar(array $tax, bool $outraFonte = false): string {
     $todo = !empty($tax['sem_imposto']) || (($tax['isento'] ?? 0) > 0 && $tax['total'] <= 0);
+    if (!empty($tax['cartao'])) {          // percentual do cartão informado pela agência
+        $p = fmtPct($tax['pct']);
+        return ($todo && !$outraFonte ? 'Este é o valor investido nos anúncios. Como a conta é paga em dólar, não há cobrança de imposto da Meta. '
+                    : 'Parte deste valor é paga em dólar. Sobre essa parte não há cobrança de imposto da Meta. ')
+            . "O imposto de $p é o do cartão de crédito, informado pela agência e calculado sobre o valor gasto em dólar; não é uma cobrança da Meta.";
+    }
     if ($todo) return $outraFonte ? TEXTO_CONTA_DOLAR_MISTO : TEXTO_CONTA_DOLAR;
     return ($tax['isento'] ?? 0) > 0 ? TEXTO_CONTA_DOLAR_MISTO : '';
 }
 
 /** Quadro de investimento sem linha de imposto: tudo o que há nele é isento. */
 function semQuadroImposto(array $tax): bool {
+    if (!empty($tax['cartao'])) return false;          // há imposto do cartão a mostrar
     return !empty($tax['sem_imposto']) || (($tax['isento'] ?? 0) > 0 && ($tax['total'] ?? 0) <= 0);
+}
+
+/** "15", "15,5" ou "15.5" de 0 a 100; vazio = 0. null = inválido. */
+function lerPercentual($texto): ?float {
+    $t = trim((string)$texto);
+    if ($t === '') return 0.0;
+    if (!preg_match('/^\d{1,3}([.,]\d{1,2})?$/', $t)) return null;
+    $v = (float)str_replace(',', '.', $t);
+    return $v <= 100 ? $v : null;
+}
+
+function fmtPct($p): string {
+    return rtrim(rtrim(number_format((float)$p, 2, ',', '.'), '0'), ',') . '%';
+}
+
+/** Percentual gravado em system_settings. Sem registro: $padrao. */
+function pctSalvo($db, string $chave, float $padrao = 0.0): float {
+    try {
+        $r = $db->fetch("SELECT `value` AS v FROM system_settings WHERE `key`=?", [$chave]);
+    } catch (PDOException $e) {
+        if (preg_match('/no such table|doesn\'t exist/i', $e->getMessage())) return $padrao;
+        throw $e;          // erro de banco não pode mudar o número do cliente em silêncio
+    }
+    return $r ? (float)$r['v'] : $padrao;
+}
+
+function salvarPct($db, string $chave, float $pct): void {
+    $db->execute("DELETE FROM system_settings WHERE `key`=?", [$chave]);
+    $db->execute("INSERT INTO system_settings (`key`,`value`) VALUES (?,?)", [$chave, (string)$pct]);
+}
+
+/** Imposto do cartão sobre a parte paga em dólar (a isenta da Meta). 0% ou sem dólar: nada muda. */
+function aplicarImpostoCartao(array $tax, float $pct): array {
+    $cartao = round((float)($tax['isento'] ?? 0) * $pct / 100, 2);
+    if ($cartao <= 0) return $tax;
+    $tax['pct'] = $pct;
+    $tax['cartao'] = $cartao;
+    $tax['total_geral'] = round($tax['total_geral'] + $cartao, 2);
+    return $tax;
+}
+
+/** Cartões de investimento com imposto do cartão: [rótulo, valor, explicação] já em texto. */
+function cartoesImpostoCartao(array $tax, float $gasto): array {
+    $r = function ($v) { return 'R$ ' . number_format((float)$v, 2, ',', '.'); };
+    $p = fmtPct($tax['pct']);
+    $total = 'Valor gasto em anúncios + imposto';
+    if (($tax['total'] ?? 0) > 0) return [
+        ['Anúncios em dólar', $r($tax['isento']), 'Sem cobrança de imposto da Meta'],
+        ['Anúncios em real', $r($gasto - $tax['isento']), 'Parte com imposto da Meta'],
+        ['Imposto da Meta', $r($tax['total']), 'Só sobre a parte em real'],
+        ["Imposto do cartão ($p)", $r($tax['cartao']), 'Só sobre a parte em dólar'],
+        [$total, $r($tax['total_geral']), 'Dólar + real + impostos'],
+    ];
+    return [
+        ['Valor gasto em anúncios', $r($gasto), 'Tráfego pago'],
+        [$total, $r($tax['total_geral']), 'Inclui ' . $r($tax['cartao']) . " de imposto do cartão ($p)"],
+    ];
 }
 
 /** Caixa desabilitada (USD) não vai no envio: a marcação manual que já existe segue em campo oculto. */
@@ -51,7 +115,9 @@ function quadroRetorno(float $faturamento, float $gasto, array $tax): array {
             ['ROAS sem imposto', $roas($gasto), $eRoas], ['ROAS com imposto', $roas($com), $eRoas],
             ['ROI sem imposto', $roi($gasto), $eRoi], ['ROI com imposto', $roi($com), $eRoi]],
         'nota' => $origem . ' ROI = (faturamento - gasto) ÷ gasto; com imposto, o gasto soma o imposto'
-            . (($tax['isento'] ?? 0) > 0 ? ', que incide só sobre a parte em real' : '')
+            . (!empty($tax['cartao'])
+                ? ' do cartão (' . fmtPct($tax['pct']) . ' sobre a parte em dólar)' . ($tax['total'] > 0 ? ' e o da Meta sobre a parte em real' : '')
+                : (($tax['isento'] ?? 0) > 0 ? ', que incide só sobre a parte em real' : ''))
             . '. Desconta só mídia e imposto, não outros custos do evento.'];
 }
 

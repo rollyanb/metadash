@@ -193,6 +193,7 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
         ['Valor gasto em imposto', rMoney($partes['imposto']), 'Só sobre a parte em real: ISS ' . rMoney($d['tax']['iss']) . ' · PIS e COFINS ' . rMoney($d['tax']['pis_cofins']), 'ink'],
         ['Investimento total', rMoney($d['tax']['total_geral']), 'Dólar + real + imposto', 'ink'],
     ];
+    if (!empty($d['tax']['cartao'])) $cartoes = array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, cartoesImpostoCartao($d['tax'], (float)$m['spend']));
     $inv = rhCards($cartoes);
     if (!empty($d['textoDolar'])) $inv .= '<div class="note">' . h($d['textoDolar']) . '</div>';
     if (!empty($d['dolarFrase'])) $inv .= '<div class="note">' . h($d['dolarFrase']) . '</div>';

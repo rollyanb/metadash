@@ -75,7 +75,13 @@ function lrContasDoCliente($db, int $cliente): array {
 function lrDadosDoCliente($db, int $cliente, string $mes, ?string $hoje = null): array {
     $c = $db->fetch("SELECT name FROM local_clients WHERE id=?", [$cliente]);
     $n = $db->fetch("SELECT * FROM local_report_notes WHERE client_id=? AND month=?", [$cliente, $mes]);
-    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), $mes, $n ?: [], $hoje);
+    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), $mes, ['pct_cartao' => lrPct($db, $cliente, $mes)] + ($n ?: []), $hoje);
+}
+
+/** % do imposto do cartão: o gravado para o mês; sem ele, o último do cliente. */
+function lrPct($db, int $cliente, string $mes = ''): float {
+    $ultimo = pctSalvo($db, "pct_dolar_local_$cliente");
+    return $mes === '' ? $ultimo : pctSalvo($db, "pct_dolar_local_{$cliente}_$mes", $ultimo);
 }
 
 /** Contas deste cliente que também estão em outro cliente não arquivado. */
@@ -90,7 +96,7 @@ function lrContasCompartilhadas($db, int $cliente): array {
 function lrDadosDoPeriodo($db, int $cliente, array $per, ?string $hoje = null): array {
     if ($per['tipo'] === 'mes') return lrDadosDoCliente($db, $cliente, $per['mes'], $hoje);
     $c = $db->fetch("SELECT name FROM local_clients WHERE id=?", [$cliente]);
-    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), '', [], $hoje, $per);
+    return lrDadosDoMes($db, lrContasDoCliente($db, $cliente), (string)($c['name'] ?? ''), '', ['pct_cartao' => lrPct($db, $cliente)], $hoje, $per);
 }
 function lrImpedimento($db, int $cliente, string $mes, ?string $hoje = null): ?string {
     if (lrContasCompartilhadas($db, $cliente)) return 'conta de anúncio ligada a mais de um cliente';

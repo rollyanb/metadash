@@ -223,6 +223,20 @@ require __DIR__ . '/includes/sidebar.php';
   <!-- PERFORMANCE -->
   <div class="tab-content active" id="tab-performance">
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px;position:relative" id="reportBtns">
+      <?php
+      $pctDolar = null;   // campo só em evento com conta em dólar, para quem pode gravar
+      if ($isAdmin) {
+          require_once __DIR__ . '/includes/tax_accounts.php';
+          try {
+              $idsCamp = array_column($db->fetchAll("SELECT campaign_id FROM event_campaigns WHERE event_id=?", [$eventId]), 'campaign_id');
+              if (array_intersect(contasDoEvento($db, $eventId, $idsCamp), contasSemImposto($db))) $pctDolar = pctSalvo($db, 'pct_dolar_evento_' . $eventId);
+          } catch (Throwable $e) {}
+      }
+      if ($pctDolar !== null): ?>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mt)">Imposto do cartão (%)
+        <input type="text" id="pctDolar" inputmode="decimal" placeholder="ex.: 15" value="<?= $pctDolar > 0 ? htmlspecialchars(rtrim(fmtPct($pctDolar), '%')) : '' ?>" style="width:70px" onchange="salvarPctDolar()">
+      </label>
+      <?php endif; ?>
       <div style="position:relative">
         <button class="btn btn-o btn-sm" onclick="toggleReportPeriodMenu()" title="Relatório parcial — escolha o período">
           📊 Relatório parcial ▾
@@ -3419,9 +3433,29 @@ function gerarRelatorioFinanceiro(formato) {
 }
 
 // ── RELATÓRIO PDF ─────────────────────────────────────────────
+async function salvarPctDolar() {
+  var campo = document.getElementById('pctDolar');
+  if (!campo) return true;
+  try {
+    var r = await (await fetch('api/event_performance.php?action=save_pct_dolar', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({action:'save_pct_dolar', event_id:EVENT_ID, pct:campo.value})
+    })).json();
+    if (r.success) return true;
+    alert(r.error || 'Não foi possível gravar o percentual.');
+  } catch (e) { alert('Não foi possível gravar o percentual.'); }
+  return false;
+}
+
+// a aba abre no clique (o navegador bloqueia depois de esperar); só então recebe o endereço
+async function abrirComPct(url) {
+  var aba = window.open('', '_blank');
+  if (await salvarPctDolar()) { if (aba) aba.location = url; }
+  else if (aba) aba.close();
+}
+
 function gerarRelatorio(type) {
-  var url = 'api/generate_report.php?event_id=' + EVENT_ID + '&type=' + type + '&format=pdf';
-  window.open(url, '_blank');
+  abrirComPct('api/generate_report.php?event_id=' + EVENT_ID + '&type=' + type + '&format=pdf');
 }
 
 function toggleReportPeriodMenu() {
@@ -3447,7 +3481,7 @@ function gerarRelatorioPeriodo(period, formato) {
   }
   // period === 'all' não manda datas — backend usa o período total do evento
 
-  window.open(url, '_blank');
+  abrirComPct(url);
 }
 
 // Exibe botao Relatorio Final apenas quando evento estiver encerrado

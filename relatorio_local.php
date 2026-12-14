@@ -13,6 +13,9 @@ $cliente = $db->fetch("SELECT * FROM local_clients WHERE id=?", [$id]);
 if (!$cliente) { header('Location: clientes.php'); exit; }
 $mes = lrMesValido($_GET['mes'] ?? null) ? $_GET['mes'] : lrMesAnterior(date('Y-m'));
 
+$temDolar = false;
+try { $temDolar = (bool)array_intersect(lrContasDoCliente($db, $id), contasSemImposto($db)); } catch (Throwable $e) {}
+
 $pronto = true;
 try {
     foreach (['local_report_notes', 'local_report_config', 'local_report_queue', 'local_ad_daily'] as $t) $db->fetchAll("SELECT 1 FROM $t LIMIT 1");
@@ -47,7 +50,9 @@ if ($pronto && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $itens = function ($k) { return implode("\n", array_filter(array_map('trim', preg_split('/\R/u', (string)($_POST[$k] ?? ''))), 'strlen')); };
         $vendas = trim($_POST['vendas'] ?? '');
         $email = trim($_POST['report_email'] ?? '');
-        if ($excesso !== null) $msg = $excesso . ' Nada foi salvo.';
+        $pct = isset($_POST['pct_cartao']) ? lerPercentual($_POST['pct_cartao']) : false;
+        if ($pct === null) $msg = 'Imposto do cartão: informe um percentual de 0 a 100. Nada foi salvo.';
+        elseif ($excesso !== null) $msg = $excesso . ' Nada foi salvo.';
         elseif ($email !== '' && !lrEmailValido($email)) $msg = 'E-mail do cliente inválido.';
         elseif ($vendas !== '' && !ctype_digit($vendas)) $msg = 'Vendas: informe um número inteiro, ou deixe em branco.';
         else {
@@ -57,6 +62,7 @@ if ($pronto && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->execute("DELETE FROM local_report_config WHERE client_id=?", [$id]);
             $db->execute("INSERT INTO local_report_config (client_id,report_email,report_auto) VALUES (?,?,?)",
                 [$id, $email ?: null, !empty($_POST['report_auto']) && $email !== '' ? 1 : 0]);
+            if ($pct !== false) { salvarPct($db, "pct_dolar_local_$id", $pct); salvarPct($db, "pct_dolar_local_{$id}_$mes", $pct); }
             $msg = 'Salvo.';
         }
     } elseif (isset($_POST['testar'])) {
@@ -154,6 +160,10 @@ $h = function ($v) { return htmlspecialchars((string)$v); };
       <?php endforeach; ?>
       <label for="rm-vendas">Quantas conversas viraram venda?</label><input type="text" id="rm-vendas" name="vendas" inputmode="numeric" value="<?= $h($notas['vendas'] ?? '') ?>">
       <p class="apoio">Em branco = o cliente não informou. Zero = nenhuma venda.</p>
+      <?php if ($temDolar): $pctAtual = lrPct($db, $id, $mes); ?>
+      <label for="rm-pct">Imposto do cartão sobre o gasto em dólar (%)</label><input type="text" id="rm-pct" name="pct_cartao" inputmode="decimal" placeholder="ex.: 15" value="<?= $h(isset($_POST['salvar']) && $msg !== 'Salvo.' ? ($_POST['pct_cartao'] ?? '') : ($pctAtual > 0 ? rtrim(fmtPct($pctAtual), '%') : '')) ?>">
+      <p class="apoio">Aparece no relatório como imposto do cartão. Em branco ou 0 = sem imposto.</p>
+      <?php endif; ?>
       <div class="section-title" style="margin:26px 0 0">Envio</div>
       <label for="rm-email">E-mail do cliente</label><input type="email" id="rm-email" name="report_email" value="<?= $h($cfg['report_email'] ?? '') ?>">
       <label class="sw"><input type="checkbox" role="switch" name="report_auto" value="1" <?= !empty($cfg['report_auto']) ? 'checked' : '' ?>><span>Enviar sozinho todo mês para este cliente</span><span class="est" aria-hidden="true"></span></label>
