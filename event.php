@@ -233,8 +233,8 @@ require __DIR__ . '/includes/sidebar.php';
           } catch (Throwable $e) {}
       }
       if ($pctDolar !== null): ?>
-      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mt)">Imposto do cartão (%)
-        <input type="text" id="pctDolar" inputmode="decimal" placeholder="ex.: 15" value="<?= $pctDolar > 0 ? htmlspecialchars(rtrim(fmtPct($pctDolar), '%')) : '' ?>" style="width:70px" onchange="salvarPctDolar()">
+      <label id="pctDolarCampo">Imposto do cartão (%)
+        <input type="text" id="pctDolar" inputmode="decimal" placeholder="ex.: 15" value="<?= $pctDolar > 0 ? htmlspecialchars(rtrim(fmtPct($pctDolar), '%')) : '' ?>" size="6" onchange="salvarPctDolar()">
       </label>
       <?php endif; ?>
       <div style="position:relative">

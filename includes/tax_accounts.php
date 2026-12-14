@@ -77,7 +77,7 @@ function cartoesImpostoCartao(array $tax, float $gasto): array {
         ['Anúncios em real', $r($gasto - $tax['isento']), 'Parte com imposto da Meta'],
         ['Imposto da Meta', $r($tax['total']), 'Só sobre a parte em real'],
         ["Imposto do cartão ($p)", $r($tax['cartao']), 'Só sobre a parte em dólar'],
-        [$total, $r($tax['total_geral']), 'Dólar + real + impostos'],
+        ['Anúncios + imposto', $r($tax['total_geral']), 'Dólar + real + impostos'],   // rótulo curto: são 5 cartões lado a lado
     ];
     return [
         ['Valor gasto em anúncios', $r($gasto), 'Tráfego pago'],
