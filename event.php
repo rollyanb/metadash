@@ -105,6 +105,11 @@ html,body{max-width:100%;overflow-x:hidden}
 .btn-o{background:var(--s2);border:1px solid var(--bd);color:var(--mt2)}.btn-o:hover{border-color:var(--ac);color:var(--ac)}
 .btn-d{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.2);color:var(--rd)}.btn-d:hover{background:rgba(248,113,113,.2)}
 .btn-sm{padding:5px 10px;font-size:11px}
+#reportBtns{flex-wrap:wrap;align-items:center}
+#pctDolarCampo{display:inline-flex;align-items:center;gap:8px;margin-right:auto;font-size:12px;font-weight:600;color:var(--mt);cursor:text}
+#pctDolar{width:72px;margin:0;padding:6px 10px;border:1px solid var(--bd2);border-radius:8px;background:var(--s2);color:var(--tx);font:600 13px 'Inter',sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+#pctDolar:focus{outline:2px solid var(--ac);outline-offset:1px;border-color:var(--ac)}
+@media(max-width:600px){#pctDolarCampo{width:100%;justify-content:space-between}#pctDolar{font-size:16px;min-height:40px;width:96px}}
 
 /* MODAL */
 .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center;padding:16px}
