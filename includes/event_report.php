@@ -61,9 +61,13 @@ function rAccountNames($db, array $event) {
 function rFases(array $campaigns, array $byCamp): array {
     $labels = ['OUTCOME_SALES'=>'Vendas','OUTCOME_LEADS'=>'Captação de leads','OUTCOME_TRAFFIC'=>'Tráfego',
                'OUTCOME_ENGAGEMENT'=>'Engajamento','OUTCOME_AWARENESS'=>'Alcance','OUTCOME_APP_PROMOTION'=>'Aplicativo','OUTROS'=>'Outros'];
+    // campanhas antigas ainda vêm com os nomes anteriores de objetivo
+    $antigos = ['CONVERSIONS'=>'OUTCOME_SALES', 'PRODUCT_CATALOG_SALES'=>'OUTCOME_SALES', 'LEAD_GENERATION'=>'OUTCOME_LEADS',
+                'LINK_CLICKS'=>'OUTCOME_TRAFFIC', 'POST_ENGAGEMENT'=>'OUTCOME_ENGAGEMENT', 'REACH'=>'OUTCOME_AWARENESS', 'BRAND_AWARENESS'=>'OUTCOME_AWARENESS'];
     $phases = [];
     foreach ($campaigns as $c) {
-        $key = isset($labels[$c['objective'] ?? '']) ? $c['objective'] : 'OUTROS';
+        $obj = $antigos[$c['objective'] ?? ''] ?? ($c['objective'] ?? '');
+        $key = isset($labels[$obj]) ? $obj : 'OUTROS';
         if (!isset($phases[$key])) $phases[$key] = ['label'=>$labels[$key], 'campaigns'=>[], 'sum'=>[]];
         $m = $byCamp[$c['campaign_id']] ?? [];
         foreach (['spend','purchases','leads','revenue','impressions','clicks'] as $k)

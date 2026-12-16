@@ -185,7 +185,7 @@ function rhFases(array $phases): string {
         if ($hasL) array_push($cols, 'Leads', 'Custo/lead');
         $line = function ($name, $y) use ($hasP, $hasL, $hasE) {
             $c = [$name, rMoney($y['spend'])];
-            if ($hasE) array_push($c, rInt($y['clicks']), rPct($y['ctr']), $y['clicks'] ? rMoney($y['cpc']) : '—');
+            if ($hasE) array_push($c, $y['impressions'] > 0 ? rInt($y['clicks']) : '—', $y['impressions'] > 0 ? rPct($y['ctr']) : '—', $y['clicks'] ? rMoney($y['cpc']) : '—');
             if ($hasP) array_push($c, rInt($y['purchases']), rMoney($y['revenue']), $y['purchases'] ? rMoney($y['cpa']) : '—', $y['revenue'] > 0 ? rX($y['roas']) : '—');
             if ($hasL) array_push($c, rInt($y['leads']), $y['leads'] ? rMoney($y['cpl']) : '—');
             return $c;

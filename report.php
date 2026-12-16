@@ -347,6 +347,7 @@ $extras = null;
 if ($isEventReport) {
     $extras = crEventoExtras($db, (int)$tokenRow['event_id'], $eventCampaignIds, $dateStart, $dateEnd);
     if ($extras['sem_entrega']) $impressions = $clicks = $ctr = $cpm = 0;
+    elseif ($impressions > 0) $cpm = round($extras['gasto_entrega'] / $impressions * 1000, 2);
 }
 $data = clientReportData([
     'evento' => $extras,

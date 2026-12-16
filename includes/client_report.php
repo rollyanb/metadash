@@ -1,8 +1,8 @@
 <?php
 // includes/client_report.php — relatório ao vivo do cliente (link público por token).
 // Os números vêm prontos de report.php; aqui só se apresenta. Sem recomendações
-// internas e sem cor de julgamento: verde é faturamento/resultado positivo,
-// vermelho é apenas ROI negativo.
+// internas (do gargalo o cliente vê só o fato) e sem cor de julgamento: verde é
+// faturamento/resultado positivo; vermelho é ROI negativo e a maior queda do funil.
 require_once __DIR__ . '/event_report.php';
 require_once __DIR__ . '/event_report_html.php';
 require_once __DIR__ . '/tax_accounts.php';
@@ -32,8 +32,16 @@ function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate):
                             FROM campaign_conversion_snapshots WHERE $onde GROUP BY campaign_id", $args) as $r) $conv[$r['campaign_id']] = $r;
     foreach ($db->fetchAll("SELECT campaign_id, SUM(impressions) impressions, SUM(clicks) clicks
                             FROM campaign_snapshots WHERE $onde GROUP BY campaign_id", $args) as $r) $entrega[$r['campaign_id']] = $r;
-    // campanha que gastou e não tem entrega coletada: os totais ficariam pela metade
-    foreach ($conv as $id => $r) if ($r['spend'] > 0 && empty($entrega[$id]['impressions'])) $o['sem_entrega'] = true;
+    // Dia fechado com gasto e sem entrega coletada: impressões e CPM do período sairiam errados.
+    // Hoje fica de fora, porque as duas coletas rodam em horas diferentes.
+    $buraco = $db->fetch("SELECT COUNT(*) n FROM campaign_conversion_snapshots c WHERE c.campaign_id IN ($ph)
+                          AND c.snapshot_date BETWEEN ? AND ? AND c.snapshot_date < ? AND c.spend > 0
+                          AND NOT EXISTS (SELECT 1 FROM campaign_snapshots s WHERE s.campaign_id = c.campaign_id
+                          AND s.snapshot_date = c.snapshot_date AND s.impressions > 0)", array_merge($args, [date('Y-m-d')]));
+    $o['sem_entrega'] = (int)($buraco['n'] ?? 0) > 0;
+    // CPM usa o gasto da mesma coleta das impressões
+    $g = $db->fetch("SELECT SUM(spend) g FROM campaign_snapshots WHERE $onde", $args);
+    $o['gasto_entrega'] = (float)($g['g'] ?? 0);
 
     $porCamp = []; $comDado = [];
     foreach ($camps as $c) {
@@ -58,6 +66,9 @@ function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate):
     [$o['link_clicks'], $o['landing_views']] = $soma($ids);
 
     [$funil, $diag] = evFunilEvento($db, $eventId, $de, $ate);
+    // para o cliente, do gargalo vai só o fato: sem hipóteses, tarefas nem vendas da bilheteria
+    foreach ($diag['perdas'] ?? [] as $k => $perda)
+        $diag['perdas'][$k]['blocos'] = array_values(array_filter($perda['blocos'], function ($b) { return $b[0] === 'Fato'; }));
     if (($funil['carrinho'] ?? 0) > 0 || ($funil['compras'] ?? 0) > 0) { $o['funil'] = $funil; $o['diagnostico'] = $diag; }
 
     $cap = []; $leads = 0;
@@ -68,7 +79,7 @@ function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate):
     }
     [$cl, $pg] = $soma($cap);
     $ant = null;
-    foreach ([['Cliques no link', $cl], ['Abriu a página', $pg], ['Cadastro', $leads]] as $e) {
+    foreach ([['Cliques no link (captação)', $cl], ['Abriu a página', $pg], ['Cadastro', $leads]] as $e) {
         if (!$e[1]) continue;
         $pct = $ant && $e[1] <= $ant ? number_format($e[1] / $ant * 100, 1, ',', '.') . '% da etapa anterior' : '';
         $o['captacao'][] = [$e[0], (int)$e[1], $pct];
@@ -76,6 +87,12 @@ function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate):
     }
     if (count($o['captacao']) < 2) $o['captacao'] = [];
     return $o;
+}
+
+function crLegenda(bool $temQueda): array {
+    $l = CLIENT_COLOR_LEGEND;
+    if ($temQueda) $l[2][2] = 'Retorno (ROI) negativo e, no funil, a maior queda';
+    return $l;
 }
 
 function crCompare($show, $v) {
@@ -161,7 +178,7 @@ function clientReportData(array $x) {
     if ($ev) {
         if ($x['impressions'] <= 0) {
             $delivery = [];
-            if ($ev['link_clicks']) $delivery[] = ['Cliques no link', rInt($ev['link_clicks']), 'Todas as campanhas do evento', 'ink'];
+            if ($ev['link_clicks']) $delivery[] = ['Cliques no link (evento todo)', rInt($ev['link_clicks']), 'Todas as campanhas do evento', 'ink'];
             if ($ev['landing_views']) $delivery[] = ['Aberturas da página', rInt($ev['landing_views']), 'Todas as campanhas do evento', 'ink'];
             if (!($rev > 0 || $p > 0)) {
                 $main = [$cInv, $cLead];
@@ -169,6 +186,7 @@ function clientReportData(array $x) {
                 $extra = [];
             } else $main = [$cFat, $cVen, $cInv, $cRoas];
         }
+        $funnel = [];               // link de evento não usa o funil antigo (misturava campanhas)
         if ($ev['funil']) {
             $funilEvento = ['funil' => $ev['funil'], 'diagnostico' => $ev['diagnostico']];
             $funnel = []; $ant = null;
@@ -214,9 +232,10 @@ function clientReportData(array $x) {
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
         'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'dolarFrase' => (string)($x['dolar_frase'] ?? ''), 'taxCards' => $taxCards, 'retorno' => (float)$s > 0 ? quadroRetorno((float)$rev, (float)$s, $tax) : null, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
         'creatives' => $x['creatives'], 'assets' => $x['assets'],
+        'notaFases' => $tt > 0 ? 'TikTok Ads (' . rMoney($tt) . ') entra no investimento, mas não nas fases: elas mostram só campanhas da Meta.' : '',
         'fases' => $ev['fases'] ?? [], 'captacao' => $ev['captacao'] ?? [], 'funilEvento' => $funilEvento,
         'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
-        'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
+        'headline' => $main, 'glossary' => $glossary, 'colorLegend' => crLegenda(!empty($funilEvento['diagnostico']['perdas'])),
         'totals' => ['spend' => $s, 'revenue' => $rev, 'purchases' => $p, 'leads' => $l, 'roas' => $x['roas']],
     ];
 }
@@ -255,7 +274,7 @@ function crDailyTable(array $d) {
             $colors[4] = $m['revenue'] > 0 ? 'revenue' : 'muted';
         }
         if ($h['leads']) $c[] = rInt($m['leads']);
-        if ($h['impressions']) array_push($c, rInt($m['impressions']), $m['impressions'] > 0 ? rPct($m['ctr']) : '—');
+        if ($h['impressions']) array_push($c, $m['impressions'] > 0 ? rInt($m['impressions']) : '—', $m['impressions'] > 0 ? rPct($m['ctr']) : '—');
         if ($h['cart']) $c[] = rInt($m['add_to_cart']);
         $rows[] = ['cells' => $c, 'colors' => $colors];
     }
@@ -367,7 +386,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
         elseif ($d['funnel']) $b .= rhSection(++$n, 'Caminho até a compra', 'Do clique no anúncio à compra concluída.', $barras($d['funnel']));
         if ($d['captacao']) $b .= rhSection(++$n, 'Caminho até o cadastro', 'Campanhas de captação: do clique ao cadastro.', $barras($d['captacao']));
         if ($d['delivery']) $b .= rhSection(++$n, 'Entrega dos anúncios', 'Alcance e custo da divulgação.', rhCards($d['delivery']));
-        if ($d['fases']) $b .= rhSection(++$n, 'Fases e campanhas', 'Agrupadas pelo objetivo na Meta, da maior para a menor em investimento.', rhFases($d['fases']));
+        if ($d['fases']) $b .= rhSection(++$n, 'Fases e campanhas', 'Agrupadas pelo objetivo na Meta, da maior para a menor em investimento.', rhFases($d['fases']) . ($d['notaFases'] ? '<div class="note">' . h($d['notaFases']) . '</div>' : ''));
 
         if ($d['creatives']) {
             $g = '<div class="crs">';
@@ -491,6 +510,7 @@ function renderClientReportPdf(array $d) {
         [$cols, $rows] = crSemColunas([['Campanha', 82, 'L'], ['Gasto', 30, 'R'], ['Leads', 16, 'R'], ['Custo/lead', 24, 'R'], ['Compras', 16, 'R'], ['ROAS', 14, 'R']], $rows,
             array_merge($semVendas ? ['Compras', 'ROAS'] : [], $d['has']['leads'] ? [] : ['Leads', 'Custo/lead']));
         $pdf->table($cols, $rows);
+        if ($d['notaFases']) $pdf->note($d['notaFases']);
     }
     if ($d['daily']) {
         $pdf->section('Evolução dia a dia', 'Cada coluna mostra o valor do dia.', 72);
