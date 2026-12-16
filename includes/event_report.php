@@ -57,6 +57,28 @@ function rAccountNames($db, array $event) {
 }
 
 /** Relatório de performance. $type: 'parcial' | 'final' */
+/** Campanhas agrupadas pelo objetivo, da maior para a menor em investimento. $byCamp: somas por campaign_id. */
+function rFases(array $campaigns, array $byCamp): array {
+    $labels = ['OUTCOME_SALES'=>'Vendas','OUTCOME_LEADS'=>'Captação de leads','OUTCOME_TRAFFIC'=>'Tráfego',
+               'OUTCOME_ENGAGEMENT'=>'Engajamento','OUTCOME_AWARENESS'=>'Alcance','OUTCOME_APP_PROMOTION'=>'Aplicativo','OUTROS'=>'Outros'];
+    $phases = [];
+    foreach ($campaigns as $c) {
+        $key = isset($labels[$c['objective'] ?? '']) ? $c['objective'] : 'OUTROS';
+        if (!isset($phases[$key])) $phases[$key] = ['label'=>$labels[$key], 'campaigns'=>[], 'sum'=>[]];
+        $m = $byCamp[$c['campaign_id']] ?? [];
+        foreach (['spend','purchases','leads','revenue','impressions','clicks'] as $k)
+            $phases[$key]['sum'][$k] = ($phases[$key]['sum'][$k] ?? 0) + (float)($m[$k] ?? 0);
+        $phases[$key]['campaigns'][] = ['name'=>$c['campaign_name'], 'active'=>($c['status'] === 'ACTIVE'), 'm'=>rDerived($m)];
+    }
+    foreach ($phases as &$p) {
+        $p['m'] = rDerived($p['sum']);
+        usort($p['campaigns'], function ($a, $b) { return $b['m']['spend'] <=> $a['m']['spend']; });
+    }
+    unset($p);
+    uasort($phases, function ($a, $b) { return $b['m']['spend'] <=> $a['m']['spend']; });
+    return $phases;
+}
+
 function eventReportData($db, array $event, $type, $start = null, $end = null) {
     $type  = $type === 'final' ? 'final' : 'parcial';
     $start = rValidDate($start); $end = rValidDate($end);
@@ -82,23 +104,7 @@ function eventReportData($db, array $event, $type, $start = null, $end = null) {
         $spendAll = (float)($t['spend'] ?? 0);
     }
 
-    $labels = ['OUTCOME_SALES'=>'Vendas','OUTCOME_LEADS'=>'Captação de leads','OUTCOME_TRAFFIC'=>'Tráfego',
-               'OUTCOME_ENGAGEMENT'=>'Engajamento','OUTCOME_AWARENESS'=>'Alcance','OUTCOME_APP_PROMOTION'=>'Aplicativo','OUTROS'=>'Outros'];
-    $phases = [];
-    foreach ($campaigns as $c) {
-        $key = isset($labels[$c['objective'] ?? '']) ? $c['objective'] : 'OUTROS';
-        if (!isset($phases[$key])) $phases[$key] = ['label'=>$labels[$key], 'campaigns'=>[], 'sum'=>[]];
-        $m = $byCamp[$c['campaign_id']] ?? [];
-        foreach (['spend','purchases','leads','revenue','impressions','clicks'] as $k)
-            $phases[$key]['sum'][$k] = ($phases[$key]['sum'][$k] ?? 0) + (float)($m[$k] ?? 0);
-        $phases[$key]['campaigns'][] = ['name'=>$c['campaign_name'], 'active'=>($c['status'] === 'ACTIVE'), 'm'=>rDerived($m)];
-    }
-    foreach ($phases as &$p) {
-        $p['m'] = rDerived($p['sum']);
-        usort($p['campaigns'], function ($a, $b) { return $b['m']['spend'] <=> $a['m']['spend']; });
-    }
-    unset($p);
-    uasort($phases, function ($a, $b) { return $b['m']['spend'] <=> $a['m']['spend']; });
+    $phases = rFases($campaigns, $byCamp);
 
     $m   = rDerived($total);
     $tax = calcMetaTaxParcial($m['spend'], array_sum(gastoSemImpostoPorDia($db, $ids, $start, $end)),

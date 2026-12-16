@@ -202,7 +202,7 @@ $creatives = $db->fetchAll("
     WHERE " . ($isEventReport ? "ac.campaign_id IN ($campPh)" : "ac.account_id=?") . "
     GROUP BY ac.ad_id
     HAVING (SUM(s.purchases)>0 OR SUM(s.leads)>0 OR SUM(s.spend)>0)
-    ORDER BY SUM(s.purchases) DESC, roas DESC
+    ORDER BY SUM(s.purchases) DESC, SUM(s.leads) DESC, roas DESC, SUM(s.spend) DESC
     LIMIT 10
 ", array_merge([$dateStart, $dateEnd], $isEventReport ? $eventCampaignIds : [$accountId]));
 
@@ -343,7 +343,13 @@ if ($isEventReport) {
 $isento = $isEventReport ? array_sum($isentoDias) : (in_array($accountId, contasSemImposto($db), true) ? $spend : 0);
 foreach ($daily as &$d) $d['isento'] = $isentoDias[$d['snapshot_date']] ?? 0;
 unset($d);
+$extras = null;
+if ($isEventReport) {
+    $extras = crEventoExtras($db, (int)$tokenRow['event_id'], $eventCampaignIds, $dateStart, $dateEnd);
+    if ($extras['sem_entrega']) $impressions = $clicks = $ctr = $cpm = 0;
+}
 $data = clientReportData([
+    'evento' => $extras,
     'dolar_frase' => $dolarFrase,
     'pct_cartao' => $isEventReport ? pctSalvo($db, 'pct_dolar_evento_' . (int)$tokenRow['event_id']) : 0,
     'name' => $accountName, 'eventDate' => $isEventReport ? ($tokenRow['date_event'] ?? null) : null,

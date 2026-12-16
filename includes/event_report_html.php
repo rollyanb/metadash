@@ -174,6 +174,31 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
     return ob_get_clean();
 }
 
+/** Tabelas das fases. Sem impressões nem cliques coletados, as colunas de entrega saem. */
+function rhFases(array $phases): string {
+    $x = '';
+    foreach ($phases as $p) {
+        $s = $p['m']; $hasP = $s['purchases'] > 0; $hasL = $s['leads'] > 0; $hasE = $s['impressions'] > 0 || $s['clicks'] > 0;
+        $cols = ['Campanha','Gasto'];
+        if ($hasE) array_push($cols, 'Cliques', 'CTR', 'CPC');
+        if ($hasP) array_push($cols, 'Compras', 'Faturamento', 'Custo/compra', 'ROAS');
+        if ($hasL) array_push($cols, 'Leads', 'Custo/lead');
+        $line = function ($name, $y) use ($hasP, $hasL, $hasE) {
+            $c = [$name, rMoney($y['spend'])];
+            if ($hasE) array_push($c, rInt($y['clicks']), rPct($y['ctr']), $y['clicks'] ? rMoney($y['cpc']) : '—');
+            if ($hasP) array_push($c, rInt($y['purchases']), rMoney($y['revenue']), $y['purchases'] ? rMoney($y['cpa']) : '—', $y['revenue'] > 0 ? rX($y['roas']) : '—');
+            if ($hasL) array_push($c, rInt($y['leads']), $y['leads'] ? rMoney($y['cpl']) : '—');
+            return $c;
+        };
+        $rows = [];
+        foreach ($p['campaigns'] as $c) $rows[] = ['cells'=>$line($c['name'], $c['m']), 'sub'=>$c['active'] ? 'Ativa' : 'Pausada'];
+        if (count($rows) > 1) $rows[] = ['total'=>true, 'cells'=>$line('Total da fase', $s)];
+        $x .= '<h3>' . h($p['label']) . '</h3><div class="sub">' . count($p['campaigns']) . ' campanha(s) · gasto ' . h(rMoney($s['spend']))
+            . ($hasE ? ' · ' . h(rInt($s['impressions'])) . ' impressões' : '') . '</div>' . rhTable($cols, $rows);
+    }
+    return $x;
+}
+
 function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     $m = $d['m']; $n = 0;
     list($grande, $f1, $f2) = evFraseGrande($d);
@@ -243,24 +268,7 @@ function renderEventReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
     }
 
     if ($d['phases']) {
-        $x = '';
-        foreach ($d['phases'] as $p) {
-            $s = $p['m']; $hasP = $s['purchases'] > 0; $hasL = $s['leads'] > 0;
-            $cols = ['Campanha','Gasto','Cliques','CTR','CPC'];
-            if ($hasP) array_push($cols, 'Compras', 'Faturamento', 'Custo/compra', 'ROAS');
-            if ($hasL) array_push($cols, 'Leads', 'Custo/lead');
-            $line = function ($name, $y) use ($hasP, $hasL) {
-                $c = [$name, rMoney($y['spend']), rInt($y['clicks']), rPct($y['ctr']), $y['clicks'] ? rMoney($y['cpc']) : '—'];
-                if ($hasP) array_push($c, rInt($y['purchases']), rMoney($y['revenue']), $y['purchases'] ? rMoney($y['cpa']) : '—', $y['revenue'] > 0 ? rX($y['roas']) : '—');
-                if ($hasL) array_push($c, rInt($y['leads']), $y['leads'] ? rMoney($y['cpl']) : '—');
-                return $c;
-            };
-            $rows = [];
-            foreach ($p['campaigns'] as $c) $rows[] = ['cells'=>$line($c['name'], $c['m']), 'sub'=>$c['active'] ? 'Ativa' : 'Pausada'];
-            if (count($rows) > 1) $rows[] = ['total'=>true, 'cells'=>$line('Total da fase', $s)];
-            $x .= '<h3>' . h($p['label']) . '</h3><div class="sub">' . count($p['campaigns']) . ' campanha(s) · gasto ' . h(rMoney($s['spend'])) . ' · ' . h(rInt($s['impressions'])) . ' impressões</div>' . rhTable($cols, $rows);
-        }
-        $b .= rhSection(++$n, 'Fases e campanhas', 'Agrupadas pelo objetivo na Meta, da maior para a menor em investimento.', $x);
+        $b .= rhSection(++$n, 'Fases e campanhas', 'Agrupadas pelo objetivo na Meta, da maior para a menor em investimento.', rhFases($d['phases']));
     } else {
         $b .= '<section><div class="note">Este evento não tem campanhas vinculadas.</div></section>';
     }

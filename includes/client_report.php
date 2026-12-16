@@ -15,6 +15,69 @@ const CLIENT_COLOR_LEGEND = [
     ['gold',    'Dourado',  'Acabamento; não indica resultado'],
 ];
 
+/**
+ * Partes do link de evento: fases, funil de vendas com gargalo, funil de captação e se a entrega está completa.
+ * Gasto e leads vêm de campaign_conversion_snapshots; impressões e cliques, de campaign_snapshots (outra coleta).
+ */
+function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate): array {
+    $o = ['fases' => [], 'funil' => [], 'diagnostico' => [], 'captacao' => [], 'link_clicks' => null, 'landing_views' => null, 'sem_entrega' => false];
+    if (!$ids) return $o;
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $args = array_merge($ids, [$de, $ate]);
+    $onde = "campaign_id IN ($ph) AND snapshot_date BETWEEN ? AND ?";
+    $camps = $db->fetchAll("SELECT campaign_id, campaign_name, objective, status FROM event_campaigns WHERE event_id=? ORDER BY objective, campaign_name", [$eventId]);
+
+    $conv = []; $entrega = [];
+    foreach ($db->fetchAll("SELECT campaign_id, SUM(spend) spend, SUM(purchases) purchases, SUM(leads) leads, SUM(revenue) revenue
+                            FROM campaign_conversion_snapshots WHERE $onde GROUP BY campaign_id", $args) as $r) $conv[$r['campaign_id']] = $r;
+    foreach ($db->fetchAll("SELECT campaign_id, SUM(impressions) impressions, SUM(clicks) clicks
+                            FROM campaign_snapshots WHERE $onde GROUP BY campaign_id", $args) as $r) $entrega[$r['campaign_id']] = $r;
+    // campanha que gastou e não tem entrega coletada: os totais ficariam pela metade
+    foreach ($conv as $id => $r) if ($r['spend'] > 0 && empty($entrega[$id]['impressions'])) $o['sem_entrega'] = true;
+
+    $porCamp = []; $comDado = [];
+    foreach ($camps as $c) {
+        $id = $c['campaign_id'];
+        if (empty($conv[$id]) || ($conv[$id]['spend'] <= 0 && $conv[$id]['leads'] <= 0 && $conv[$id]['purchases'] <= 0)) continue;   // sem atividade no período
+        $porCamp[$id] = $conv[$id] + ($o['sem_entrega'] ? [] : ($entrega[$id] ?? []));
+        $comDado[] = $c;
+    }
+    $o['fases'] = rFases($comDado, $porCamp);
+
+    // clique no link e página: null se a coluna não existe ou algum dia não foi coletado
+    $soma = function (array $lista) use ($db, $de, $ate) {
+        if (!$lista) return [null, null];
+        $q = implode(',', array_fill(0, count($lista), '?'));
+        try {
+            $r = $db->fetch("SELECT COUNT(*) n, COUNT(link_clicks) c, COUNT(landing_views) v, SUM(link_clicks) sc, SUM(landing_views) sv
+                             FROM campaign_conversion_snapshots WHERE campaign_id IN ($q) AND snapshot_date BETWEEN ? AND ?", array_merge($lista, [$de, $ate]));
+        } catch (PDOException $e) { return [null, null]; }
+        if (!$r || !$r['n']) return [null, null];
+        return [$r['c'] == $r['n'] ? (int)$r['sc'] : null, $r['v'] == $r['n'] ? (int)$r['sv'] : null];
+    };
+    [$o['link_clicks'], $o['landing_views']] = $soma($ids);
+
+    [$funil, $diag] = evFunilEvento($db, $eventId, $de, $ate);
+    if (($funil['carrinho'] ?? 0) > 0 || ($funil['compras'] ?? 0) > 0) { $o['funil'] = $funil; $o['diagnostico'] = $diag; }
+
+    $cap = []; $leads = 0;
+    foreach ($camps as $c) {
+        $r = $conv[$c['campaign_id']] ?? null;
+        if (!$r || (($c['objective'] ?? '') !== 'OUTCOME_LEADS' && $r['leads'] <= 0)) continue;
+        $cap[] = $c['campaign_id']; $leads += (int)$r['leads'];
+    }
+    [$cl, $pg] = $soma($cap);
+    $ant = null;
+    foreach ([['Cliques no link', $cl], ['Abriu a página', $pg], ['Cadastro', $leads]] as $e) {
+        if (!$e[1]) continue;
+        $pct = $ant && $e[1] <= $ant ? number_format($e[1] / $ant * 100, 1, ',', '.') . '% da etapa anterior' : '';
+        $o['captacao'][] = [$e[0], (int)$e[1], $pct];
+        $ant = $e[1];
+    }
+    if (count($o['captacao']) < 2) $o['captacao'] = [];
+    return $o;
+}
+
 function crCompare($show, $v) {
     return ($show && $v !== null) ? ($v >= 0 ? '+' : '-') . number_format(abs($v), 1, ',', '.') . '% vs período anterior' : null;
 }
@@ -92,6 +155,32 @@ function clientReportData(array $x) {
         + (!empty($d['isento']) ? ['isento' => (float)$d['isento']] : [])
         + ($cartao > 0 ? ['pct' => (float)$tax['pct']] : [])];
 
+    // link de evento: sem impressões coletadas, nada de zero na tela
+    $ev = $x['evento'] ?? null;
+    $funilEvento = [];
+    if ($ev) {
+        if ($x['impressions'] <= 0) {
+            $delivery = [];
+            if ($ev['link_clicks']) $delivery[] = ['Cliques no link', rInt($ev['link_clicks']), 'Todas as campanhas do evento', 'ink'];
+            if ($ev['landing_views']) $delivery[] = ['Aberturas da página', rInt($ev['landing_views']), 'Todas as campanhas do evento', 'ink'];
+            if (!($rev > 0 || $p > 0)) {
+                $main = [$cInv, $cLead];
+                if ($x['cpl'] > 0) { $main[1] = ['Leads', rInt($l), 'Cadastros captados', 'ink']; $main[] = ['Custo por lead', rMoney($x['cpl']), 'Gasto em anúncios ÷ leads', 'ink']; }
+                $extra = [];
+            } else $main = [$cFat, $cVen, $cInv, $cRoas];
+        }
+        if ($ev['funil']) {
+            $funilEvento = ['funil' => $ev['funil'], 'diagnostico' => $ev['diagnostico']];
+            $funnel = []; $ant = null;
+            foreach (evFunilCinco($ev['funil']) as $i => $v) {
+                if ($v === null) continue;
+                $funnel[] = [['Clique no link', 'Abriu a página', 'Carrinho', 'Início do checkout', 'Compra'][$i], $v,
+                    $ant && $v <= $ant ? number_format($v / $ant * 100, 1, ',', '.') . '% da etapa anterior' : ''];
+                $ant = $v;
+            }
+        }
+    }
+
     $period = ($x['all'] ? 'Campanha completa: ' : '') . rDate($x['dateStart']) . ' a ' . rDate($x['dateEnd']);
     $updated = $x['syncedAt'] ? date('d/m/Y \à\s H:i', strtotime($x['syncedAt'])) : 'sem dados no período';
     $info = [['Período', $period]];
@@ -115,6 +204,9 @@ function clientReportData(array $x) {
         if ($tax['total'] > 0) { $glossary[1][1] .= ' Incide só sobre a parte paga em real.'; array_splice($glossary, 2, 0, [$g]); }
         else $glossary[1] = $g;
     }
+    if ($ev && $x['impressions'] <= 0) $glossary = array_values(array_filter($glossary, function ($g) { return $g[0] !== 'CTR e CPM'; }));
+    if ($ev && !$ev['funil']) $glossary = array_values(array_filter($glossary, function ($g) { return $g[0] !== 'Funil'; }));
+    if ($ev && $ev['captacao']) $glossary[] = ['Captação', 'Cliques, aberturas da página e cadastros das campanhas de captação. Cadastro feito dentro da Meta não passa pela página.'];
     if ($tt > 0) $glossary[] = ['TikTok Ads', 'Cobranças do TikTok ligadas ao evento, somadas ao investimento, sem imposto. Impressões, cliques, CTR e CPM são só da Meta.'];
 
     return [
@@ -122,6 +214,7 @@ function clientReportData(array $x) {
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
         'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'dolarFrase' => (string)($x['dolar_frase'] ?? ''), 'taxCards' => $taxCards, 'retorno' => (float)$s > 0 ? quadroRetorno((float)$rev, (float)$s, $tax) : null, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
         'creatives' => $x['creatives'], 'assets' => $x['assets'],
+        'fases' => $ev['fases'] ?? [], 'captacao' => $ev['captacao'] ?? [], 'funilEvento' => $funilEvento,
         'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
         'headline' => $main, 'glossary' => $glossary, 'colorLegend' => CLIENT_COLOR_LEGEND,
         'totals' => ['spend' => $s, 'revenue' => $rev, 'purchases' => $p, 'leads' => $l, 'roas' => $x['roas']],
@@ -237,6 +330,7 @@ th{background:var(--soft);color:var(--muted);text-transform:uppercase;letter-spa
 a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{.chips,.tabs,.actions,#modal{display:none!important}.pane{display:block}.card,.chart,.panel,.cr,tr{break-inside:avoid}.top,th,.bar i,.bars span{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(min-width:900px){.cr-funil .fn:has(>.fn-diag){display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:20px;align-content:start}.cr-funil .fn:has(>.fn-diag)>*{grid-column:1}.cr-funil .fn:has(>.fn-diag)>.fn-diag{grid-column:2;grid-row:1/span 4;margin:0;align-self:start}}
 @media(max-width:700px){.wrap{padding:12px 12px 40px}.cards{grid-template-columns:1fr 1fr;gap:9px}.card{padding:12px}.card b{font-size:18px}section{margin-top:28px}.crs{grid-template-columns:1fr}}
 </style>';
 
@@ -264,12 +358,16 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
             }
             $b .= rhSection(++$n, 'Evolução dia a dia', 'Escolha o número. Cada coluna mostra o valor do dia.', '<div class="tabs">' . $tabs . '</div>' . $panes);
         }
-        if ($d['funnel']) {
-            $max = max(array_column($d['funnel'], 1)) ?: 1; $f = '<div class="panel fun">';
-            foreach ($d['funnel'] as $s) $f .= '<div><div class="r"><span>' . h($s[0]) . ' <small>' . h($s[2]) . '</small></span><b>' . rInt($s[1]) . '</b></div><div class="bar"><i style="width:' . max(1.5, round($s[1] / $max * 100, 1)) . '%"></i></div></div>';
-            $b .= rhSection(++$n, 'Caminho até a compra', 'Do clique no anúncio à compra concluída.', $f . '</div>');
-        }
-        $b .= rhSection(++$n, 'Entrega dos anúncios', 'Alcance e custo da divulgação.', rhCards($d['delivery']));
+        $barras = function (array $etapas) {
+            $max = max(array_column($etapas, 1)) ?: 1; $f = '<div class="panel fun">';
+            foreach ($etapas as $s) $f .= '<div><div class="r"><span>' . h($s[0]) . ' <small>' . h($s[2]) . '</small></span><b>' . rInt($s[1]) . '</b></div><div class="bar"><i style="width:' . max(1.5, round($s[1] / $max * 100, 1)) . '%"></i></div></div>';
+            return $f . '</div>';
+        };
+        if ($d['funilEvento']) $b .= rhSection(++$n, 'Funil', 'Do clique no anúncio até a compra.', '<div class="cr-funil">' . rhFunil($d['funilEvento'] + ['period' => $d['period']]) . '</div>');
+        elseif ($d['funnel']) $b .= rhSection(++$n, 'Caminho até a compra', 'Do clique no anúncio à compra concluída.', $barras($d['funnel']));
+        if ($d['captacao']) $b .= rhSection(++$n, 'Caminho até o cadastro', 'Campanhas de captação: do clique ao cadastro.', $barras($d['captacao']));
+        if ($d['delivery']) $b .= rhSection(++$n, 'Entrega dos anúncios', 'Alcance e custo da divulgação.', rhCards($d['delivery']));
+        if ($d['fases']) $b .= rhSection(++$n, 'Fases e campanhas', 'Agrupadas pelo objetivo na Meta, da maior para a menor em investimento.', rhFases($d['fases']));
 
         if ($d['creatives']) {
             $g = '<div class="crs">';
@@ -349,13 +447,30 @@ function renderClientReportPdf(array $d) {
         if ($d['retorno']['cartoes']) $pdf->cards(array_map(function ($c) { return [$c[0], $c[1], $c[2], 'ink']; }, $d['retorno']['cartoes']), 4, 30);
         $pdf->note($d['retorno']['nota']);
     }
-    $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
-    $pdf->cards($d['delivery'], min(5, max(2, count($d['delivery']))), 27);
+    if ($d['delivery']) {
+        $pdf->section('Entrega dos anúncios', 'Alcance e custo da divulgação.', 30);
+        $pdf->cards($d['delivery'], min(5, max(2, count($d['delivery']))), 27);
+    }
     if ($d['funnel']) {
         $pdf->section('Caminho até a compra', 'Do clique no anúncio à compra concluída.', 40);
         $rows = [];
         foreach ($d['funnel'] as $s) $rows[] = ['cells' => [$s[0], rInt($s[1]), $s[2] ?: '—']];
         $pdf->table([['Etapa', 90, 'L'], ['Quantidade', 34, 'R'], ['Aproveitamento', 58, 'R']], $rows);
+        if (!empty($d['funilEvento']['diagnostico']['perdas'])) $pdf->note(evTitulo($d['funilEvento']['diagnostico']));
+    }
+    if ($d['captacao']) {
+        $pdf->section('Caminho até o cadastro', 'Campanhas de captação: do clique ao cadastro.', 40);
+        $rows = [];
+        foreach ($d['captacao'] as $s) $rows[] = ['cells' => [$s[0], rInt($s[1]), $s[2] ?: '—']];
+        $pdf->table([['Etapa', 90, 'L'], ['Quantidade', 34, 'R'], ['Aproveitamento', 58, 'R']], $rows);
+    }
+    if ($d['fases']) {
+        $pdf->section('Fases e campanhas', 'Agrupadas pelo objetivo na Meta, da maior para a menor em investimento.', 40);
+        $rows = [];
+        foreach ($d['fases'] as $p) foreach ($p['campaigns'] as $c) { $m = $c['m'];
+            $rows[] = ['cells' => [$c['name'], rMoney($m['spend']), rInt($m['leads']), $m['leads'] ? rMoney($m['cpl']) : '—', rInt($m['purchases']), $m['revenue'] > 0 ? rX($m['roas']) : '—'], 'subs' => [$p['label']]];
+        }
+        $pdf->table([['Campanha', 82, 'L'], ['Gasto', 30, 'R'], ['Leads', 16, 'R'], ['Custo/lead', 24, 'R'], ['Compras', 16, 'R'], ['ROAS', 14, 'R']], $rows);
     }
     if ($d['daily']) {
         $pdf->section('Evolução dia a dia', 'Cada coluna mostra o valor do dia.', 72);
@@ -382,8 +497,13 @@ function renderClientReportPdf(array $d) {
         $t = $d['totals'];
         $rows[] = ['total' => true, 'cells' => ['Total', rMoney($t['spend']), rMoney($d['tax']['total_geral']), rInt($t['purchases']), rMoney($t['revenue']), $t['roas'] > 0 ? rX($t['roas']) : '—', rInt($t['leads']), rInt(array_sum(array_map(function ($r) { return $r['m']['impressions']; }, $d['daily'])))]];
         $cols = [['Data', 25, 'L'], ['Investimento', 28, 'R'], ['Com impostos', 29, 'R'], ['Vendas', 16, 'R'], ['Faturamento', 31, 'R'], ['ROAS', 16, 'R'], ['Leads', 14, 'R'], ['Impressões', 23, 'R']];
+        if (!$d['has']['impressions']) {          // não coletadas: a coluna sai, em vez de zeros
+            array_pop($cols); $cols[0][1] += 23;
+            foreach ($rows as &$row) array_pop($row['cells']);
+            unset($row);
+        }
         if (semQuadroImposto($d['tax'])) {
-            array_splice($cols, 2, 1); $cols[0][1] = 40; $cols[3][1] = 45;
+            array_splice($cols, 2, 1); $cols[0][1] += 15; $cols[3][1] += 14;
             foreach ($rows as &$row) {
                 array_splice($row['cells'], 2, 1);
                 if (isset($row['colors'][4])) $row['colors'] = [3 => $row['colors'][4]];
