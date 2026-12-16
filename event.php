@@ -2800,6 +2800,7 @@ async function loadBudgetProjection() {
 
     el.innerHTML = html;
     el._allCampaigns = allCampaigns;
+    el._buildRows = buildRows;
 
   } catch(e) {
     var el2 = document.getElementById('budgetProjection');
@@ -2869,32 +2870,13 @@ async function syncEventCampaignSpend() {
 }
 
 function expandProjTable() {
-  var el   = document.getElementById('budgetProjection');
+  var el    = document.getElementById('budgetProjection');
   var tbody = document.getElementById('projTbody');
   var btn   = document.getElementById('projShowMore');
-  if (!el || !tbody || !el._allCampaigns) return;
+  if (!el || !tbody || !el._allCampaigns || !el._buildRows) return;
 
-  // Renderiza todas as campanhas
-  tbody.innerHTML = el._allCampaigns.map(function(c) {
-    var isActive = c.is_active;
-    var statusBadge = isActive
-      ? '<span style="background:rgba(52,211,153,.12);color:var(--gn);padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700">● ATIVA</span>'
-      : '<span style="background:rgba(255,255,255,.06);color:var(--mt2);padding:2px 6px;border-radius:4px;font-size:9px" title="'+(c.status==='ACTIVE'?'Ligada na Meta, mas sem entrega (conjuntos pausados ou data encerrada)':'')+'">● '+(c.status_label||'PAUSADA')+'</span>';
-    var budgetCell = c.budget_meta
-      ? 'R$'+fmtN(c.budget_meta)
-        + (badgeMoeda(c))
-        + ' <span style="color:var(--mt2);font-size:9px">('+c.budget_type+')</span>'
-      : (isActive ? '<span style="color:var(--yw)">⚠️ sem budget</span>' : '—');
-    var projColor = isActive ? 'var(--ac)' : 'var(--mt2)';
-    return '<tr style="border-bottom:1px solid rgba(255,255,255,.03)">'
-      +'<td style="padding:7px 8px;max-width:200px;word-break:break-word">'+htmlEsc(c.campaign_name)+'</td>'
-      +'<td style="padding:7px 8px;text-align:center">'+statusBadge+'</td>'
-      +'<td style="padding:7px 8px;text-align:right">'+budgetCell+'</td>'
-      +'<td style="padding:7px 8px;text-align:right;color:var(--rd)">R$'+fmtN(c.spent_real)+'</td>'
-      +'<td style="padding:7px 8px;text-align:right;font-family:Inter,sans-serif;font-weight:700;color:'+projColor+'">R$'+fmtN(c.projected)+'</td>'
-      +'</tr>';
-  }).join('');
-
+  // Mesmo montador das 10 primeiras linhas (inclui o selo de moeda)
+  tbody.innerHTML = el._buildRows(el._allCampaigns);
   if (btn) btn.style.display = 'none';
 }
 
