@@ -85,7 +85,7 @@ function evLinkColunas(string $titulo, array $porDia, bool $dinheiro = false): s
     $fmt = function ($v) use ($dinheiro) { return $dinheiro ? rMoney($v) : rInt($v); };
     $max = max($porDia); $pico = array_search($max, $porDia); $datas = array_keys($porDia);
     $o = '<div class="box"><h3>' . h($titulo) . '</h3><div class="cols" role="img" aria-label="' . h($titulo . ', maior dia ' . $fmt($max)) . '">';
-    foreach ($porDia as $d => $v) $o .= '<i style="height:' . ($v > 0 ? max(2, round($v / $max * 100)) : 0) . '%"' . ($d === $pico ? ' class="p" data-v="' . h($fmt($v)) . '"' : '') . '></i>';
+    foreach ($porDia as $d => $v) $o .= '<i style="height:' . ($v > 0 ? max(2, round($v / $max * 100)) : 0) . '%"' . ($d === $pico ? ' class="p" data-v="maior dia: ' . h($fmt($v)) . '"' : '') . '></i>';
     $eixo = count($datas) > 2 ? [$datas[0], $datas[intdiv(count($datas), 2)], end($datas)] : $datas;
     $o .= '</div><div class="eixo">';
     foreach ($eixo as $d) $o .= '<span>' . date('d/m', strtotime($d)) . '</span>';
@@ -112,6 +112,7 @@ function evLinkFunil(array $etapas, ?int $maior = null): string {
 function evLinkAnuncios(array $d, array $campanhas, string $fase): string {
     $col = $fase === 'v' ? 'purchases' : 'leads'; $un = $fase === 'v' ? 'compras' : 'cadastros';
     $l = array_values(array_filter($d['creatives'], function ($c) use ($campanhas) { return !isset($c['campaign_id']) || in_array($c['campaign_id'], $campanhas); }));
+    $l = array_values(array_filter($l, function ($c) use ($col) { return $c[$col] > 0; }));
     usort($l, function ($a, $b) use ($col) { return [$b[$col], $b['spend']] <=> [$a[$col], $a['spend']]; });
     if (!$l) return '';
     $o = '<div class="ads">';
@@ -123,10 +124,15 @@ function evLinkAnuncios(array $d, array $campanhas, string $fase): string {
         $o .= '<button type="button" class="cr ad" data-cr="' . h(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '">'
             . '<span class="im"><em>' . ($i + 1) . 'º</em>Sem imagem' . ($img ? '<img src="' . h($img) . '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') . ($video ? '<span class="play">▶ Vídeo</span>' : '') . '</span>'
             . '<span class="tx"><span class="nm">' . h($c['ad_name']) . '</span>';
-        if ($n > 0) $o .= '<span class="big">' . h(rInt($n)) . '<small>' . $un . '</small></span><span class="l"><span>Cada um custou</span><b>' . h(rMoney($c['spend'] / $n)) . '</b></span>';
+        $o .= '<span class="big">' . h(rInt($n)) . '<small>' . $un . '</small></span><span class="l"><span>Cada um custou</span><b>' . h(rMoney($c['spend'] / $n)) . '</b></span>';
         $o .= '<span class="l"><span>Investido</span><b>' . h(rMoney($c['spend'])) . '</b></span></span></button>';
     }
     return $o . '</div>';
+}
+
+/** Vermelho só para retorno (ROI) negativo. */
+function evLinkValor(string $rotulo, string $valor): string {
+    return '<b' . (strpos($rotulo, 'ROI') === 0 && strpos($valor, '-') === 0 ? ' class="neg"' : '') . '>' . h($valor) . '</b>';
 }
 
 function evLinkSecao(string $titulo, string $texto, string $corpo): string {
@@ -152,7 +158,7 @@ function evLinkBloco(array $d, string $fase, array $b, bool $duas): string {
         $f = evLinkFunil($etapas, $perdas ? $perdas[0]['etapa'] : null);
         if ($f && $perdas) {
             $caixa = '<aside class="garg"><h3>' . h(evTitulo($diag)) . '</h3>';
-            foreach ($perdas as $p) foreach ($p['blocos'] as $bl) foreach ($bl[1] as $frase) $caixa .= '<p>' . h($frase) . '</p>';
+            foreach ($perdas as $p) foreach ($p['blocos'] as $bl) foreach ($bl[1] as $frase) if (strpos($frase, 'Sem base de comparação') !== 0) $caixa .= '<p>' . h($frase) . '</p>';
             $f = '<div class="funwrap">' . $f . $caixa . '</aside></div>';
         }
         $o .= evLinkSecao('Do clique à compra', '', $f);
@@ -167,7 +173,11 @@ function evLinkBloco(array $d, string $fase, array $b, bool $duas): string {
 
 function renderClientEventHtml(array $d, array $periods, $current, $pdfUrl): string {
     $t = $d['tela']; $blocos = $t['blocos']; $duas = count($blocos) === 2; $tot = $d['totals'];
-    $info = []; foreach ($d['info'] as $i) $info[$i[0]] = $i[1];
+    // uma linha só no topo: período, data do evento e atualização, sem o ano
+    $curta = function ($s) { return preg_replace('#/\d{4}#', '', (string)$s); };
+    $quando = [$curta(preg_replace('/^Campanha completa: /', '', $d['period']))];
+    if ($d['eventDate'] !== '—') $quando[] = 'evento em ' . $curta($d['eventDate']);
+    if ($d['updated'] && $d['updated'] !== '—') $quando[] = 'atualizado ' . $curta($d['updated']);
 
     if ($tot['purchases'] > 0) {
         $grande = rInt($tot['purchases']);
@@ -192,12 +202,10 @@ function renderClientEventHtml(array $d, array $periods, $current, $pdfUrl): str
     }
 
     $o = '<header class="hero"><div class="marca"><b><i>M</i>MetaDash</b><span>Relatório ao vivo</span></div><h1>' . h($d['name']) . '</h1>'
-       . '<div class="num' . (strlen($grande) > 5 ? ' r' : '') . '">' . h($grande) . '</div><div class="frase">' . h($frase) . '</div><div class="quando">';
-    foreach ($info as $k => $v) $o .= '<div>' . h($k) . ': ' . h($v) . '</div>';
-    $o .= '</div></header><nav class="per">';
+       . '<div class="num' . (strlen($grande) > 5 ? ' r' : '') . '">' . h($grande) . '</div><div class="frase">' . h($frase) . '</div><div class="quando">' . h(implode(' · ', $quando)) . '</div></header><nav class="per">';
     foreach ($periods as $p) $o .= '<a href="' . h($p[1]) . '"' . ($p[2] ? ' class="on"' : '') . '>' . h($p[0]) . '</a>';
     $o .= '</nav><div class="kp">';
-    foreach ($kp as $i => $x) $o .= '<div' . (count($kp) % 2 && $i === count($kp) - 1 ? ' class="w"' : '') . '><span>' . h($x[0]) . '</span><b>' . h($x[1]) . '</b><small>' . h($x[2]) . '</small></div>';
+    foreach ($kp as $i => $x) $o .= '<div' . (count($kp) % 2 && $i === count($kp) - 1 ? ' class="w"' : '') . '><span>' . h($x[0]) . '</span>' . evLinkValor($x[0], $x[1]) . '<small>' . h($x[2]) . '</small></div>';
     $o .= '</div>';
 
     if (!$d['daily'] && $tot['spend'] <= 0) $o .= '<section class="sec"><p>Ainda não há dados neste período. Escolha outro período acima ou volte mais tarde.</p></section>';
@@ -221,7 +229,7 @@ function renderClientEventHtml(array $d, array $periods, $current, $pdfUrl): str
     if ($d['has']['spend']) {
         $linhas = '<div class="box">';
         foreach ($d['taxCards'] as $c) $linhas .= '<div class="lin"><span>' . h($c[0]) . '<small>' . h($c[2]) . '</small></span><b>' . h($c[1]) . '</b></div>';
-        foreach (($d['retorno']['cartoes'] ?? []) as $c) $linhas .= '<div class="lin"><span>' . h($c[0]) . '<small>' . h($c[2]) . '</small></span><b>' . h($c[1]) . '</b></div>';
+        foreach (($d['retorno']['cartoes'] ?? []) as $c) $linhas .= '<div class="lin"><span>' . h($c[0]) . '<small>' . h($c[2]) . '</small></span>' . evLinkValor($c[0], $c[1]) . '</div>';
         $linhas .= '</div>';
         $gasto = []; foreach ($d['daily'] as $r) $gasto[$r['date']] = $r['m']['spend'];
         $notas = '';

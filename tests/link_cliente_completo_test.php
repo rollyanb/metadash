@@ -47,6 +47,8 @@ vale('cliente vê o fato do gargalo', strpos($h, 'colocaram ingresso no carrinho
 vale('duas fases: um bloco para cada', substr_count($h, 'class="fase"') === 2 && strpos($t, 'Do clique à compra') !== false && strpos($t, 'Do clique ao cadastro') !== false);
 vale('duas fases: anúncios separados', array_sum(array_column($d['tela']['blocos'], 'n')) === 150 && $d['tela']['blocos']['v']['campanhas'] === ['c1']);
 vale('duas fases: sem público por fase, um bloco só', strpos($t, 'Público da campanha') !== false && strpos($t, 'Quem se cadastrou') === false);
+vale('ROI negativo em vermelho e topo numa linha', strpos($h, 'class="neg">-') !== false && strpos($t, '01/12 a 10/12 · evento em 20/12 · atualizado 11/12 às 09:00') !== false);
+vale('anúncio sem resultado fora da lista', strpos(renderClientReportHtml(lcDados('vendas')[0], [], 'tudo', '#'), 'Anúncio exemplo 2') === false);
 vale('fora de todo o período não há público', crEventoExtras(lcBanco('vendas'), 1, ['c1', 'c2'], '2026-12-01', '2026-12-10')['tela']['publico'] === []);
 $f = rFases([['campaign_id' => 'z', 'campaign_name' => 'Antiga', 'objective' => 'CONVERSIONS', 'status' => 'PAUSED']], []);
 vale('objetivo antigo entra em Vendas', array_column(array_values($f), 'label') === ['Vendas']);

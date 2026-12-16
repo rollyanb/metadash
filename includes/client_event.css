@@ -48,7 +48,7 @@ details{margin-top:14px;border:1px solid #e1e5ee;border-radius:14px;padding:0 16
 /* valor do maior dia na ponta não sai da caixa */
 .cols i.p:first-child::after{left:0;transform:none}.cols i.p:last-child::after{left:auto;right:0;transform:none}
 .per a.on{background:#121829}
-button.cr{display:block;width:100%;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer;padding:0}
+button.cr{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;width:100%;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer;padding:0}
 .ad span.im,.ad span.tx,.ad span.nm,.ad span.big{display:block}.ad span.im{display:grid;background:#e9ecf3;color:#5b6478;font-size:14px}
 .ad .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#e9ecf3}
 .ad .im em,.ad .im .play{z-index:1}.ad .im .play{color:#fff}
@@ -65,6 +65,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #c9
 #modal .as{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #e3e7f0;font-size:13px}
 #modal .as img{width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:zoom-in}#modal .as small{display:block;color:#5b6478}
 @media print{.per,.pdf,#modal{display:none!important}}
+.lin b.neg{color:#b4442e}.kp b.neg{color:#b4442e}
 @media(min-width:900px){
  body{padding:24px 0}.pg{border-radius:24px}
  .hero{padding:34px 40px 36px}.num{font-size:128px}.num.r{font-size:88px}
