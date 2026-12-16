@@ -330,7 +330,7 @@ th{background:var(--soft);color:var(--muted);text-transform:uppercase;letter-spa
 a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{.chips,.tabs,.actions,#modal{display:none!important}.pane{display:block}.card,.chart,.panel,.cr,tr{break-inside:avoid}.top,th,.bar i,.bars span{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-@media(min-width:900px){.cr-funil .fn:has(>.fn-diag){display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:20px;align-content:start}.cr-funil .fn:has(>.fn-diag)>*{grid-column:1}.cr-funil .fn:has(>.fn-diag)>.fn-diag{grid-column:2;grid-row:1/span 4;margin:0;align-self:start}}
+@media(min-width:900px){.cr-funil .fn:has(>.fn-diag){display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:20px;align-content:start;grid-template-rows:auto auto auto 1fr}.cr-funil .fn:has(>.fn-diag)>*{grid-column:1}.cr-funil .fn:has(>.fn-diag)>.fn-diag{grid-column:2;grid-row:1/span 4;margin:0;align-self:start}}
 @media(max-width:700px){.wrap{padding:12px 12px 40px}.cards{grid-template-columns:1fr 1fr;gap:9px}.card{padding:12px}.card b{font-size:18px}section{margin-top:28px}.crs{grid-template-columns:1fr}}
 </style>';
 
