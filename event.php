@@ -1211,7 +1211,7 @@ async function loadReportLinks() {
     if (!d.success) { box.innerHTML = '<div style="color:var(--mt);font-size:12px">'+(d.error||'Erro')+'</div>'; return; }
     if (!d.links.length) { box.innerHTML = '<div style="color:var(--mt);font-size:12px">Nenhum link gerado ainda.</div>'; return; }
     box.innerHTML = d.links.map(function(l){
-      var url = location.origin + location.pathname.replace(/event\.php.*$/, '') + 'report.php?token=' + l.token;
+      var url = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'report?token=' + l.token;
       var on = String(l.active) === '1';
       return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--bd);flex-wrap:wrap">'
         + '<span style="font-size:12px;font-weight:600;flex:1;min-width:110px">'+(l.label||'Relatório')

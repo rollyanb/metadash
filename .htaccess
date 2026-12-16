@@ -26,6 +26,9 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{DOCUMENT_ROOT}/$1.php -f
 RewriteRule ^(.+)/$ /$1 [R=302,L]
 
+# links de cliente copiados com o endereço errado (/eventreport) continuam abrindo
+RewriteRule ^eventreport/?$ report.php [L]
+
 # /pagina -> pagina.php (interno, o endereço não muda)
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME}.php -f
