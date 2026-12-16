@@ -178,7 +178,7 @@ $daily = $db->fetchAll("
 
 // ── CRIATIVOS ─────────────────────────────────────────────────
 $creatives = $db->fetchAll("
-    SELECT ac.ad_id, ac.ad_name, ac.is_dynamic,
+    SELECT ac.ad_id, ac.ad_name, ac.is_dynamic, ac.campaign_id,
            ac.image_url, ac.thumbnail_url,
            COALESCE(SUM(s.impressions), 0) AS impressions,
            COALESCE(SUM(s.clicks),      0) AS clicks,
@@ -203,7 +203,7 @@ $creatives = $db->fetchAll("
     GROUP BY ac.ad_id
     HAVING (SUM(s.purchases)>0 OR SUM(s.leads)>0 OR SUM(s.spend)>0)
     ORDER BY SUM(s.purchases) DESC, SUM(s.leads) DESC, roas DESC, SUM(s.spend) DESC
-    LIMIT 10
+    LIMIT " . ($isEventReport ? 60 : 10) . "
 ", array_merge([$dateStart, $dateEnd], $isEventReport ? $eventCampaignIds : [$accountId]));
 
 // ── ASSETS dos criativos dinâmicos (para o modal do relatório) ──
@@ -345,7 +345,7 @@ foreach ($daily as &$d) $d['isento'] = $isentoDias[$d['snapshot_date']] ?? 0;
 unset($d);
 $extras = null;
 if ($isEventReport) {
-    $extras = crEventoExtras($db, (int)$tokenRow['event_id'], $eventCampaignIds, $dateStart, $dateEnd);
+    $extras = crEventoExtras($db, (int)$tokenRow['event_id'], $eventCampaignIds, $dateStart, $dateEnd, $periodKey === 'tudo');
     if ($extras['sem_entrega']) $impressions = $clicks = $ctr = $cpm = 0;
     elseif ($impressions > 0) $cpm = round($extras['gasto_entrega'] / $impressions * 1000, 2);
 }

@@ -6,6 +6,7 @@
 require_once __DIR__ . '/event_report.php';
 require_once __DIR__ . '/event_report_html.php';
 require_once __DIR__ . '/tax_accounts.php';
+require_once __DIR__ . '/client_event_view.php';
 
 const CLIENT_COLOR_LEGEND = [
     ['spend',   'Grafite',  'Investimento e demais números'],
@@ -19,7 +20,7 @@ const CLIENT_COLOR_LEGEND = [
  * Partes do link de evento: fases, funil de vendas com gargalo, funil de captação e se a entrega está completa.
  * Gasto e leads vêm de campaign_conversion_snapshots; impressões e cliques, de campaign_snapshots (outra coleta).
  */
-function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate): array {
+function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate, bool $tudo = false): array {
     $o = ['fases' => [], 'funil' => [], 'diagnostico' => [], 'captacao' => [], 'link_clicks' => null, 'landing_views' => null, 'sem_entrega' => false];
     if (!$ids) return $o;
     $ph = implode(',', array_fill(0, count($ids), '?'));
@@ -64,6 +65,7 @@ function crEventoExtras($db, int $eventId, array $ids, string $de, string $ate):
         return [$r['c'] == $r['n'] ? (int)$r['sc'] : null, $r['v'] == $r['n'] ? (int)$r['sv'] : null];
     };
     [$o['link_clicks'], $o['landing_views']] = $soma($ids);
+    $o['tela'] = evLinkDados($db, $eventId, $ids, $de, $ate, $tudo) + ['cliques' => $o['link_clicks']];
 
     [$funil, $diag] = evFunilEvento($db, $eventId, $de, $ate);
     // para o cliente, do gargalo vai só o fato: sem hipóteses, tarefas nem vendas da bilheteria
@@ -232,6 +234,7 @@ function clientReportData(array $x) {
         'eventDate' => $x['eventDate'] ? rDate($x['eventDate']) : '—', 'accounts' => [], 'info' => $info, 'updated' => $updated,
         'main' => $main, 'extra' => $extra, 'tax' => $tax, 'textoDolar' => textoContaDolar($tax, $tt > 0), 'dolarFrase' => (string)($x['dolar_frase'] ?? ''), 'taxCards' => $taxCards, 'retorno' => (float)$s > 0 ? quadroRetorno((float)$rev, (float)$s, $tax) : null, 'delivery' => $delivery, 'funnel' => $funnel, 'daily' => $daily,
         'creatives' => $x['creatives'], 'assets' => $x['assets'],
+        'tela' => $ev['tela'] ?? null,
         'notaFases' => $tt > 0 ? 'TikTok Ads (' . rMoney($tt) . ') entra no investimento, mas não nas fases: elas mostram só campanhas da Meta.' : '',
         'fases' => $ev['fases'] ?? [], 'captacao' => $ev['captacao'] ?? [], 'funilEvento' => $funilEvento,
         'has' => ['revenue' => $rev > 0, 'purchases' => $p > 0, 'leads' => $l > 0, 'cart' => $x['addToCart'] > 0, 'impressions' => $x['impressions'] > 0, 'spend' => $s > 0],
@@ -302,7 +305,50 @@ function crCreativeMetrics(array $c) {
     return $m;
 }
 
+/** Detalhe do anúncio ao tocar, gráficos e atualização automática. */
+function crScript(): string {
+    $js = <<<'JS'
+<div id="modal"><div class="box"></div></div>
+<script>
+(function(){
+  var modal=document.getElementById('modal'), box=modal.querySelector('.box');
+  function el(tag,cls,text){var e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;}
+  function img(src,cls){var i=el('img',cls); i.referrerPolicy='no-referrer'; i.src=src; i.alt=''; i.onerror=function(){i.remove();}; return i;}
+  function close(){modal.classList.remove('on'); document.body.style.overflow='';}
+  function open(c){
+    box.textContent='';
+    var x=el('button','x','Fechar'); x.type='button'; x.onclick=close; box.appendChild(x);
+    box.appendChild(el('h2',null,c.name)); if(c.camp) box.appendChild(el('div','sub',c.camp));
+    var big=null; if(c.img){big=img(c.img,'big'); box.appendChild(big);}
+    var g=el('div','mets panel'); c.metrics.forEach(function(m){var d=el('div'); d.appendChild(el('span',null,m[0])); d.appendChild(el('b',m[2]?'c-'+m[2]:'',m[1])); g.appendChild(d);}); box.appendChild(g);
+    if(c.assets.length){box.appendChild(el('h4',null,'Variações deste anúncio'));
+      c.assets.forEach(function(a){var r=el('div','as'); if(a.thumb){var t=img(a.thumb); t.onclick=function(){ if(!big){big=img(a.thumb,'big'); box.insertBefore(big,g);} big.src=a.thumb; modal.scrollTop=0;}; r.appendChild(t);} var d=el('div'); d.appendChild(el('b',null,a.name)); d.appendChild(el('small',null,a.line)); r.appendChild(d); box.appendChild(r);});}
+    modal.classList.add('on'); modal.scrollTop=0; document.body.style.overflow='hidden';
+  }
+  document.querySelectorAll('.cr').forEach(function(b){b.addEventListener('click',function(){open(JSON.parse(b.dataset.cr));});});
+  document.querySelectorAll('.cr .img img').forEach(function(i){i.addEventListener('error',function(){i.remove();});});
+  modal.addEventListener('click',function(e){if(e.target===modal)close();});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
+  var nav=document.querySelector('.chips'), on=nav&&nav.querySelector('.on'); if(on)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-(nav.clientWidth-on.offsetWidth)/2;
+  // gráficos abrem mostrando os dias mais recentes
+  function toEnd(p){p.querySelectorAll('.bscroll').forEach(function(s){s.scrollLeft=s.scrollWidth;});}
+  var tabs=document.querySelectorAll('[data-tab]');
+  function show(k){tabs.forEach(function(t){t.classList.toggle('on',t.dataset.tab===k);}); document.querySelectorAll('[data-pane]').forEach(function(p){var on=p.dataset.pane===k; p.classList.toggle('on',on); if(on)toEnd(p);});}
+  tabs.forEach(function(t){t.addEventListener('click',function(){show(t.dataset.tab); try{sessionStorage.setItem('cr_tab',t.dataset.tab);}catch(e){}});});
+  var saved=null; try{saved=sessionStorage.getItem('cr_tab');}catch(e){}
+  if(saved&&document.querySelector('[data-tab="'+saved+'"]'))show(saved); else toEnd(document);
+  // atualização automática: a cada 5 minutos, só com a página visível e sem detalhe aberto
+  var loaded=Date.now();
+  function refresh(){if(!document.hidden&&!modal.classList.contains('on')&&Date.now()-loaded>=300000)location.reload();}
+  setInterval(refresh,30000); document.addEventListener('visibilitychange',refresh);
+})();
+</script>
+JS;
+    return $js;
+}
+
 function renderClientReportHtml(array $d, array $periods, $current, $pdfUrl) {
+    if (!empty($d['tela'])) return renderClientEventHtml($d, $periods, $current, $pdfUrl);
     $css = '<style>
 .top{background:var(--brand);color:#fff;border-radius:20px;padding:20px;border:1px solid var(--brand);position:relative;box-shadow:0 14px 32px rgba(22,40,92,.2)}
 .top .brand{display:flex;justify-content:space-between;gap:10px;font-weight:900;letter-spacing:4px;font-size:11px}
@@ -406,43 +452,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offse
         if ($d['daily']) { list($cols, $rows) = crDailyTable($d); $b .= rhSection(++$n, 'Dia a dia', 'Do mais recente para o mais antigo.', rhTable($cols, $rows, 'compact')); }
     }
 
-    $js = <<<'JS'
-<div id="modal"><div class="box"></div></div>
-<script>
-(function(){
-  var modal=document.getElementById('modal'), box=modal.querySelector('.box');
-  function el(tag,cls,text){var e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;}
-  function img(src,cls){var i=el('img',cls); i.referrerPolicy='no-referrer'; i.src=src; i.alt=''; i.onerror=function(){i.remove();}; return i;}
-  function close(){modal.classList.remove('on'); document.body.style.overflow='';}
-  function open(c){
-    box.textContent='';
-    var x=el('button','x','Fechar'); x.type='button'; x.onclick=close; box.appendChild(x);
-    box.appendChild(el('h2',null,c.name)); if(c.camp) box.appendChild(el('div','sub',c.camp));
-    var big=null; if(c.img){big=img(c.img,'big'); box.appendChild(big);}
-    var g=el('div','mets panel'); c.metrics.forEach(function(m){var d=el('div'); d.appendChild(el('span',null,m[0])); d.appendChild(el('b',m[2]?'c-'+m[2]:'',m[1])); g.appendChild(d);}); box.appendChild(g);
-    if(c.assets.length){box.appendChild(el('h4',null,'Variações deste anúncio'));
-      c.assets.forEach(function(a){var r=el('div','as'); if(a.thumb){var t=img(a.thumb); t.onclick=function(){ if(!big){big=img(a.thumb,'big'); box.insertBefore(big,g);} big.src=a.thumb; modal.scrollTop=0;}; r.appendChild(t);} var d=el('div'); d.appendChild(el('b',null,a.name)); d.appendChild(el('small',null,a.line)); r.appendChild(d); box.appendChild(r);});}
-    modal.classList.add('on'); modal.scrollTop=0; document.body.style.overflow='hidden';
-  }
-  document.querySelectorAll('.cr').forEach(function(b){b.addEventListener('click',function(){open(JSON.parse(b.dataset.cr));});});
-  document.querySelectorAll('.cr .img img').forEach(function(i){i.addEventListener('error',function(){i.remove();});});
-  modal.addEventListener('click',function(e){if(e.target===modal)close();});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
-  var nav=document.querySelector('.chips'), on=nav&&nav.querySelector('.on'); if(on)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-(nav.clientWidth-on.offsetWidth)/2;
-  // gráficos abrem mostrando os dias mais recentes
-  function toEnd(p){p.querySelectorAll('.bscroll').forEach(function(s){s.scrollLeft=s.scrollWidth;});}
-  var tabs=document.querySelectorAll('[data-tab]');
-  function show(k){tabs.forEach(function(t){t.classList.toggle('on',t.dataset.tab===k);}); document.querySelectorAll('[data-pane]').forEach(function(p){var on=p.dataset.pane===k; p.classList.toggle('on',on); if(on)toEnd(p);});}
-  tabs.forEach(function(t){t.addEventListener('click',function(){show(t.dataset.tab); try{sessionStorage.setItem('cr_tab',t.dataset.tab);}catch(e){}});});
-  var saved=null; try{saved=sessionStorage.getItem('cr_tab');}catch(e){}
-  if(saved&&document.querySelector('[data-tab="'+saved+'"]'))show(saved); else toEnd(document);
-  // atualização automática: a cada 5 minutos, só com a página visível e sem detalhe aberto
-  var loaded=Date.now();
-  function refresh(){if(!document.hidden&&!modal.classList.contains('on')&&Date.now()-loaded>=300000)location.reload();}
-  setInterval(refresh,30000); document.addEventListener('visibilitychange',refresh);
-})();
-</script>
-JS;
+    $js = crScript();
 
     return rhPage($d, $css . $top . '<div class="actions" style="margin-top:12px">' . ($pdfUrl ? '<a class="main" href="' . h($pdfUrl) . '">Baixar PDF</a>' : '') . '</div>' . $b . $js, null, null, false);
 }
@@ -523,7 +533,7 @@ function renderClientReportPdf(array $d) {
     if ($d['creatives']) {
         $pdf->section('Criativos em destaque', 'Os anúncios com mais resultado no período.', 40);
         $rows = [];
-        foreach ($d['creatives'] as $i => $c) $rows[] = [
+        foreach (array_slice($d['creatives'], 0, 10) as $i => $c) $rows[] = [
             'cells' => [($i + 1) . 'º ' . $c['ad_name'], rInt($c['purchases']), rMoney($c['revenue']), rInt($c['leads']), $c['roas'] > 0 ? rX($c['roas']) : '—', rMoney($c['spend'])],
             'subs' => !empty($c['campaign_name']) ? [$c['campaign_name']] : [], 'colors' => [2 => $c['revenue'] > 0 ? 'revenue' : 'muted']];
         [$cols, $rows] = crSemColunas([['Anúncio', 72, 'L'], ['Vendas', 16, 'R'], ['Faturamento', 32, 'R'], ['Leads', 14, 'R'], ['ROAS', 18, 'R'], ['Investimento', 30, 'R']], $rows,

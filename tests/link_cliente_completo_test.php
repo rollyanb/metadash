@@ -14,16 +14,17 @@ vale('captação: funil clique, página, cadastro', array_column($ex['captacao']
 vale('captação: sem funil de vendas', $ex['funil'] === [] && $d['funilEvento'] === []);
 $html = renderClientReportHtml($d, [], 'tudo', '#'); $t = $texto($html);
 vale('captação: sem zeros de entrega', strpos($t, 'Impressões') === false && strpos($t, 'CTR') === false && strpos($t, 'CPM') === false);
-vale('captação: leads, custo por lead e fases na tela', strpos($t, 'Custo por lead') !== false && strpos($t, 'Fases e campanhas') !== false && strpos($t, 'Caminho até o cadastro') !== false);
-vale('captação: criativos e dia a dia', strpos($t, 'Criativos em destaque') !== false && strpos($t, 'Dia a dia') !== false);
+vale('captação: número grande e blocos', strpos($t, 'pessoas se cadastraram') !== false && strpos($t, 'Cadastros por dia') !== false
+    && strpos($t, 'Do clique ao cadastro') !== false && strpos($t, 'Fases das campanhas') !== false && strpos($t, 'Do clique à compra') === false);
+vale('captação: anúncios, público e alcance', strpos($t, 'mais trouxeram cadastros') !== false && strpos($t, 'Quem se cadastrou') !== false && strpos($t, '38.400') !== false);
 vale('captação: PDF', strncmp(renderClientReportPdf($d), '%PDF', 4) === 0);
 
 [$d, $ex] = lcDados('vendas');
 vale('vendas: entrega coletada', $ex['sem_entrega'] === false);
 vale('vendas: funil com cinco etapas e gargalo', count($d['funnel']) === 5 && !empty($d['funilEvento']['diagnostico']['perdas']));
 $html = renderClientReportHtml($d, [], 'tudo', '#'); $t = $texto($html);
-vale('vendas: caixa do gargalo e coluna da direita', strpos($html, '"gargalo":') !== false && strpos($html, '.cr-funil .fn:has(>.fn-diag)') !== false);
-vale('vendas: impressões, ROAS e fases', strpos($t, 'Impressões') !== false && strpos($t, 'ROAS e ROI') !== false && strpos($t, 'Fases e campanhas') !== false);
+vale('vendas: funil com maior perda marcada', strpos($html, 'class="et g"') !== false && strpos($html, 'class="garg"') !== false);
+vale('vendas: compras, ROAS, impostos e fases', strpos($t, 'Quem comprou') !== false && strpos($t, 'ROAS') !== false && strpos($t, 'Total com impostos') !== false && strpos($t, 'Fases das campanhas') !== false);
 vale('vendas: PDF', strncmp(renderClientReportPdf($d), '%PDF', 4) === 0);
 
 // uma campanha com gasto e sem entrega: os totais não saem pela metade
@@ -41,7 +42,12 @@ vale('um dia fechado sem entrega conta', crEventoExtras($b, 1, ['c1', 'c2'], '20
 // para o cliente: do gargalo só o fato, sem hipóteses nem bilheteria; vermelho explicado na legenda
 [$d] = lcDados('vendas'); $h = renderClientReportHtml($d, [], 'tudo', '#');
 vale('cliente sem hipóteses e tarefas', strpos($h, 'Pode ser') === false && strpos($h, 'O que conferir') === false && strpos($h, 'vendas lan') === false);
-vale('legenda cita a queda do funil', strpos($h, 'a maior queda') !== false);
+vale('cliente vê o fato do gargalo', strpos($h, 'colocaram ingresso no carrinho') !== false);
+[$d, $ex] = lcDados('duas'); $h = renderClientReportHtml($d, [], 'tudo', '#'); $t = $texto($h);
+vale('duas fases: um bloco para cada', substr_count($h, 'class="fase"') === 2 && strpos($t, 'Do clique à compra') !== false && strpos($t, 'Do clique ao cadastro') !== false);
+vale('duas fases: anúncios separados', array_sum(array_column($d['tela']['blocos'], 'n')) === 150 && $d['tela']['blocos']['v']['campanhas'] === ['c1']);
+vale('duas fases: sem público por fase, um bloco só', strpos($t, 'Público da campanha') !== false && strpos($t, 'Quem se cadastrou') === false);
+vale('fora de todo o período não há público', crEventoExtras(lcBanco('vendas'), 1, ['c1', 'c2'], '2026-12-01', '2026-12-10')['tela']['publico'] === []);
 $f = rFases([['campaign_id' => 'z', 'campaign_name' => 'Antiga', 'objective' => 'CONVERSIONS', 'status' => 'PAUSED']], []);
 vale('objetivo antigo entra em Vendas', array_column(array_values($f), 'label') === ['Vendas']);
 
