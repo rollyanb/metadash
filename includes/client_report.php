@@ -428,6 +428,23 @@ JS;
     return rhPage($d, $css . $top . '<div class="actions" style="margin-top:12px">' . ($pdfUrl ? '<a class="main" href="' . h($pdfUrl) . '">Baixar PDF</a>' : '') . '</div>' . $b . $js, null, null, false);
 }
 
+/** Tira de uma tabela do PDF as colunas pelo título; a primeira coluna herda a largura. */
+function crSemColunas(array $cols, array $rows, array $fora): array {
+    for ($i = count($cols) - 1; $i > 0; $i--) {
+        if (!in_array($cols[$i][0], $fora, true)) continue;
+        $cols[0][1] += $cols[$i][1];
+        array_splice($cols, $i, 1);
+        foreach ($rows as &$row) {
+            array_splice($row['cells'], $i, 1);
+            $cores = [];
+            foreach ($row['colors'] ?? [] as $k => $c) if ($k !== $i) $cores[$k > $i ? $k - 1 : $k] = $c;
+            $row['colors'] = $cores;
+        }
+        unset($row);
+    }
+    return [$cols, $rows];
+}
+
 function renderClientReportPdf(array $d) {
     require_once __DIR__ . '/event_report_pdf.php';
     $pdf = new ReportPdf($d);
@@ -435,6 +452,7 @@ function renderClientReportPdf(array $d) {
     $pdf->newPage();
     $pdf->section('Resumo', 'Os principais números do período.', 60);
     $pdf->cards($d['main'], 4, 28);
+    $semVendas = !empty($d['captacao']) || !empty($d['fases']) ? !$d['has']['purchases'] && !$d['has']['revenue'] : false;
     if ($d['extra']) $pdf->cards($d['extra'], max(2, count($d['extra'])), 27);
     if ($d['has']['spend']) {
         $pdf->section(semQuadroImposto($d['tax']) ? 'Investimento' : 'Investimento e impostos', semQuadroImposto($d['tax']) ? 'Quanto foi para os anúncios.' : 'Quanto foi para os anúncios, quanto é imposto e o total.', 30);
@@ -456,7 +474,7 @@ function renderClientReportPdf(array $d) {
         $rows = [];
         foreach ($d['funnel'] as $s) $rows[] = ['cells' => [$s[0], rInt($s[1]), $s[2] ?: '—']];
         $pdf->table([['Etapa', 90, 'L'], ['Quantidade', 34, 'R'], ['Aproveitamento', 58, 'R']], $rows);
-        if (!empty($d['funilEvento']['diagnostico']['perdas'])) $pdf->note(evTitulo($d['funilEvento']['diagnostico']));
+        if (!empty($d['funilEvento']['diagnostico']['perdas'])) $pdf->note(str_replace('→', 'para', evTitulo($d['funilEvento']['diagnostico'])));   // a fonte do PDF não tem a seta
     }
     if ($d['captacao']) {
         $pdf->section('Caminho até o cadastro', 'Campanhas de captação: do clique ao cadastro.', 40);
@@ -470,7 +488,9 @@ function renderClientReportPdf(array $d) {
         foreach ($d['fases'] as $p) foreach ($p['campaigns'] as $c) { $m = $c['m'];
             $rows[] = ['cells' => [$c['name'], rMoney($m['spend']), rInt($m['leads']), $m['leads'] ? rMoney($m['cpl']) : '—', rInt($m['purchases']), $m['revenue'] > 0 ? rX($m['roas']) : '—'], 'subs' => [$p['label']]];
         }
-        $pdf->table([['Campanha', 82, 'L'], ['Gasto', 30, 'R'], ['Leads', 16, 'R'], ['Custo/lead', 24, 'R'], ['Compras', 16, 'R'], ['ROAS', 14, 'R']], $rows);
+        [$cols, $rows] = crSemColunas([['Campanha', 82, 'L'], ['Gasto', 30, 'R'], ['Leads', 16, 'R'], ['Custo/lead', 24, 'R'], ['Compras', 16, 'R'], ['ROAS', 14, 'R']], $rows,
+            array_merge($semVendas ? ['Compras', 'ROAS'] : [], $d['has']['leads'] ? [] : ['Leads', 'Custo/lead']));
+        $pdf->table($cols, $rows);
     }
     if ($d['daily']) {
         $pdf->section('Evolução dia a dia', 'Cada coluna mostra o valor do dia.', 72);
@@ -486,7 +506,9 @@ function renderClientReportPdf(array $d) {
         foreach ($d['creatives'] as $i => $c) $rows[] = [
             'cells' => [($i + 1) . 'º ' . $c['ad_name'], rInt($c['purchases']), rMoney($c['revenue']), rInt($c['leads']), $c['roas'] > 0 ? rX($c['roas']) : '—', rMoney($c['spend'])],
             'subs' => !empty($c['campaign_name']) ? [$c['campaign_name']] : [], 'colors' => [2 => $c['revenue'] > 0 ? 'revenue' : 'muted']];
-        $pdf->table([['Anúncio', 72, 'L'], ['Vendas', 16, 'R'], ['Faturamento', 32, 'R'], ['Leads', 14, 'R'], ['ROAS', 18, 'R'], ['Investimento', 30, 'R']], $rows);
+        [$cols, $rows] = crSemColunas([['Anúncio', 72, 'L'], ['Vendas', 16, 'R'], ['Faturamento', 32, 'R'], ['Leads', 14, 'R'], ['ROAS', 18, 'R'], ['Investimento', 30, 'R']], $rows,
+            $semVendas ? ['Vendas', 'Faturamento', 'ROAS'] : []);
+        $pdf->table($cols, $rows);
     }
     if ($d['daily']) {
         $pdf->section('Dia a dia', 'Do mais recente para o mais antigo.', 40);
@@ -510,6 +532,7 @@ function renderClientReportPdf(array $d) {
             }
             unset($row);
         }
+        if ($semVendas) [$cols, $rows] = crSemColunas($cols, $rows, ['Vendas', 'Faturamento', 'ROAS']);
         $pdf->table($cols, $rows);
     }
     if (!$d['daily'] && !$d['creatives']) $pdf->note('Ainda não há dados neste período.', 'gold');
