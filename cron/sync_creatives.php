@@ -39,6 +39,8 @@ if (PHP_SAPI !== 'cli' && (!Auth::isLoggedIn() || Auth::getRole() !== 'admin')) 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/meta_api.php';
 require_once __DIR__ . '/../includes/fx.php';
+require_once __DIR__ . '/../includes/meta_leads.php';
+require_once __DIR__ . '/../includes/sync_alvos.php';
 
 $db  = Database::getInstance();
 $api = new MetaAPI();
@@ -135,24 +137,17 @@ if ($action === 'get_accounts') {
 
     // Garante que toda conta usada por evento ativo esteja na lista de sync.
     // Sem isso, a 2ª conta de um evento multi-contas nunca teria criativos.
-    try {
-        $db->execute("
-            INSERT IGNORE INTO creative_sync_accounts (account_id)
-            SELECT DISTINCT ea.account_id
-            FROM event_accounts ea
-            JOIN events e ON e.id = ea.event_id AND e.status = 'active'
-            JOIN ad_accounts a ON a.account_id = ea.account_id AND a.status = 'ACTIVE'");
-    } catch (Exception $e) {}
+    $deEventos = contasDeEventosEmAndamento($db);
+    registrarContasDeCriativos($db, $deEventos);
 
     $accounts = $db->fetchAll("
         SELECT c.account_id, a.account_name, c.last_synced_at, c.last_sync_status
         FROM creative_sync_accounts c
         JOIN ad_accounts a ON a.account_id = c.account_id
-        WHERE a.status = 'ACTIVE'
-          AND EXISTS (SELECT 1 FROM event_accounts ea JOIN events e ON e.id = ea.event_id AND e.status = 'active'
-                      WHERE ea.account_id = c.account_id)
+        WHERE a.status IN ('ACTIVE','PAYMENT_REQUIRED')
         ORDER BY a.account_name
     ");
+    $accounts = array_values(array_filter($accounts, function ($c) use ($deEventos) { return in_array($c['account_id'], $deEventos, true); }));
 
     $threeDaysAgo = strtotime('-3 days');
     foreach ($accounts as &$acc) {
@@ -213,7 +208,7 @@ if ($phase === 'ads') {
 
     $url = "https://graph.facebook.com/{$ver}/{$accountId}/ads"
          . "?fields=id,name,campaign_id,creative{id,name,title,body,image_url,thumbnail_url,object_story_spec,asset_feed_spec}"
-         . "&effective_status=[\"ACTIVE\",\"PAUSED\"]&limit=50&access_token={$token}";
+         . "&effective_status=[\"ACTIVE\",\"PAUSED\",\"CAMPAIGN_PAUSED\",\"ADSET_PAUSED\",\"ARCHIVED\"]&limit=50&access_token={$token}";
     if ($cursor) $url .= "&after={$cursor}";
 
     $r = metaGet($url);
@@ -354,12 +349,12 @@ if ($phase === 'snapshots') {
     }
 
     foreach ($r['data'] ?? [] as $ins) {
-        $eng=$vid=$leads=$purchases=$checkout=0; $revenue=0.0;
+        $eng=$vid=$purchases=$checkout=0; $revenue=0.0;
+        $leads = metaLeads($ins['actions'] ?? []);
         foreach ($ins['actions']??[] as $a) {
             $v=intval($a['value']); $t=$a['action_type'];
             if (in_array($t,['post_engagement','page_engagement'])) $eng=max($eng,$v);
             if ($t==='video_view') $vid=$v;
-            if (in_array($t,['lead','onsite_web_lead','offsite_conversion.fb_pixel_lead'])) $leads+=$v;
             if ($t==='offsite_conversion.fb_pixel_purchase') $purchases+=$v;
             if (in_array($t,['initiate_checkout','omni_initiated_checkout'])) $checkout+=$v;
         }
@@ -479,9 +474,8 @@ if ($phase === 'assets') {
         }
 
         $spend = floatval($row['spend']??0);
-        $leads=$purchases=0; $revenue=0.0;
+        $leads = metaLeads($row['actions'] ?? []); $purchases=0; $revenue=0.0;
         foreach ($row['actions']??[] as $a) {
-            if (in_array($a['action_type'],['lead','onsite_web_lead','offsite_conversion.fb_pixel_lead'])) $leads+=intval($a['value']);
             if ($a['action_type']==='offsite_conversion.fb_pixel_purchase') $purchases+=intval($a['value']);
         }
         foreach ($row['action_values']??[] as $a) {

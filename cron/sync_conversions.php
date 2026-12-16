@@ -27,6 +27,7 @@ require_once ROOT_PATH . '/includes/fx.php';
 require_once ROOT_PATH . '/includes/sync_alvos.php';
 require_once ROOT_PATH . '/includes/conv_insights.php';
 require_once ROOT_PATH . '/includes/funil.php';
+require_once ROOT_PATH . '/includes/meta_leads.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 ini_set('memory_limit', '256M');
@@ -84,9 +85,9 @@ function somarAcoes(array $day) {
             case 'offsite_conversion.fb_pixel_add_to_cart':       $t['cart']      += $v; break;
             case 'offsite_conversion.fb_pixel_initiate_checkout': $t['checkout']  += $v; break;
             case 'offsite_conversion.fb_pixel_purchase':          $t['purchases'] += $v; break;
-            case 'offsite_conversion.fb_pixel_lead':              $t['leads']     += $v; break;
         }
     }
+    $t['leads'] = metaLeads($day['actions'] ?? []);
     foreach ($day['action_values'] ?? [] as $a) {
         if (($a['action_type'] ?? '') === 'offsite_conversion.fb_pixel_purchase') {
             $t['revenue'] += (float)($a['value'] ?? 0);

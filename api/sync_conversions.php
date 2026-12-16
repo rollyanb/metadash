@@ -28,6 +28,7 @@ $dateEnd   = date('Y-m-d');
 
 require_once __DIR__ . '/../includes/sync_alvos.php';
 require_once __DIR__ . '/../includes/funil.php';
+require_once __DIR__ . '/../includes/meta_leads.php';
 $temFunil = funilTemColunas($db);
 $allAccounts = contasParaConversoes($db);
 // os lotes são pedidos um a um: a ordem precisa ser a mesma em todos
@@ -65,8 +66,8 @@ foreach ($slice as $account) {
                 if ($t === 'offsite_conversion.fb_pixel_add_to_cart')       $cart  += $v;
                 if ($t === 'offsite_conversion.fb_pixel_initiate_checkout')  $checkout += $v;
                 if ($t === 'offsite_conversion.fb_pixel_purchase')          $purchases += $v;
-                if ($t === 'offsite_conversion.fb_pixel_lead')              $leads += $v;
             }
+            $leads = metaLeads($day['actions'] ?? []);
             foreach ($day['action_values'] ?? [] as $a) {
                 if ($a['action_type'] === 'offsite_conversion.fb_pixel_purchase') $revenue += floatval($a['value']);
             }

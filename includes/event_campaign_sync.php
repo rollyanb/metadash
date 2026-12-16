@@ -2,6 +2,7 @@
 // Serviço único de sincronização de gastos de campanhas vinculadas a evento.
 require_once __DIR__ . '/meta_api.php';
 require_once __DIR__ . '/fx.php';
+require_once __DIR__ . '/meta_leads.php';
 
 function eventCampaignDateRange(array $event, $allowFutureStart = false) {
     $today = date('Y-m-d');
@@ -167,8 +168,8 @@ function runEventCampaignSpendSync($db, array $run) {
                     foreach ($row['actions'] ?? [] as $action) {
                         $type = $action['action_type'] ?? '';
                         if ($type === 'offsite_conversion.fb_pixel_purchase') $purchases += (int)($action['value'] ?? 0);
-                        if ($type === 'lead') $leads = (int)($action['value'] ?? 0);
                     }
+                    $leads = metaLeads($row['actions'] ?? []);
                     foreach ($row['action_values'] ?? [] as $actionValue) {
                         if (($actionValue['action_type'] ?? '') === 'offsite_conversion.fb_pixel_purchase') $revenueOriginal += (float)($actionValue['value'] ?? 0);
                     }

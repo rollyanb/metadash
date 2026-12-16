@@ -41,18 +41,32 @@ function eventoJaTerminou(array $event, $hoje = null) {
     return $fim && substr($fim, 0, 10) < $hoje;
 }
 
-/**
- * Contas do sync de conversões: ativas, com pagamento pendente e todas as de
- * eventos em andamento (essas primeiro, para não ficarem de fora se o tempo acabar).
- */
-function contasParaConversoes($db, $hoje = null) {
+/** Contas dos eventos em andamento: as vinculadas e a principal de cada evento. */
+function contasDeEventosEmAndamento($db, $hoje = null) {
     $corte = dataDeCorte($hoje);
     $onde = sqlEventoEmAndamento();
     $ids = array_column($db->fetchAll(
         "SELECT ea.account_id FROM event_accounts ea JOIN events e ON e.id=ea.event_id WHERE $onde", [$corte, $corte]), 'account_id');
     $ids = array_merge($ids, array_column($db->fetchAll(
         "SELECT e.account_id FROM events e WHERE $onde", [$corte, $corte]), 'account_id'));
-    $ids = array_values(array_unique(array_filter($ids)));
+    return array_values(array_unique(array_filter($ids)));
+}
+
+/** Põe na coleta de criativos toda conta de evento que ainda não está. */
+function registrarContasDeCriativos($db, array $ids) {
+    if (!$ids) return;
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $contas = $db->fetchAll("SELECT account_id FROM ad_accounts WHERE status IN ('ACTIVE','PAYMENT_REQUIRED') AND account_id IN ($ph)
+                             AND account_id NOT IN (SELECT account_id FROM creative_sync_accounts)", $ids);
+    foreach ($contas as $c) $db->execute("INSERT INTO creative_sync_accounts (account_id) VALUES (?)", [$c['account_id']]);
+}
+
+/**
+ * Contas do sync de conversões: ativas, com pagamento pendente e todas as de
+ * eventos em andamento (essas primeiro, para não ficarem de fora se o tempo acabar).
+ */
+function contasParaConversoes($db, $hoje = null) {
+    $ids = contasDeEventosEmAndamento($db, $hoje);
 
     $ou = $ids ? ' OR account_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : '';
     $contas = $db->fetchAll("SELECT account_id, account_name FROM ad_accounts

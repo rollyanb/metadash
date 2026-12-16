@@ -16,6 +16,9 @@ date_default_timezone_set('America/Sao_Paulo');
 $base = dirname(__DIR__);
 require_once $base . '/config/database.php';
 require_once $base . '/includes/meta_api.php';
+require_once $base . '/includes/meta_leads.php';
+require_once $base . '/includes/sync_alvos.php';
+require_once $base . '/includes/publico_fases.php';
 
 $db    = Database::getInstance();
 $api   = new MetaAPI();
@@ -23,9 +26,7 @@ $token = $api->getTokenValue();
 $ver   = function_exists('metaApiVersion') ? metaApiVersion() : 'v21.0';
 if (!$token) { echo "Token da Meta não configurado\n"; exit; }
 
-$eventos = $db->fetchAll("
-    SELECT id, name, date_campaign_start
-    FROM events WHERE status = 'active'");
+$eventos = eventosParaSincronizar($db);
 
 $cortes = [
     'age'      => 'age',
@@ -41,9 +42,11 @@ foreach ($eventos as $ev) {
     $eventId = (int)$ev['id'];
 
     $contas = array_column($db->fetchAll("SELECT account_id FROM event_accounts WHERE event_id=?", [$eventId]), 'account_id');
+    if (!$contas && !empty($ev['account_id'])) $contas = [$ev['account_id']];
     if (!$contas) continue;
 
-    $campaignIds = array_column($db->fetchAll("SELECT campaign_id FROM event_campaigns WHERE event_id=?", [$eventId]), 'campaign_id');
+    $linhas = $db->fetchAll("SELECT campaign_id, objective FROM event_campaigns WHERE event_id=?", [$eventId]);
+    $campaignIds = array_column($linhas, 'campaign_id');
     if (!$campaignIds) continue;
 
     $desde = $ev['date_campaign_start'] ?: date('Y-m-d', strtotime('-60 days'));
@@ -55,14 +58,18 @@ foreach ($eventos as $ev) {
 
     $acumulado = [];   // tipo => valor => métricas
 
-    foreach ($cortes as $tipo => $breakdown) {
+    foreach (publicoGrupos($linhas) as $prefixo => $idsGrupo) {
+      $filtroGrupo = publicoFiltro($idsGrupo);
+      foreach ($cortes as $corte => $breakdown) {
+        if ($prefixo !== '' && !in_array($corte, ['age', 'gender', 'region', 'platform'], true)) continue;
+        $tipo = $prefixo . $corte;
         foreach ($contas as $acc) {
             $url = "https://graph.facebook.com/{$ver}/{$acc}/insights"
                  . "?fields=impressions,reach,clicks,spend,actions"
                  . "&level=account"
                  . "&breakdowns=" . urlencode($breakdown)
                  . "&time_range=" . urlencode(json_encode(['since' => $desde, 'until' => $ate]))
-                 . "&filtering=" . urlencode($filtro)
+                 . "&filtering=" . urlencode($filtroGrupo)
                  . "&limit=500&access_token={$token}";
 
             $ch = curl_init();
@@ -82,17 +89,16 @@ foreach ($eventos as $ev) {
 
             foreach ($r['data'] ?? [] as $linha) {
                 // identifica o valor do corte
-                if ($tipo === 'age')        $valor = $linha['age'] ?? '?';
-                elseif ($tipo === 'gender') $valor = $linha['gender'] ?? '?';
-                elseif ($tipo === 'region') $valor = $linha['region'] ?? '?';
-                elseif ($tipo === 'hour')   $valor = substr((string)($linha['hourly_stats_aggregated_by_advertiser_time_zone'] ?? '00'), 0, 2);
+                if ($corte === 'age')        $valor = $linha['age'] ?? '?';
+                elseif ($corte === 'gender') $valor = $linha['gender'] ?? '?';
+                elseif ($corte === 'region') $valor = $linha['region'] ?? '?';
+                elseif ($corte === 'hour')   $valor = substr((string)($linha['hourly_stats_aggregated_by_advertiser_time_zone'] ?? '00'), 0, 2);
                 else $valor = trim(($linha['publisher_platform'] ?? '?') . ' · ' . ($linha['platform_position'] ?? ''), ' ·');
 
-                $compras = 0; $leads = 0;
+                $compras = 0; $leads = metaLeads($linha['actions'] ?? []);
                 foreach ($linha['actions'] ?? [] as $a) {
                     $t = $a['action_type'] ?? '';
                     if ($t === 'offsite_conversion.fb_pixel_purchase' || $t === 'purchase') $compras += (int)$a['value'];
-                    if ($t === 'offsite_conversion.fb_pixel_lead' || $t === 'lead')         $leads   += (int)$a['value'];
                 }
 
                 if (!isset($acumulado[$tipo][$valor])) {
@@ -109,6 +115,21 @@ foreach ($eventos as $ev) {
             }
             usleep(400000);
         }
+      }
+
+      // alcance não se soma entre contas: só grava quando o evento usa uma conta
+      if (count($contas) === 1) {
+          $urlR = "https://graph.facebook.com/{$ver}/{$contas[0]}/insights?fields=reach,impressions&level=account"
+                . "&time_range=" . urlencode(json_encode(['since' => $desde, 'until' => $ate]))
+                . "&filtering=" . urlencode($filtroGrupo) . "&access_token={$token}";
+          $ch = curl_init();
+          curl_setopt_array($ch, [CURLOPT_URL=>$urlR, CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>45]);
+          $rawR = curl_exec($ch); curl_close($ch);
+          $rR = $rawR !== false ? json_decode($rawR, true) : null;
+          if (!empty($rR['data'][0]['reach']))
+              $acumulado['alcance'][$prefixo === '' ? 'total' : rtrim($prefixo, ':')] = ['impressions'=>(int)($rR['data'][0]['impressions'] ?? 0),
+                  'reach'=>(int)$rR['data'][0]['reach'], 'clicks'=>0, 'spend'=>0, 'purchases'=>0, 'leads'=>0];
+      }
     }
 
     // ── Janelas de atribuição (compra por origem) ────────────────
