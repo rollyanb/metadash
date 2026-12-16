@@ -765,7 +765,7 @@ if ($action === 'get_perfil') {
     $perfil = [];
     try {
         foreach ($db->fetchAll("SELECT tipo, valor, impressions, reach, clicks, spend, purchases
-                                FROM event_audience WHERE event_id=? ORDER BY impressions DESC", [$eventId]) as $r) {
+                                FROM event_audience WHERE event_id=? AND tipo NOT LIKE '%:%' AND tipo <> 'alcance' ORDER BY impressions DESC", [$eventId]) as $r) {
             $perfil[$r['tipo']][] = [
                 'valor'       => $r['valor'],
                 'impressions' => (int)$r['impressions'],

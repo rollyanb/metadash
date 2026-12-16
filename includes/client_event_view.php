@@ -121,7 +121,7 @@ function evLinkAnuncios(array $d, array $campanhas, string $fase): string {
         $payload = ['name' => $c['ad_name'], 'camp' => $c['campaign_name'] ?? '', 'img' => (string)$img, 'metrics' => crCreativeMetrics($c),
             'assets' => array_map(function ($a) { return ['name' => $a['name'], 'thumb' => (string)$a['thumb'], 'line' => rMoney($a['spend']) . ' investidos' . ($a['purch'] > 0 ? ' · ' . rInt($a['purch']) . ' compras' : ($a['leads'] > 0 ? ' · ' . rInt($a['leads']) . ' cadastros' : ''))]; }, $assets)];
         $o .= '<button type="button" class="cr ad" data-cr="' . h(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '">'
-            . '<span class="im"><em>' . ($i + 1) . 'º</em>Sem imagem' . ($img ? '<img src="' . h($img) . '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') . ($video ? '<span class="play">▶ Vídeo</span>' : '') . '</span>'
+            . '<span class="im"><em>' . ($i + 1) . 'º</em>Sem imagem' . ($img ? '<img src="' . h($img) . '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') . ($video ? '<span class="play">▶ Vídeo</span>' : '') . '</span>'
             . '<span class="tx"><span class="nm">' . h($c['ad_name']) . '</span>';
         if ($n > 0) $o .= '<span class="big">' . h(rInt($n)) . '<small>' . $un . '</small></span><span class="l"><span>Cada um custou</span><b>' . h(rMoney($c['spend'] / $n)) . '</b></span>';
         $o .= '<span class="l"><span>Investido</span><b>' . h(rMoney($c['spend'])) . '</b></span></span></button>';

@@ -97,7 +97,8 @@ if ($action === 'get_accounts') {
     // Garante que toda conta usada por evento ativo esteja na lista de sync.
     // Sem isso, a 2ª conta de um evento multi-contas nunca teria criativos.
     $deEventos = contasDeEventosEmAndamento($db);
-    registrarContasDeCriativos($db, $deEventos);
+    try { registrarContasDeCriativos($db, $deEventos); }          // falha numa conta nova não para o sync das outras
+    catch (Exception $e) { error_log('creative_sync_accounts: ' . $e->getMessage()); }
 
     $accounts = $db->fetchAll("
         SELECT c.account_id, a.account_name, c.last_synced_at, c.last_sync_status
