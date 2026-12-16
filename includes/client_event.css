@@ -45,6 +45,8 @@ details{margin-top:14px;border:1px solid #e1e5ee;border-radius:14px;padding:0 16
 .pdf{display:flex;align-items:center;justify-content:center;min-height:50px;margin:30px 16px;border-radius:14px;background:#3a5be0;color:#fff;font-weight:900;text-decoration:none}
 .pe{padding:0 20px 30px;font-size:12px;color:#5b6478}
 .kp b{white-space:normal}
+/* valor do maior dia na ponta não sai da caixa */
+.cols i.p:first-child::after{left:0;transform:none}.cols i.p:last-child::after{left:auto;right:0;transform:none}
 .per a.on{background:#121829}
 button.cr{display:block;width:100%;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer;padding:0}
 .ad span.im,.ad span.tx,.ad span.nm,.ad span.big{display:block}.ad span.im{display:grid;background:#e9ecf3;color:#5b6478;font-size:14px}
