@@ -127,7 +127,7 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
             $val = vddValorTexto(['coletado' => true] + $e);
             $eventos .= '<div class="gr"><span>' . vddH($e['nome']) . '<small>' . vddInt($e['vendas']) . ($e['vendas'] == 1 ? ' venda' : ' vendas') . '</small></span><b>' . ($val ?? 'valor ainda não coletado') . '</b></div>';
         }
-        $eventos = '<div class="box"><h3>Por evento</h3>' . $eventos . '</div>';
+        $eventos = '<div class="box">' . $eventos . '</div>';
     } else {
         $eventos = '<div class="falta"><b>Nenhuma compra neste dia</b>' . ($t['coletado'] ? 'O painel recebeu o dia e não veio compra para este filtro.' : 'O painel ainda não recebeu as compras deste dia.') . '</div>';
     }
