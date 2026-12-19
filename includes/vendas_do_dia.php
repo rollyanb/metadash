@@ -25,33 +25,50 @@ function vddDiaSemana(string $dia, bool $curto = false): string {
  */
 function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string $conta = null): array {
     $ontem = date('Y-m-d', strtotime($dia . ' -1 day'));
-    $onde = ['ccs.snapshot_date IN (?, ?)']; $args = [$dia, $ontem];
+    $conta = vddConta($conta);
+    $onde = []; $args = [];
     if (empty($acesso['admin'])) { $onde[] = 'e.id IN (SELECT event_id FROM event_user_access WHERE user_id = ?)'; $args[] = (int)$acesso['uid']; }
     if ($acesso['contas'] !== null) {
         if (!$acesso['contas']) $onde[] = '1=0';
         else { $onde[] = 'ccs.account_id IN (' . implode(',', array_fill(0, count($acesso['contas']), '?')) . ')'; $args = array_merge($args, $acesso['contas']); }
     }
-    $linhas = $db->fetchAll("SELECT e.id AS evento_id, e.name AS evento, ccs.account_id, a.account_name AS conta, ccs.snapshot_date AS dia,
-            SUM(ccs.purchases) AS vendas, SUM(ccs.revenue) AS valor, MAX(ccs.synced_at) AS sincronizado
-        FROM event_campaigns ec
+    $acessoSql = $onde ? ' AND ' . implode(' AND ', $onde) : '';
+    // (evento, campanha) sem repetição: se a mesma ligação existir duas vezes, não conta em dobro
+    $ligacao = '(SELECT DISTINCT event_id, campaign_id FROM event_campaigns)';
+    $de = date('Y-m-d', strtotime($dia . ' -90 days'));
+
+    // opções dos filtros não dependem do dia: trocar de dia não esvazia os selects
+    $opEventos = []; $opContas = [];
+    foreach ($db->fetchAll("SELECT DISTINCT e.id AS id, e.name AS nome FROM $ligacao ec JOIN events e ON e.id = ec.event_id
+            JOIN campaign_conversion_snapshots ccs ON ccs.campaign_id = ec.campaign_id
+            WHERE ccs.snapshot_date >= ?" . $acessoSql, array_merge([$de], $args)) as $o) $opEventos[$o['id']] = $o['nome'];
+    foreach ($db->fetchAll("SELECT DISTINCT ccs.account_id AS id, a.account_name AS nome FROM $ligacao ec JOIN events e ON e.id = ec.event_id
+            JOIN campaign_conversion_snapshots ccs ON ccs.campaign_id = ec.campaign_id LEFT JOIN ad_accounts a ON a.account_id = ccs.account_id
+            WHERE ccs.snapshot_date >= ?" . $acessoSql, array_merge([$de], $args)) as $o) $opContas[$o['id']] = $o['nome'] ?: $o['id'];
+    asort($opEventos); asort($opContas);
+
+    $linhas = $db->fetchAll("SELECT ec.event_id AS evento_id, e.name AS evento, ccs.campaign_id, ccs.account_id, a.account_name AS conta, ccs.snapshot_date AS dia,
+            ccs.purchases AS vendas, ccs.revenue AS valor, ccs.synced_at AS sincronizado
+        FROM $ligacao ec
         JOIN events e ON e.id = ec.event_id
         JOIN campaign_conversion_snapshots ccs ON ccs.campaign_id = ec.campaign_id
         LEFT JOIN ad_accounts a ON a.account_id = ccs.account_id
-        WHERE " . implode(' AND ', $onde) . "
-        GROUP BY e.id, e.name, ccs.account_id, a.account_name, ccs.snapshot_date", $args);
-
-    $opEventos = []; $opContas = [];
-    foreach ($linhas as $l) { $opEventos[$l['evento_id']] = $l['evento']; $opContas[$l['account_id']] = $l['conta'] ?: $l['account_id']; }
-    asort($opEventos); asort($opContas);
+        WHERE ccs.snapshot_date IN (?, ?)" . $acessoSql, array_merge([$dia, $ontem], $args));
 
     $nova = function () { return ['vendas' => 0, 'valor' => 0.0, 'coletado' => false]; };
-    $tot = ['hoje' => $nova(), 'ontem' => $nova()]; $por = []; $atualizado = null;
+    $tot = ['hoje' => $nova(), 'ontem' => $nova()]; $por = []; $atualizado = null; $visto = []; $contasDia = ['hoje' => [], 'ontem' => []];
     foreach ($linhas as $l) {
         if ($evento !== null && (int)$l['evento_id'] !== $evento) continue;
-        if ($conta !== null && $l['account_id'] !== $conta) continue;
+        if ($conta !== null && vddConta($l['account_id']) !== $conta) continue;
         $k = $l['dia'] === $dia ? 'hoje' : 'ontem';
-        $tot[$k]['coletado'] = true; $tot[$k]['vendas'] += (int)$l['vendas']; $tot[$k]['valor'] += (float)$l['valor'];
-        if ($k === 'hoje' && $l['sincronizado'] && ($atualizado === null || $l['sincronizado'] > $atualizado)) $atualizado = $l['sincronizado'];
+        $contasDia[$k][$l['account_id']] = $l['conta'] ?: $l['account_id'];
+        // o total geral conta cada campanha uma vez, mesmo ligada a mais de um evento; o detalhe por evento pode repetir
+        $chave = $l['campaign_id'] . '|' . $l['account_id'] . '|' . $l['dia'];
+        if (!isset($visto[$chave])) {
+            $visto[$chave] = true;
+            $tot[$k]['coletado'] = true; $tot[$k]['vendas'] += (int)$l['vendas']; $tot[$k]['valor'] += (float)$l['valor'];
+            if ($k === 'hoje' && $l['sincronizado'] && ($atualizado === null || $l['sincronizado'] > $atualizado)) $atualizado = $l['sincronizado'];
+        }
         if ($k === 'hoje') {
             $p = &$por[$l['evento_id']];
             if (!$p) $p = ['nome' => $l['evento'], 'vendas' => 0, 'valor' => 0.0];
@@ -60,8 +77,16 @@ function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string 
         }
     }
     uasort($por, function ($a, $b) { return [$b['valor'], $b['vendas']] <=> [$a['valor'], $a['vendas']]; });
+    // coleta parcial: conta que tinha dado no dia anterior e ainda não tem neste dia
+    $faltando = $tot['hoje']['coletado'] ? array_values(array_diff_key($contasDia['ontem'], $contasDia['hoje'])) : [];
     return ['dia' => $dia, 'ontem' => $ontem, 'total' => $tot['hoje'], 'anterior' => $tot['ontem'], 'eventos' => array_values($por),
-        'atualizado' => $atualizado, 'opcoes' => ['eventos' => $opEventos, 'contas' => $opContas], 'evento' => $evento, 'conta' => $conta];
+        'atualizado' => $atualizado, 'faltando' => $faltando, 'opcoes' => ['eventos' => $opEventos, 'contas' => $opContas], 'evento' => $evento, 'conta' => $conta];
+}
+
+/** Conta com ou sem o prefixo act_ vira a mesma coisa. */
+function vddConta($c): ?string {
+    $c = trim((string)$c);
+    return $c === '' ? null : (strpos($c, 'act_') === 0 ? $c : 'act_' . $c);
 }
 
 /** Valor do dia para mostrar: dinheiro só quando há compra com valor registrado. */
@@ -99,6 +124,7 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
     $atual = $v['atualizado'] ? 'Atualizado às ' . date('H:i', strtotime($v['atualizado'])) : '';
 
     $ticket = ($t['vendas'] > 0 && $t['valor'] > 0) ? vddMoney($t['valor'] / $t['vendas']) : null;
+    $aviso = !empty($v['faltando']) ? '<div class="falta" style="margin:14px 16px 0"><b>Coleta incompleta neste dia</b>Ainda sem dado de ' . vddH(implode(', ', $v['faltando'])) . '. O total pode estar menor que o real.</div>' : '';
     $kp = function ($rot, $val, $nota) {
         return '<div><span>' . vddH($rot) . '</span>' . ($val === null ? '<b class="sd">ainda não coletado</b>' : '<b>' . vddH($val) . '</b>') . '<small>' . vddH($nota) . '</small></div>';
     };
@@ -114,7 +140,7 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
 
     $sel = function ($nome, $rotulo, $todos, array $ops, $atual) {
         $o = '<div><label for="f-' . $nome . '">' . $rotulo . '</label><select class="s" id="f-' . $nome . '" name="' . $nome . '" onchange="this.form.submit()"><option value="">' . $todos . '</option>';
-        foreach ($ops as $id => $n) $o .= '<option value="' . vddH($id) . '"' . ((string)$id === (string)$atual ? ' selected' : '') . '>' . vddH($n) . '</option>';
+        foreach ($ops as $id => $n) $o .= '<option value="' . vddH($id) . '"' . (vddConta($id) === vddConta($atual) && $nome === 'c' || (string)$id === (string)$atual ? ' selected' : '') . '>' . vddH($n) . '</option>';
         return $o . '</select></div>';
     };
     $filtros = '<form class="fil" method="get"><input type="hidden" name="d" value="' . vddH($dia) . '">'
@@ -139,7 +165,7 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
         . '<div><div class="num"' . ($t['coletado'] ? '' : ' style="font-size:30px"') . '>' . vddH($grande) . '</div><div class="sub">' . vddH($sub) . '</div></div>'
         . '<div class="dir">' . $cmp . ($quando ? '<div class="quando">' . vddH($quando) . '</div>' : '') . '<div class="quando"><a class="voltar" href="' . vddH($voltar) . '">← Voltar ao painel</a></div></div></header>'
         . '<nav class="dias" aria-label="Dia">' . $atalhos . '</nav>' . $filtros
-        . '<div class="kp">' . $kp('Total do dia', $valor, 'Soma das compras') . $kp('Vendas', $t['coletado'] ? vddInt($t['vendas']) : null, 'Compras do dia') . $kp('Ticket médio', $ticket, 'Total ÷ vendas')
+        . $aviso . '<div class="kp">' . $kp('Total do dia', $valor, 'Soma das compras') . $kp('Vendas', $t['coletado'] ? vddInt($t['vendas']) : null, 'Compras do dia') . $kp('Ticket médio', $ticket, 'Total ÷ vendas')
         . $kp('Melhor hora', null, 'A hora da venda não é guardada') . '</div>'
         . '<section class="sec"><h2>Por evento</h2><p>Vendas do dia em cada evento.</p>' . $eventos . '</section>'
         . '<section class="sec"><h2>Ainda não coletado</h2><p>O painel guarda o total do dia por campanha. Isto ainda não vem da fonte.</p>'

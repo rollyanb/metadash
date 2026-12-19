@@ -21,6 +21,7 @@ class BancoVendas {
                 ('c1','act_11111','2026-12-18',8,800,'2026-12-18 23:50:00'),('c3','act_22222','2026-12-18',7,700,'2026-12-18 23:50:00'),
                 ('c1','act_11111','2026-12-17',4,0,'2026-12-17 23:50:00')"] as $s) $this->p->exec($s);
     }
+    public function exec($s) { $this->p->exec($s); }
     public function fetchAll($s, $a = []) { $q = $this->p->prepare($s); $q->execute($a); return $q->fetchAll(); }
 }
 $db = new BancoVendas; $hoje = '2026-12-19';
@@ -63,6 +64,38 @@ vale('dia anterior sem coleta é declarado', strpos($ha, 'Dia anterior ainda nã
 vale('data inválida ou futura vira hoje', vddDia('2026-13-45', $hoje) === $hoje && vddDia('2027-01-01', $hoje) === $hoje && vddDia('x', $hoje) === $hoje && vddDia('2026-12-10', $hoje) === '2026-12-10');
 vale('texto do comprador não existe na tela', stripos($h, 'e-mail') === false && stripos($h, 'telefone') === false);
 vale('escapa o nome do evento', strpos(renderVendasDoDia(['evento' => null, 'conta' => null, 'atualizado' => null, 'dia' => $hoje, 'ontem' => '2026-12-18', 'total' => ['vendas' => 1, 'valor' => 5.0, 'coletado' => true], 'anterior' => ['vendas' => 0, 'valor' => 0.0, 'coletado' => false], 'eventos' => [['nome' => '<script>x</script>', 'vendas' => 1, 'valor' => 5.0]], 'opcoes' => ['eventos' => [], 'contas' => []]], $hoje), '<script>x') === false);
+
+// (1) campanha em dois eventos e ligação repetida: o total geral conta uma vez; cada evento mostra a sua parte
+$d2 = new BancoVendas;
+$d2->exec("INSERT INTO event_campaigns VALUES (1,'c1'),(1,'c5'),(2,'c5')");
+$d2->exec("INSERT INTO campaign_conversion_snapshots VALUES ('c5','act_11111','2026-12-19',3,300,'2026-12-19 15:00:00')");
+$m = vddDados($d2, $hoje, $adm);
+vale('campanha em 2 eventos não infla o total', $m['total']['vendas'] === 32 && abs($m['total']['valor'] - 3200) < 0.01);
+$porNome = array_column($m['eventos'], 'vendas', 'nome');
+vale('ligação repetida não dobra o evento e cada evento mostra a sua parte', $porNome['Festival Exemplo'] === 15 && $porNome['Baile Exemplo'] === 15);
+vale('ticket médio usa o total sem repetição', strpos(strip_tags(renderVendasDoDia($m, $hoje)), 'R$ 100,00') !== false);
+$mf = vddDados($d2, $hoje, $adm, 1);
+vale('filtro por evento soma a campanha uma vez', $mf['total']['vendas'] === 15);
+
+// (2) coleta parcial: conta com dado ontem e sem dado hoje é avisada
+$d3 = new BancoVendas;
+$d3->exec("DELETE FROM campaign_conversion_snapshots WHERE account_id='act_22222' AND snapshot_date='2026-12-19'");
+$pa = vddDados($d3, $hoje, $adm); $hp = strip_tags(renderVendasDoDia($pa, $hoje));
+vale('coleta parcial é avisada com o nome da conta', $pa['faltando'] === ['Conta Dólar'] && strpos($hp, 'Coleta incompleta') !== false && strpos($hp, 'Conta Dólar') !== false);
+vale('coleta completa não avisa', $v['faltando'] === [] && strpos($t, 'Coleta incompleta') === false);
+vale('dia sem nenhuma coleta não vira aviso de parcial', $s['faltando'] === []);
+
+// (3) filtros continuam disponíveis em dia sem dados; conta com ou sem act_
+vale('opções dos filtros não somem em dia sem dados', $s['opcoes']['eventos'] === $v['opcoes']['eventos'] && count($s['opcoes']['contas']) === 2);
+$sem = vddDados($db, $hoje, $adm, null, '11111');
+vale('conta sem act_ filtra igual', $sem['total']['vendas'] === 12 && $sem['conta'] === 'act_11111');
+$hsel = renderVendasDoDia($sem, $hoje);
+vale('select da conta marca a escolhida', preg_match('/<option value="act_11111" selected>/', $hsel) === 1);
+vale('opções do usuário limitado não vazam', !in_array('Evento Alheio', $u['opcoes']['eventos'], true));
+
+// (4) item do menu fica marcado na própria página
+vale('menu: a página marca vendas_do_dia e a barra tem esse item', strpos(file_get_contents(__DIR__ . '/../vendas-do-dia.php'), "\$currentPage = 'vendas_do_dia'") !== false
+    && strpos(file_get_contents(__DIR__ . '/../includes/sidebar.php'), "\$currentPage==='vendas_do_dia'") !== false);
 
 echo "$ok passou, $falhou falhou\n";
 if (!defined('VDD_SO_DADOS')) exit($falhou ? 1 : 0);
