@@ -102,6 +102,7 @@ $paginaAtual = (basename(dirname($scriptAtual)) === 'admin' ? 'admin/' : '') . b
 
   <?php if (!$isFinanc): ?>
   <?= navItem('Dashboard',    $sidebarBase.'index.php',       $icDash,   $currentPage==='index') ?>
+  <?= navItem('Vendas do dia', $sidebarBase.'vendas-do-dia.php', $icTrans, $currentPage==='vendas_do_dia') ?>
   <?php endif; ?>
 
   <?php if ($isAdmin || $isChefe || $isFinanc): ?>

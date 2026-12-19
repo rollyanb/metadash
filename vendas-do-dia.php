@@ -1,0 +1,22 @@
+<?php
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/vendas_do_dia.php';
+
+Auth::requireLogin();
+$db = Database::getInstance();
+
+$hoje = date('Y-m-d');
+$dia = vddDia($_GET['d'] ?? null, $hoje);
+$evento = isset($_GET['e']) && ctype_digit((string)$_GET['e']) && (int)$_GET['e'] > 0 ? (int)$_GET['e'] : null;
+$conta = isset($_GET['c']) && preg_match('/^(act_)?\d{5,30}$/', (string)$_GET['c']) ? (string)$_GET['c'] : null;
+
+try {
+    $dados = vddDados($db, $dia, ['admin' => Auth::isAdmin(), 'uid' => (int)Auth::getUserId(), 'contas' => Auth::getAllowedAccounts()], $evento, $conta);
+} catch (Exception $e) {
+    error_log('vendas-do-dia: ' . $e->getMessage());
+    http_response_code(500);
+    exit('Não foi possível carregar as vendas agora. Tente de novo em instantes.');
+}
+header('Content-Type: text/html; charset=utf-8');
+echo renderVendasDoDia($dados, $hoje);
