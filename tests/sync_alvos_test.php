@@ -103,10 +103,11 @@ vale('rodada antiga ou nenhuma não segura', !sincronizadoHaPouco($db, 4) && !si
 
 // resposta vazia não apaga o que já existe
 function publicar($linhas) {
-    $db = new class { public $sql = []; private $c; function getConnection() { return $this->c = $this->c ?:  new class { function beginTransaction() { $this->abriu = true; } function commit() { if (empty($this->abriu)) throw new Exception('commit sem begin'); } public $abriu; }; } function execute($s) { $this->sql[] = $s; } };
+    $db = new class { public $sql = []; private $c; function getConnection() { return $this->c = $this->c ?:  new class { function beginTransaction() { $this->abriu = true; } function commit() { if (empty($this->abriu)) throw new Exception('commit sem begin'); } public $abriu; }; } function fetch($s) { return ['viva' => 1]; } function execute($s) { $this->sql[] = $s; } };
     return [publicarSnapshotsDaCampanha($db, 1, '10', '2026-12-01', '2026-12-10', $linhas), $db->sql];
 }
 // carrega só a função de publicação (o arquivo inteiro puxa a API da Meta de verdade)
+require __DIR__ . '/../includes/conexao.php';
 preg_match('/^function publicarSnapshotsDaCampanha\(.*?^}/ms', file_get_contents(__DIR__ . '/../includes/event_campaign_sync.php'), $f);
 eval($f[0]);
 list($fez, $sql) = publicar(0);

@@ -12,6 +12,7 @@ class BancoPublico {
         $this->p->exec("INSERT INTO event_audience (event_id, tipo, valor) VALUES (1,'v:age','anterior'), (2,'age','outro evento')");
     }
     public function getConnection() { return $this->p; }
+    public function fetch($s, $a = []) { return $this->execute($s, $a)->fetch() ?: null; }
     public function execute($s, $a = []) { $q = $this->p->prepare($s); $q->execute($a); return $q; }
     public function valores() { return array_column($this->execute('SELECT valor FROM event_audience ORDER BY event_id, valor')->fetchAll(), 'valor'); }
 }

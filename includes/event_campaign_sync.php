@@ -3,6 +3,7 @@
 require_once __DIR__ . '/meta_api.php';
 require_once __DIR__ . '/fx.php';
 require_once __DIR__ . '/meta_leads.php';
+require_once __DIR__ . '/conexao.php';
 
 function eventCampaignDateRange(array $event, $allowFutureStart = false) {
     $today = date('Y-m-d');
@@ -53,14 +54,19 @@ function eventCampaignRunUpdate($db, $runId, array $values) {
  */
 function publicarSnapshotsDaCampanha($db, $runId, $campaignId, $dateStart, $dateEnd, $rows) {
     if ($rows < 1) return false;
-    $pdo = $db->getConnection();
+    $pdo = conexaoViva($db);   // a última página da Meta pode ter demorado
     $pdo->beginTransaction();
-    $db->execute('DELETE FROM campaign_snapshots WHERE campaign_id=? AND snapshot_date BETWEEN ? AND ?', [$campaignId,$dateStart,$dateEnd]);
-    $db->execute(
-        'INSERT INTO campaign_snapshots (campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate) SELECT campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate FROM event_campaign_sync_stage WHERE run_id=? AND campaign_id=? ON DUPLICATE KEY UPDATE account_id=VALUES(account_id),impressions=VALUES(impressions),clicks=VALUES(clicks),spend=VALUES(spend),purchases=VALUES(purchases),leads=VALUES(leads),revenue=VALUES(revenue),roas=VALUES(roas),spend_original=VALUES(spend_original),revenue_original=VALUES(revenue_original),currency=VALUES(currency),fx_rate=VALUES(fx_rate),synced_at=NOW()',
-        [$runId,$campaignId]
-    );
-    $pdo->commit();
+    try {
+        $db->execute('DELETE FROM campaign_snapshots WHERE campaign_id=? AND snapshot_date BETWEEN ? AND ?', [$campaignId,$dateStart,$dateEnd]);
+        $db->execute(
+            'INSERT INTO campaign_snapshots (campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate) SELECT campaign_id,account_id,snapshot_date,impressions,clicks,spend,purchases,leads,revenue,roas,spend_original,revenue_original,currency,fx_rate FROM event_campaign_sync_stage WHERE run_id=? AND campaign_id=? ON DUPLICATE KEY UPDATE account_id=VALUES(account_id),impressions=VALUES(impressions),clicks=VALUES(clicks),spend=VALUES(spend),purchases=VALUES(purchases),leads=VALUES(leads),revenue=VALUES(revenue),roas=VALUES(roas),spend_original=VALUES(spend_original),revenue_original=VALUES(revenue_original),currency=VALUES(currency),fx_rate=VALUES(fx_rate),synced_at=NOW()',
+            [$runId,$campaignId]
+        );
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
     return true;
 }
 
@@ -99,7 +105,6 @@ function runEventCampaignSpendSync($db, array $run) {
         }
     }
 
-    $pdo = $db->getConnection();
     $results = [];
     $done = 0;
     $campaignsWithSpend = 0;
@@ -202,7 +207,6 @@ function runEventCampaignSpendSync($db, array $run) {
             if ($spendOriginalPositive) $campaignsWithSpend++;
             $savedTotal += $rows;
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
             $db->execute('DELETE FROM event_campaign_sync_stage WHERE run_id=? AND campaign_id=?', [$runId,$campaignId]);
             $outcome['error'] = mb_substr($e->getMessage(), 0, 500);
         }

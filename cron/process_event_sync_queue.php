@@ -18,6 +18,7 @@ define('ROOT_PATH', dirname(__DIR__));
 require_once ROOT_PATH . '/config/config.php';
 require_once ROOT_PATH . '/config/database.php';
 require_once ROOT_PATH . '/includes/logger.php';
+require_once ROOT_PATH . '/includes/conexao.php';
 require_once ROOT_PATH . '/includes/event_campaign_sync.php';
 
 date_default_timezone_set('America/Sao_Paulo');
@@ -67,6 +68,11 @@ try {
             app_log('info', 'process_event_sync_queue: limite de tempo atingido, encerrando');
             break;
         }
+
+        // A execução anterior pode ter deixado o banco esperando demais: a conexão muda e a trava cai junto.
+        $pdo = conexaoViva($db);
+        $locked = $db->fetch("SELECT GET_LOCK('metadash_event_sync_worker', 0) AS got");
+        if (empty($locked['got'])) { echo "Outro worker assumiu a fila — saindo.\n"; break; }
 
         $pdo->beginTransaction();
         $run = $db->fetch(

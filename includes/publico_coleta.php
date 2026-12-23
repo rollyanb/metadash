@@ -2,6 +2,7 @@
 // includes/publico_coleta.php — coleta e gravação do perfil de público de um evento.
 require_once __DIR__ . '/publico_fases.php';
 require_once __DIR__ . '/meta_leads.php';
+require_once __DIR__ . '/conexao.php';
 
 /**
  * $pede(caminho) devolve a resposta da Meta e lança exceção se a chamada falhar.
@@ -136,7 +137,7 @@ function publicoColetar(callable $pede, array $contas, array $linhas, array $cam
 
 /** Troca o perfil do evento numa transação: se a gravação falhar, o anterior continua. */
 function publicoGravar($db, int $eventId, array $acumulado): int {
-    $pdo = $db->getConnection();
+    $pdo = conexaoViva($db);   // a coleta acabou de passar minutos falando com a Meta
     $pdo->beginTransaction();
     $n = 0;
     try {
