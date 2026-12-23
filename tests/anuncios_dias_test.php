@@ -32,6 +32,7 @@ return function ($metodo, $caminho, $q) {
         if ($t < strtotime('-40 days', strtotime(date('Y-m-d'))) || $t > time()) continue;
         foreach ($anuncios as $i) {
             $l = ['ad_id' => "a$i", 'date_start' => date('Y-m-d', $t), 'impressions' => '100', 'clicks' => '5', 'spend' => '10'];
+            if (!empty($c['sem_gasto']) && $i === 3) unset($l['spend']);
             if (strpos($q['fields'], 'ad_name') !== false) $l += ['ad_name' => "Anúncio $i", 'campaign_id' => 'c1'];
             if (strpos($q['fields'], 'reach') !== false) $l['reach'] = '80';
             if (strpos($q['fields'], 'actions') !== false) $l += ['actions' => [['action_type' => 'offsite_conversion.fb_pixel_purchase', 'value' => '1'], ['action_type' => 'lead', 'value' => '2']],
@@ -108,6 +109,8 @@ vale('recusa só na segunda página dos apagados também é falha', $registro()[
 $db->execute("DELETE FROM ad_creative_snapshots WHERE ad_id = 'a6'");
 $apagar(3, 0); $vencer(4); $combinar(['limite' => 80004]); $rodar();
 vale('limite de uso da conta de anúncios: tenta mais uma vez (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $emDia());
+$vencer(4); $combinar(['sem_gasto' => 1]); $rodar(); $r = $registro();
+vale('linha sem o gasto: falha em vez de gravar zero (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $r['status'] === 'error' && strpos($r['message'], 'sem gasto') !== false);
 $vencer(4); $combinar(['recusa' => 'reach']); $rodar();
 vale('sem alcance na resposta, o alcance gravado continua', $certos(40, 0) === 41 && (int)$db->fetch('SELECT MIN(reach) m FROM ad_creative_snapshots')['m'] === 80);
 $vencer(4); $combinar(['recusa' => 'actions']); $rodar();

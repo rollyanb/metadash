@@ -98,6 +98,9 @@ function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
         if ($codigo !== 100 || $depois !== '' || $forma >= count(CRIATIVOS_CAMPOS) - 1) return $falha($motivo, ['requested_since' => $ini, 'requested_until' => $ate]);
     }
 
+    // gravar uma linha sem o gasto poria zero por cima do valor certo
+    foreach ($r['data'] as $l) if (!isset($l['spend'], $l['date_start'])) return $falha('A Meta devolveu uma linha sem gasto ou sem data.', ['requested_since' => $ini, 'requested_until' => $ate]);
+
     cadastrarAnunciosQueFaltam($db, $o['conta'], $r['data']);
     foreach ($r['data'] as $linha) gravarDiaDoAnuncio($db, $o['conta'], $linha);
 
