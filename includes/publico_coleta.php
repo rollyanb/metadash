@@ -3,13 +3,56 @@
 require_once __DIR__ . '/publico_fases.php';
 require_once __DIR__ . '/meta_leads.php';
 require_once __DIR__ . '/conexao.php';
+require_once __DIR__ . '/fx.php';
+require_once __DIR__ . '/sync_alvos.php';
+
+/** O $pede das funções abaixo: consulta a Meta e lança exceção se ela falhar. */
+function publicoPedeMeta(string $versao, string $token): callable {
+    return function (string $caminho) use ($versao, $token) {
+        $ch = curl_init();
+        curl_setopt_array($ch, [CURLOPT_URL => "https://graph.facebook.com/{$versao}/{$caminho}&access_token={$token}",
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 45, CURLOPT_SSL_VERIFYPEER => true]);
+        $raw = curl_exec($ch);
+        $errC = curl_error($ch);
+        curl_close($ch);
+        usleep(400000);
+        $r = $raw !== false ? json_decode($raw, true) : null;
+        if (!$r || isset($r['error'])) throw new RuntimeException($r['error']['message'] ?? ($errC ?: 'resposta inválida da Meta'));
+        return $r;
+    };
+}
+
+/** Perfil de um evento, do início da campanha até hoje. Vazio se ele não tem conta ou campanha vinculada. */
+function publicoDoEvento($db, callable $pede, array $ev): array {
+    $linhas = $db->fetchAll("SELECT campaign_id, objective FROM event_campaigns WHERE event_id=?", [$ev['id']]);
+    $campanhas = array_column($linhas, 'campaign_id');
+    $contas = $campanhas ? contasASincronizar($db, $ev) : [];
+    if (!$contas) return [];
+    $taxas = [];
+    foreach ($contas as $c) $taxas[$c] = publicoTaxa($db, $c, $campanhas);
+    return publicoColetar($pede, $contas, $linhas, $campanhas, $ev['date_campaign_start'] ?: date('Y-m-d', strtotime('-60 days')), date('Y-m-d'), $taxas);
+}
+
+/**
+ * Quantos reais vale uma unidade da moeda da conta. O perfil soma o período inteiro, então usa a média do gasto
+ * já convertido dia a dia nessas campanhas; sem esse gasto, a cotação de hoje.
+ */
+function publicoTaxa($db, string $conta, array $campanhas): float {
+    $moeda = FX::moedaDaConta($db, $conta);
+    if ($moeda === 'BRL') return 1.0;
+    $r = $db->fetch("SELECT SUM(spend) AS reais, SUM(spend_original) AS original FROM campaign_snapshots
+                     WHERE account_id=? AND spend_original > 0 AND campaign_id IN (" . implode(',', array_fill(0, count($campanhas), '?')) . ")",
+        array_merge([$conta], $campanhas));
+    return (float)($r['original'] ?? 0) > 0 ? (float)$r['reais'] / (float)$r['original'] : (float)FX::rate($db, $moeda);
+}
 
 /**
  * $pede(caminho) devolve a resposta da Meta e lança exceção se a chamada falhar.
  * Qualquer falha interrompe: perfil pela metade é pior que o anterior.
+ * $taxas: conta => reais por unidade da moeda dela (publicoTaxa); conta fora da lista é em real.
  * Devolve tipo => valor => métricas.
  */
-function publicoColetar(callable $pede, array $contas, array $linhas, array $campaignIds, string $desde, string $ate): array {
+function publicoColetar(callable $pede, array $contas, array $linhas, array $campaignIds, string $desde, string $ate, array $taxas = []): array {
     $cortes = ['age' => 'age', 'gender' => 'gender', 'region' => 'region',
                'hour' => 'hourly_stats_aggregated_by_advertiser_time_zone', 'platform' => 'publisher_platform,platform_position'];
 
@@ -56,7 +99,7 @@ function publicoColetar(callable $pede, array $contas, array $linhas, array $cam
                 $acc2['impressions'] += (int)($linha['impressions'] ?? 0);
                 $acc2['reach']       += (int)($linha['reach'] ?? 0);
                 $acc2['clicks']      += (int)($linha['clicks'] ?? 0);
-                $acc2['spend']       += (float)($linha['spend'] ?? 0);
+                $acc2['spend']       += (float)($linha['spend'] ?? 0) * ($taxas[$acc] ?? 1.0);
                 $acc2['purchases']   += $compras;
                 $acc2['leads']       += $leads;
                 unset($acc2);

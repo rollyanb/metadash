@@ -25,6 +25,13 @@ function eventosParaSincronizar($db, $hoje = null) {
          ORDER BY e.date_event", [$corte, $corte, $hoje]);
 }
 
+/** Contas de um evento: as vinculadas ou, sem vínculo, a principal. (contasDoEvento, em tax_accounts.php, sai das campanhas.) */
+function contasASincronizar($db, array $evento): array {
+    $contas = array_column($db->fetchAll('SELECT account_id FROM event_accounts WHERE event_id=?', [$evento['id']]), 'account_id');
+    if (!$contas && !empty($evento['account_id'])) $contas = [$evento['account_id']];
+    return array_values(array_unique($contas));
+}
+
 const SYNC_HORAS_APOS_FIM = 6;
 
 /** Houve rodada terminada (com sucesso, parcial ou falha) nas últimas horas? Usa o relógio do banco. */

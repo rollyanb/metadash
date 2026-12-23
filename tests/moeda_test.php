@@ -39,6 +39,14 @@ $r = $p->api('dona', 'api/sync_creatives.php', ['action' => 'sync_one', 'phase' 
 $peca = $db->fetch('SELECT spend, revenue, spend_original, cpa, roas, currency FROM ad_creative_assets') ?: [];
 vale('peça de anúncio em real, com o original ao lado', !empty($r['success']) && array_map('floatval', array_slice(array_values($peca), 0, 5)) === [150.0, 700.0, 30.0, 75.0, 4.67] && $peca['currency'] === 'USD');
 
+// ── perfil de público: média da cotação do gasto já convertido dia a dia ──
+$db->execute("INSERT INTO campaign_snapshots (campaign_id, account_id, snapshot_date, spend, spend_original, currency) VALUES ('c1','act_us',?,60,10,'USD'),('c1','act_us',?,100,20,'USD')", [$dia(3), $dia(2)]);
+$p->externo([['/act_us/insights.*breakdowns=age', 200, ['data' => [['age' => '25-34', 'spend' => '30', 'impressions' => '10', 'reach' => '8', 'clicks' => '2']]]],
+    ['/act_br/insights.*breakdowns=age', 200, ['data' => [['age' => '25-34', 'spend' => '7', 'impressions' => '10', 'reach' => '8', 'clicks' => '2']]]], ['/insights', 200, ['data' => []]]]);
+$p->tarefa('cron/sync_audience.php');
+$a = $db->fetch("SELECT spend FROM event_audience WHERE event_id=1 AND tipo='age' AND valor='25-34'");
+vale('perfil soma as contas em real (deu ' . ($a['spend'] ?? 'nada') . ')', round((float)($a['spend'] ?? 0), 2) === 167.0);
+
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);
