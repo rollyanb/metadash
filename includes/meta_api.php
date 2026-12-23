@@ -246,7 +246,7 @@ class MetaAPI {
     }
 
     // Códigos da Meta que indicam rate limit / instabilidade (vale tentar de novo)
-    private static $retryCodes = [1, 2, 4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014];
+    const RETRY_CODES = [1, 2, 4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014];
 
     private function curlGet($url, $maxTries = 2) {
         // --- SEGURANÇA: move o user access_token da URL para o header Authorization ---
@@ -285,7 +285,7 @@ class MetaAPI {
                     $lastErr = ['error' => ['message' => 'Resposta inválida da API (HTTP ' . $httpCode . ')', 'code' => 0]];
                 } elseif (isset($decoded['error'])) {
                     $code = isset($decoded['error']['code']) ? (int)$decoded['error']['code'] : 0;
-                    $retry = in_array($code, self::$retryCodes) || $httpCode == 429 || $httpCode >= 500;
+                    $retry = in_array($code, self::RETRY_CODES) || $httpCode == 429 || $httpCode >= 500;
                     if (!$retry) return $decoded;
                     $lastErr = $decoded;
                 } else {

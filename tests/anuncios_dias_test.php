@@ -22,9 +22,11 @@ return function ($metodo, $caminho, $q) {
     if (!preg_match('#/(act_1|c1)/insights$#', $caminho) || ($q['level'] ?? '') !== 'ad') return null;
     $periodo = json_decode($q['time_range'], true);
     if (!empty($c['recusa']) && preg_match('/\b' . $c['recusa'] . '\b/', $q['fields'] . ' ' . ($q['filtering'] ?? ''))) return [400, ['error' => ['code' => 100, 'message' => 'Invalid parameter']]];
-    $anuncios = strpos($q['filtering'] ?? '', 'DELETED') !== false ? [5] : [1, 2, 3, 4];
+    $apagados = strpos($q['filtering'] ?? '', 'DELETED') !== false; $anuncios = $apagados ? ($c['apagados'] ?? [5]) : [1, 2, 3, 4];
     $erro = function ($codigo, $msg) { return [400, ['error' => ['code' => $codigo, 'message' => $msg]]]; };
     if (!empty($c['cai_em']) && $periodo['since'] <= $c['cai_em'] && $c['cai_em'] <= $periodo['until']) return $erro(190, 'queda simulada');
+    if (!empty($c['limite']) && !is_file(__DIR__ . '/limite.txt')) { touch(__DIR__ . '/limite.txt'); return $erro($c['limite'], 'muitos pedidos'); }   // só na primeira vez
+    if ($apagados && !empty($c['apagados_caem']) && (empty($c['so_depois']) || isset($q['after']))) return $erro($c['apagados_caem'], 'apagados indisponíveis');
     $linhas = [];
     for ($t = strtotime($periodo['until']); $t >= strtotime($periodo['since']); $t = strtotime('-1 day', $t)) {
         if ($t < strtotime('-40 days', strtotime(date('Y-m-d'))) || $t > time()) continue;
@@ -98,6 +100,14 @@ vale('na rodada seguinte recomeça do início da campanha, sem perder dia (' . $
 $vencer(4); $combinar(['recusa' => 'DELETED']); $p->externoCodigo($meta); $rodar();
 vale('recusa do pedido dos apagados não derruba a coleta nem o que havia', $certos(40, 0) === 41 && $registro()['status'] === 'success');
 vale('e não é repetida a cada janela', count($p->pedidosExternos('insights.*DELETED')) === 1);
+$apagar(3, 0); $vencer(4); $combinar(['apagados_caem' => 190]); $rodar(); $r = $registro();
+vale('queda no pedido dos apagados: a conta não fica em dia e o motivo aparece', $r['status'] === 'error' && strpos($r['message'], 'apagados indisponíveis') !== false && !$emDia());
+$combinar(); $rodar(); vale('e na rodada seguinte eles voltam (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $emDia());
+$vencer(4); $combinar(['apagados' => [5, 6], 'apagados_caem' => 100, 'so_depois' => 1]); $rodar();
+vale('recusa só na segunda página dos apagados também é falha', $registro()['status'] === 'error' && !$emDia());
+$db->execute("DELETE FROM ad_creative_snapshots WHERE ad_id = 'a6'");
+$apagar(3, 0); $vencer(4); $combinar(['limite' => 80004]); $rodar();
+vale('limite de uso da conta de anúncios: tenta mais uma vez (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $emDia());
 $vencer(4); $combinar(['recusa' => 'reach']); $rodar();
 vale('sem alcance na resposta, o alcance gravado continua', $certos(40, 0) === 41 && (int)$db->fetch('SELECT MIN(reach) m FROM ad_creative_snapshots')['m'] === 80);
 $vencer(4); $combinar(['recusa' => 'actions']); $rodar();

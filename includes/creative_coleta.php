@@ -3,6 +3,7 @@
 require_once __DIR__ . '/creative_rows.php';
 require_once __DIR__ . '/sync_alvos.php';
 require_once __DIR__ . '/logger.php';
+require_once __DIR__ . '/meta_api.php';
 
 const CRIATIVOS_RELER_DIAS = 7;   // a Meta ainda acrescenta compras e ajusta o gasto nesses dias
 
@@ -83,15 +84,14 @@ function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
     for (;; $forma++) {
         $r = $pede($forma);
         // instabilidade ou limite de uso: mais uma tentativa igual
-        if (isset($r['error']) && in_array((int)($r['error']['code'] ?? 0), [0, 1, 2, 4, 17, 32, 613], true)) { sleep(3); $r = $pede($forma); }
+        if (isset($r['error']) && in_array((int)($r['error']['code'] ?? 0), array_merge([0], MetaAPI::RETRY_CODES), true)) { sleep(3); $r = $pede($forma); }
         if (!isset($r['error'])) break;
         $codigo = (int)($r['error']['code'] ?? 0);
         $detalhe = $r['error']['error_user_msg'] ?? ($r['error']['error_subcode'] ?? '');
         $motivo = "Graph API erro {$codigo}: " . ($r['error']['message'] ?? 'desconhecido') . ($detalhe ? " [{$detalhe}]" : '');
-        if ($apagados) {   // complemento: os outros anúncios já estão gravados, e o dia que não bater volta na próxima coleta
+        if ($apagados && $codigo === 100 && $depois === '') {   // a Meta não aceita o filtro: os outros anúncios já estão gravados
             app_log('warning', 'Anúncios apagados ou arquivados fora da coleta: ' . $motivo, ['conta' => $o['conta'], 'de' => $ini, 'ate' => $ate]);
-            $r = ['data' => []];
-            if ($codigo === 100) $marca = '-';
+            $r = ['data' => []]; $marca = '-';
             break;
         }
         // recusado: tenta o mais simples, mas só no começo da janela, porque o cursor pertence ao pedido
