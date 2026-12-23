@@ -21,6 +21,14 @@ if (!function_exists('j')) {
     }
 }
 
+if (!function_exists('registrarColeta')) {
+    /** A rodada aparece no registro de Configurações, com o motivo de cada falha. */
+    function registrarColeta($db, $status, $mensagem, $contas) {
+        try { $db->execute("INSERT INTO sync_log (sync_type, status, message, accounts_synced) VALUES ('creatives', ?, ?, ?)", [$status, mb_substr($mensagem, 0, 1000), $contas]); }
+        catch (Exception $e) { app_log('error', 'Coleta de anúncios sem registro: ' . $e->getMessage()); }
+    }
+}
+
 // Só registra o handler uma vez: o arquivo é reincluído a cada fase.
 if (empty($GLOBALS['SYNC_SHUTDOWN_OK'])) {
 $GLOBALS['SYNC_SHUTDOWN_OK'] = true;
@@ -41,6 +49,7 @@ require_once __DIR__ . '/../includes/meta_api.php';
 require_once __DIR__ . '/../includes/fx.php';
 require_once __DIR__ . '/../includes/meta_leads.php';
 require_once __DIR__ . '/../includes/sync_alvos.php';
+require_once __DIR__ . '/../includes/creative_coleta.php';
 
 $db  = Database::getInstance();
 $api = new MetaAPI();
@@ -98,37 +107,42 @@ if ($action === 'cli_runner') {
         return $resultado;
     };
     $list = $runPhase(['action'=>'get_accounts']);
-    if (!isset($list['accounts']) || !is_array($list['accounts'])) { fwrite(STDERR, "Falha ao listar contas: " . ($list['message'] ?? $list['error'] ?? 'resposta inválida') . PHP_EOL); exit(1); }
-    $errors = 0; $synced = 0;
+    if (!isset($list['accounts']) || !is_array($list['accounts'])) {
+        $msg = 'Falha ao listar contas: ' . ($list['message'] ?? $list['error'] ?? 'resposta inválida');
+        registrarColeta($db, 'error', $msg, 0); fwrite(STDERR, $msg . PHP_EOL); exit(1);
+    }
+    $erros = []; $synced = 0; $linhas = 0;
     foreach ($list['accounts'] as $account) {
         if (empty($account['needs_sync'])) continue;
         $accountId = (string)$account['account_id'];
-        $failed = false;
-        foreach (['ads','snapshots'] as $phaseName) {
+        $falhas = [];
+        foreach (['ads','snapshots'] as $phaseName) {   // os números não dependem da lista de anúncios: uma falha nela não os impede
             $cursor = null;
             do {
-                $payload = ['action'=>'sync_one','phase'=>$phaseName,'account_id'=>$accountId];
-                if ($cursor) $payload['cursor'] = $cursor;
-                $result = $runPhase($payload);
-                if (empty($result['success'])) { fwrite(STDERR, "{$accountId}: {$phaseName}: " . ($result['message'] ?? 'erro') . PHP_EOL); $failed = true; break; }
+                $result = $runPhase(['action'=>'sync_one','phase'=>$phaseName,'account_id'=>$accountId] + ($cursor ? ['cursor'=>$cursor] : []));
+                if (empty($result['success'])) { $falhas[] = "{$phaseName}: " . ($result['message'] ?? 'erro'); break; }
+                if ($phaseName === 'snapshots') $linhas += (int)($result['saved'] ?? 0);
                 $cursor = !empty($result['has_more']) ? ($result['next_cursor'] ?? null) : null;
-                if (!empty($result['has_more']) && !$cursor) { fwrite(STDERR, "{$accountId}: cursor ausente em {$phaseName}" . PHP_EOL); $failed = true; break; }
+                if (!empty($result['has_more']) && !$cursor) { $falhas[] = "{$phaseName}: a Meta anunciou outra página sem dizer qual"; break; }
             } while ($cursor);
-            if ($failed) break;
         }
-        if ($failed) { $errors++; continue; }
-        $dynamic = $runPhase(['action'=>'list_dynamic','account_id'=>$accountId]);
-        foreach (($dynamic['ads'] ?? []) as $adId) {
-            foreach (['image_asset','video_asset'] as $breakdown) {
-                $runPhase(['action'=>'sync_one','phase'=>'assets','account_id'=>$accountId,'ad_id'=>$adId,'breakdown'=>$breakdown]);
+        if (!$falhas) {
+            $dynamic = $runPhase(['action'=>'list_dynamic','account_id'=>$accountId]);
+            foreach (($dynamic['ads'] ?? []) as $adId) {
+                foreach (['image_asset','video_asset'] as $breakdown) {
+                    $runPhase(['action'=>'sync_one','phase'=>'assets','account_id'=>$accountId,'ad_id'=>$adId,'breakdown'=>$breakdown]);
+                }
             }
+            $done = $runPhase(['action'=>'sync_one','phase'=>'done','account_id'=>$accountId]);   // só depois de tudo dar certo
+            if (empty($done['success'])) $falhas[] = 'data da coleta não gravada: ' . ($done['message'] ?? 'erro');
         }
-        $done = $runPhase(['action'=>'sync_one','phase'=>'done','account_id'=>$accountId]);
-        if (empty($done['success'])) { fwrite(STDERR, "{$accountId}: não foi possível marcar a sincronização" . PHP_EOL); $errors++; continue; }
+        if ($falhas) { $erros[] = ($account['account_name'] ?: $accountId) . ' (' . implode('; ', $falhas) . ')'; fwrite(STDERR, end($erros) . PHP_EOL); continue; }
         fwrite(STDOUT, "{$accountId}: sincronizada" . PHP_EOL); $synced++;
     }
-    fwrite(STDOUT, "Concluído: {$synced} conta(s) sincronizada(s), {$errors} com erro." . PHP_EOL);
-    exit($errors ? 1 : 0);
+    $resumo = "{$synced} conta(s) sincronizada(s), " . count($erros) . " com erro; {$linhas} linha(s) de anúncio por dia";
+    if ($synced || $erros) registrarColeta($db, $erros ? ($synced ? 'partial' : 'error') : 'success', $resumo . ($erros ? ' · ' . implode(' | ', array_slice($erros, 0, 5)) : ''), $synced);
+    fwrite(STDOUT, "Concluído: {$resumo}." . PHP_EOL);
+    exit($erros ? 1 : 0);
 }
 
 // ── GET ACCOUNTS ─────────────────────────────────────────────────────────────
@@ -197,10 +211,6 @@ $accountId = $input['account_id'] ?? '';
 $phase     = $input['phase']      ?? 'ads'; // ads | snapshots | assets | done
 if (!$accountId) j(['success'=>false,'message'=>'account_id não informado']);
 
-$dateEnd = date('Y-m-d');
-$lastSnap = $db->fetch("SELECT MAX(snapshot_date) as last FROM ad_creative_snapshots WHERE account_id=?", [$accountId]);
-$dateStart = !empty($lastSnap['last']) ? $lastSnap['last'] : date('Y-m-d', strtotime('-32 days'));
-
 // ── FASE 1: ADS ───────────────────────────────────────────────────────────────
 if ($phase === 'ads') {
     $cursor = $input['cursor'] ?? null;
@@ -260,153 +270,8 @@ if ($phase === 'ads') {
 
 // ── FASE 2: SNAPSHOTS DIÁRIOS ─────────────────────────────────────────────────
 if ($phase === 'snapshots') {
-    $cursor = $input['cursor'] ?? null;
-    $saved  = 0;
-
-    if ($dateStart > $dateEnd) {
-        j(['success'=>true,'phase'=>'snapshots','saved'=>0,'has_more'=>false,'message'=>'Já atualizado']);
-    }
-
-    // Pede no máximo 7 dias por requisição. Intervalos longos no nível de
-    // anúncio com time_increment=1 estouravam o limite da Meta e a fase falhava.
-    $janelaFim = $dateEnd;
-    $janelaIni = date('Y-m-d', strtotime($dateEnd . ' -6 days'));
-    if ($janelaIni < $dateStart) $janelaIni = $dateStart;
-    if ($cursor && strpos($cursor, 'JANELA:') === 0) {
-        // retoma de onde parou: cursor no formato JANELA:aaaa-mm-dd|cursorMeta
-        $partes    = explode('|', substr($cursor, 7), 2);
-        $janelaFim = $partes[0];
-        $cursor    = $partes[1] ?? '';
-        $janelaIni = date('Y-m-d', strtotime($janelaFim . ' -6 days'));
-        if ($janelaIni < $dateStart) $janelaIni = $dateStart;
-    }
-
-    $url = "https://graph.facebook.com/{$ver}/{$accountId}/insights"
-         . "?fields=ad_id,impressions,reach,clicks,ctr,spend,actions,action_values"
-         . "&level=ad"
-         . "&time_range=" . urlencode('{"since":"'.$janelaIni.'","until":"'.$janelaFim.'"}')
-         . "&time_increment=1&limit=200&access_token={$token}";
-    if ($cursor) $url .= "&after={$cursor}";
-
-    $ch = curl_init();
-    curl_setopt_array($ch, [
-        CURLOPT_URL => $url, CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_SSL_VERIFYPEER => true, CURLOPT_TIMEOUT => 55,
-    ]);
-    $raw = curl_exec($ch);
-    $curlErrNo = curl_errno($ch); $curlErrMsg = curl_error($ch);
-    curl_close($ch);
-    $r = $raw !== false ? json_decode($raw, true) : null;
-
-    // Uma tentativa extra em erro temporário (limite de uso / instabilidade)
-    if (!$r || isset($r['error'])) {
-        $codeTmp = $r['error']['code'] ?? 0;
-        if (in_array($codeTmp, [1, 2, 4, 17, 32, 613]) || $raw === false) {
-            sleep(3);
-            $ch2 = curl_init();
-            curl_setopt_array($ch2, [CURLOPT_URL=>$url, CURLOPT_RETURNTRANSFER=>true,
-                                     CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_TIMEOUT=>55]);
-            $raw2 = curl_exec($ch2);
-            $curlErrNo = curl_errno($ch2); $curlErrMsg = curl_error($ch2);
-            curl_close($ch2);
-            $r2 = $raw2 !== false ? json_decode($raw2, true) : null;
-            if ($r2 && !isset($r2['error'])) { $r = $r2; $raw = $raw2; }
-        }
-    }
-
-    // Erro 100 (Invalid parameter) costuma vir de campos não suportados no nível
-    // de anúncio com recorte diário. Tenta de novo sem os campos problemáticos
-    // antes de desistir, para não travar todo o sync por causa de uma métrica.
-    if ($r && isset($r['error']) && (int)($r['error']['code'] ?? 0) === 100) {
-        foreach ([
-            'ad_id,impressions,clicks,ctr,spend,actions,action_values',   // sem reach
-            'ad_id,impressions,clicks,spend,actions,action_values',       // sem reach e ctr
-            'ad_id,impressions,clicks,spend',                             // mínimo
-        ] as $campos) {
-            $urlAlt = preg_replace('/\?fields=[^&]+/', '?fields=' . $campos, $url);
-            $chA = curl_init();
-            curl_setopt_array($chA, [CURLOPT_URL=>$urlAlt, CURLOPT_RETURNTRANSFER=>true,
-                                     CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_TIMEOUT=>55]);
-            $rawAlt = curl_exec($chA);
-            curl_close($chA);
-            $rAlt = $rawAlt !== false ? json_decode($rawAlt, true) : null;
-            if ($rAlt && !isset($rAlt['error'])) { $r = $rAlt; $raw = $rawAlt; break; }
-            usleep(300000);
-        }
-    }
-
-    if (!$r || isset($r['error'])) {
-        if ($raw === false) {
-            $msg = "cURL falhou (errno {$curlErrNo}): {$curlErrMsg}";
-        } elseif (isset($r['error'])) {
-            $code = $r['error']['code'] ?? '?';
-            $det  = $r['error']['error_user_msg'] ?? ($r['error']['error_subcode'] ?? '');
-            $msg  = "Graph API erro {$code}: " . ($r['error']['message'] ?? 'desconhecido')
-                  . ($det ? " [{$det}]" : '');
-        } else {
-            $msg = 'Resposta vazia/não decodificável do Graph API';
-        }
-        j(['success'=>false,'message'=>$msg]);
-    }
-
-    foreach ($r['data'] ?? [] as $ins) {
-        $eng=$vid=$purchases=$checkout=0; $revenue=0.0;
-        $leads = metaLeads($ins['actions'] ?? []);
-        foreach ($ins['actions']??[] as $a) {
-            $v=intval($a['value']); $t=$a['action_type'];
-            if (in_array($t,['post_engagement','page_engagement'])) $eng=max($eng,$v);
-            if ($t==='video_view') $vid=$v;
-            if ($t==='offsite_conversion.fb_pixel_purchase') $purchases+=$v;
-            if (in_array($t,['initiate_checkout','omni_initiated_checkout'])) $checkout+=$v;
-        }
-        foreach ($ins['action_values']??[] as $a) {
-            if ($a['action_type']==='offsite_conversion.fb_pixel_purchase') $revenue+=floatval($a['value']);
-        }
-        $spend = floatval($ins['spend']??0);
-        $roas  = $spend>0 ? round($revenue/$spend,2) : 0;
-
-        // conversão de moeda (conta USD/EUR) — coluna guarda BRL
-        $moedaS = FX::moedaDaConta($db, $accountId);
-        $spendOrigS = $spend; $taxaS = 1.0;
-        if ($moedaS !== 'BRL') { list($spend, $taxaS) = FX::paraBRL($db, $spendOrigS, $moedaS, $ins['date_start'] ?? null); }
-
-        $db->execute(
-            "INSERT INTO ad_creative_snapshots
-                (ad_id,account_id,snapshot_date,spend_original,currency,impressions,reach,clicks,ctr,spend,engagement,video_views,leads,purchases,revenue,roas,checkout)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-             ON DUPLICATE KEY UPDATE
-                impressions=VALUES(impressions),reach=VALUES(reach),clicks=VALUES(clicks),
-                ctr=VALUES(ctr),spend=VALUES(spend),spend_original=VALUES(spend_original),currency=VALUES(currency),engagement=VALUES(engagement),
-                video_views=VALUES(video_views),leads=VALUES(leads),purchases=VALUES(purchases),
-                revenue=VALUES(revenue),roas=VALUES(roas),checkout=VALUES(checkout),synced_at=NOW()",
-            [$ins['ad_id'],$accountId,$ins['date_start'],$spendOrigS,$moedaS,
-             intval($ins['impressions']??0),intval($ins['reach']??0),
-             intval($ins['clicks']??0),floatval($ins['ctr']??0),$spend,
-             $eng,$vid,$leads,$purchases,$revenue,$roas,$checkout]
-        );
-        $saved++;
-    }
-
-    $nextCursor = $r['paging']['cursors']['after'] ?? null;
-    $hasNext    = !empty($r['paging']['next']);
-
-    if ($hasNext) {
-        // ainda há páginas desta janela de 7 dias
-        j(['success'=>true,'phase'=>'snapshots','saved'=>$saved,'has_more'=>true,
-           'next_cursor'=>'JANELA:' . $janelaFim . '|' . $nextCursor,
-           'message'=>"{$saved} snapshots (" . date('d/m', strtotime($janelaIni)) . " a " . date('d/m', strtotime($janelaFim)) . ")"]);
-    }
-
-    // janela concluída: recua 7 dias até cobrir todo o período
-    if ($janelaIni > $dateStart) {
-        $proxFim = date('Y-m-d', strtotime($janelaIni . ' -1 day'));
-        j(['success'=>true,'phase'=>'snapshots','saved'=>$saved,'has_more'=>true,
-           'next_cursor'=>'JANELA:' . $proxFim . '|',
-           'message'=>"{$saved} snapshots (" . date('d/m', strtotime($janelaIni)) . " a " . date('d/m', strtotime($janelaFim)) . ")"]);
-    }
-
-    j(['success'=>true,'phase'=>'snapshots','saved'=>$saved,'has_more'=>false,
-       'next_cursor'=>null, 'message'=>"{$saved} snapshots"]);
+    j(coletarDiasDosAnuncios($db, ['no'=>$accountId, 'conta'=>$accountId,
+        'dias'=>7, 'limite'=>200, 'espera'=>55, 'versao'=>$ver, 'token'=>$token], $input['cursor'] ?? null));   // 7 dias por pedido: períodos longos por anúncio estouram o limite da Meta
 }
 
 // ── FASE 3: ASSETS DE UM ANÚNCIO DINÂMICO ────────────────────────────────────
@@ -458,7 +323,7 @@ if ($phase === 'assets') {
            'message'=>'sem assets no período', 'periodo'=>$aIni . ' a ' . $aFim]);
     }
 
-    $saved = 0;
+    $pecas = [];
     $assetType = ($breakdown === 'video_asset') ? 'video' : 'image';
 
     foreach ($r['data'] ?? [] as $row) {
@@ -474,38 +339,9 @@ if ($phase === 'assets') {
             if (!empty($vt['data'][0]['uri'])) $thumbUrl = $vt['data'][0]['uri'];
         }
 
-        $spend = floatval($row['spend']??0);
-        $leads = metaLeads($row['actions'] ?? []); $purchases=0; $revenue=0.0;
-        foreach ($row['actions']??[] as $a) {
-            if ($a['action_type']==='offsite_conversion.fb_pixel_purchase') $purchases+=intval($a['value']);
-        }
-        foreach ($row['action_values']??[] as $a) {
-            if ($a['action_type']==='offsite_conversion.fb_pixel_purchase') $revenue+=floatval($a['value']);
-        }
-        $cpl  = $leads>0     ? round($spend/$leads,2)     : 0;
-        $cpa  = $purchases>0 ? round($spend/$purchases,2) : 0;
-        $roas = $spend>0     ? round($revenue/$spend,2)   : 0;
-
-        $moedaA = FX::moedaDaConta($db, $accountId);
-        $spendOrigA = $spend; 
-        if ($moedaA !== 'BRL') { list($spend, $txA) = FX::paraBRL($db, $spendOrigA, $moedaA, $aFim ?? null); }
-
-        $db->execute(
-            "INSERT INTO ad_creative_assets
-                (ad_id,account_id,asset_id,asset_type,asset_name,thumbnail_url,spend_original,currency,date_start,date_end,
-                 impressions,reach,clicks,spend,leads,purchases,revenue,cpl,cpa,roas)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-             ON DUPLICATE KEY UPDATE
-                impressions=VALUES(impressions),reach=VALUES(reach),clicks=VALUES(clicks),
-                spend=VALUES(spend),spend_original=VALUES(spend_original),currency=VALUES(currency),leads=VALUES(leads),purchases=VALUES(purchases),
-                revenue=VALUES(revenue),cpl=VALUES(cpl),cpa=VALUES(cpa),roas=VALUES(roas),
-                thumbnail_url=VALUES(thumbnail_url),synced_at=NOW()",
-            [$adId,$accountId,$assetId,$assetType,$assetName,$thumbUrl,$spendOrigA,$moedaA,$aIni,$aFim,
-             intval($row['impressions']??0),intval($row['reach']??0),intval($row['clicks']??0),
-             $spend,$leads,$purchases,$revenue,$cpl,$cpa,$roas]
-        );
-        $saved++;
+        $pecas[] = ['asset_id'=>$assetId, 'asset_name'=>$assetName, 'thumbnail_url'=>$thumbUrl, 'linha'=>$row];
     }
+    $saved = gravarPecasDoAnuncio($db, $adId, $accountId, $assetType, $pecas, $aIni, $aFim);
 
     j(['success'=>true,'phase'=>'assets','saved'=>$saved,'breakdown'=>$breakdown,'message'=>"{$saved} assets ({$assetType})"]);
 }

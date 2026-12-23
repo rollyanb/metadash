@@ -212,9 +212,11 @@ $bd->execute("UPDATE campaign_snapshots SET fx_rate=6 WHERE rowid=(SELECT MIN(ro
 $dois = eventReportData($bd, $evMisto, 'parcial', '2026-12-01', '2026-12-10')['dolarFrase'];
 vale('duas taxas no dia: intervalo cobre as duas e não afirma registro', strpos($dois, 'de R$ 5,0000 a R$ 6,0000') !== false
     && strpos($dois, 'aquele dia') === false && strpos($dois, 'fonte não registrada') !== false);
+// as duas coletas de anúncios gravam pelas mesmas funções, que guardam o US$ junto do R$ (contas em moeda_test.php)
+vale('gravação de anúncio atualiza o US$ junto do R$', substr_count(preg_replace('/\s+/', '', file_get_contents(__DIR__ . '/../includes/creative_rows.php')), 'spend_original=VALUES(spend_original),currency=VALUES(currency)') === 2);
 foreach (['cron/sync_creatives.php', 'api/sync_creatives.php'] as $arq) {
     $fonteSync = file_get_contents(__DIR__ . '/../' . $arq);
-    vale("$arq atualiza o US$ junto do R$", substr_count($fonteSync, 'spend_original=VALUES(spend_original),currency=VALUES(currency)') === 2);
+    vale("$arq grava pelas funções comuns", strpos($fonteSync, 'coletarDiasDosAnuncios(') !== false && strpos($fonteSync, 'gravarPecasDoAnuncio(') !== false && strpos($fonteSync, 'INSERT INTO ad_creative_') === false);
 }
 
 // quadro de investimento nos três casos (tela; o PDF usa a mesma condição)
