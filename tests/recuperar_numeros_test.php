@@ -10,7 +10,7 @@ $tem = function ($texto, $trecho) { return strpos($texto, $trecho) !== false; };
 $foto = function () use ($db) { $o = []; foreach ($db->fetchAll("SELECT name FROM sqlite_master WHERE type='table'") as $t) $o[$t['name']] = $db->fetchAll("SELECT * FROM \"{$t['name']}\""); return md5(json_encode($o)); };
 
 $db->execute("INSERT INTO meta_token (access_token, expires_at) VALUES ('token-ficticio','2027-06-01 00:00:00')");
-$db->execute("INSERT INTO ad_accounts (account_id, account_name, currency, status) VALUES ('act_1','Conta Exemplo','BRL','ACTIVE'),('act_us','Conta US','USD','ACTIVE')");
+$db->execute("INSERT INTO ad_accounts (account_id, account_name, currency, status) VALUES ('act_1','Conta Exemplo','BRL','ACTIVE')");
 // 1: em andamento; 2: encerrado com link do cliente; 3: encerrado sem link
 $db->execute("INSERT INTO events (id, name, account_id, date_event, date_campaign_start, date_campaign_end, status) VALUES
     (1,'Festa A','act_1',?,?,NULL,'active'),(2,'Festa B','act_1',?,?,?,'finished'),(3,'Festa C','act_1',?,?,?,'finished')",
@@ -65,7 +65,7 @@ vale('pela internet não existe', $p->ver('ninguem', 'tools/recuperar_numeros.ph
 vale('gravar sem dizer o evento: recusa', $tem($rodar('anuncios', '--gravar'), 'diga quais eventos') && $tem($rodar('publico', '--gravar'), 'diga quais eventos'));
 vale('parâmetro errado: recusa', $tem($rodar('anuncios', '--eventos=1', '--grava'), 'Parâmetro desconhecido: --grava') && $tem($rodar('anuncios', '--eventos=1;2', '--gravar'), 'Parâmetro desconhecido'));
 vale('evento que não existe: recusa', $tem($rodar('anuncios', '--eventos=1,99', '--gravar'), 'Evento não encontrado: 99'));
-vale('sem ação: ensina o uso', $tem($rodar(), 'Uso: php tools/recuperar_numeros.php'));
+vale('ação que não existe: ensina o uso e não faz nada', $tem($rodar(), 'Uso: php tools/recuperar_numeros.php') && $tem($rodar('cambio', '--gravar'), 'Uso: php tools/recuperar_numeros.php') && $foto() === $um);
 
 // ── anúncios: simulação ──
 $s = $rodar('anuncios');
@@ -101,31 +101,6 @@ $combinar(); $s = $rodar('publico', '--eventos=2', '--gravar');
 vale('Meta sem resposta: o perfil gravado continua', $tem($s, 'o perfil gravado continua') && $tem($s, 'Falhas: 1') && $foto() === $um);
 $combinar(['publico' => 42]); $rodar('publico', '--eventos=2', '--gravar');
 vale('público, gravação: só o evento pedido', array_map('intval', array_column($db->fetchAll("SELECT event_id, purchases FROM event_audience WHERE tipo='age' ORDER BY event_id"), 'purchases', 'event_id')) === [1 => 80, 2 => 42, 3 => 84]);
-
-// ── câmbio (5,00 no dia) ──
-$d5 = $dia(5); $d6 = $dia(6); $d7 = $dia(7);
-$db->execute("INSERT INTO fx_rates (currency, rate_date, rate, source) VALUES ('USD',?,5,'api'),('USD',?,5,'api')", [$d5, $d6]);
-$cri = "INSERT INTO ad_creative_snapshots (ad_id, account_id, snapshot_date, spend, spend_original, revenue, roas, currency) VALUES (?,?,?,?,?,?,?,?)";
-foreach ([['nunca', 'act_us', $d5, 10, null, 40, 4, null], ['metade', 'act_us', $d5, 50, 10, 40, 4, 'USD'], ['prejuizo', 'act_us', $d5, 50, 10, 1, 0.1, 'USD'], ['certa', 'act_us', $d5, 50, 10, 200, 4, 'USD'],
-    ['semgasto', 'act_us', $d5, 0, 0, 30, 0, 'USD'], ['semtaxa', 'act_us', $d7, 10, null, 40, 4, null], ['emreal', 'act_1', $d5, 50, 50, 40, 0.8, 'BRL']] as $l) $db->execute($cri, $l);
-$db->execute("INSERT INTO ad_creative_assets (ad_id, account_id, asset_id, asset_type, date_start, date_end, spend, spend_original, revenue, roas, currency) VALUES ('metade','act_us','h','image',?,?,50,10,40,4,'USD'),('metade','act_us','n','image',?,?,10,NULL,40,4,NULL)", [$d6, $d5, $d6, $d5]);
-$db->execute("INSERT INTO conversion_snapshots (account_id, snapshot_date, spend, spend_original, revenue, currency) VALUES ('act_us',?,50,10,0,'USD'),('act_us',?,50,10,0,'USD'),('act_1',?,10,10,0,'BRL')", [$d5, $d6, $d5]);
-$db->execute("INSERT INTO spend_snapshots (account_id, snapshot_date, spend) VALUES ('act_us',?,10),('act_us',?,50),('act_us',?,10),('act_1',?,10)", [$d5, $d6, $d7, $d5]);
-$combinar(); $um = $foto(); $s = $rodar('cambio');
-vale('câmbio, simulação: linhas e valores por conta e por tabela', $tem($s, 'Conta US (USD)') && !$tem($s, 'Conta Exemplo')
-    && $tem($s, 'ad_creative_snapshots, nunca convertido: 1 linha(s), gasto de R$ 10,00 para R$ 50,00; faturamento de R$ 40,00 para R$ 200,00') && $tem($s, 'ad_creative_snapshots, faturamento sem converter: 2 linha(s), faturamento de R$ 41,00 para R$ 205,00')
-    && $tem($s, 'ad_creative_assets, nunca convertido: 1 linha(s)') && $tem($s, 'ad_creative_assets, faturamento sem converter: 1 linha(s), faturamento de R$ 40,00 para R$ 200,00') && $tem($s, 'spend_snapshots, gasto sem converter: 1 linha(s), gasto de R$ 10,00 para R$ 50,00'));
-vale('diz o que não dá para converter', $tem($s, 'ad_creative_snapshots sem cotação do dia, 1 linha(s), R$ 10,00') && $tem($s, 'com faturamento e sem gasto, não dá para saber em que moeda está, 1 linha(s), R$ 30,00') && $tem($s, 'spend_snapshots sem o mesmo dia em conversion_snapshots, não dá para saber em que moeda está, 1 linha(s)'));
-vale('câmbio, simulação: não grava nem consulta fora', $foto() === $um && $p->pedidosExternos() === []);
-$s = $rodar('cambio', '--gravar');
-$par = array_map(function ($l) { return [(float)$l['spend'], (float)$l['revenue']]; }, array_column($db->fetchAll("SELECT ad_id, spend, revenue FROM ad_creative_snapshots WHERE ad_id NOT LIKE 'c_%'"), null, 'ad_id'));
-vale('câmbio, gravação: converte o que faltava', $tem($s, 'Gravado: 6 linha(s)') && $par['nunca'] === [50.0, 200.0] && $par['metade'] === [50.0, 200.0] && $par['prejuizo'] === [50.0, 5.0]);
-vale('guarda o valor original e a moeda', $db->fetch("SELECT spend_original, currency FROM ad_creative_snapshots WHERE ad_id='nunca'") == ['spend_original' => 10, 'currency' => 'USD']);
-$certa = $db->fetch("SELECT spend, revenue FROM ad_creative_snapshots WHERE ad_id='certa'");
-vale('o que já estava certo, o que não dá para saber e a conta em real não mudam', [(float)$certa['spend'], (float)$certa['revenue']] === [50.0, 200.0] && $par['semgasto'] === [0.0, 30.0] && $par['semtaxa'] === [10.0, 40.0] && $par['emreal'] === [50.0, 40.0]);
-vale('peças e gasto por conta', array_map('floatval', array_column($db->fetchAll('SELECT revenue FROM ad_creative_assets ORDER BY asset_id'), 'revenue')) === [200.0, 200.0]
-    && array_map('floatval', array_column($db->fetchAll('SELECT spend FROM spend_snapshots ORDER BY account_id, snapshot_date'), 'spend')) === [10.0, 10.0, 50.0, 50.0]);
-$um = $foto(); vale('rodar de novo não converte duas vezes', $tem($rodar('cambio', '--gravar'), 'Gravado: 0 linha(s)') && $foto() === $um);
 
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";

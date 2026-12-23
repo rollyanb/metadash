@@ -1,15 +1,13 @@
 <?php
 // tools/recuperar_numeros.php — refaz números antigos que as rotinas não releem. Só pela linha de comando:
 //
-//   php tools/recuperar_numeros.php anuncios|publico|cambio [--eventos=12,15] [--gravar]
+//   php tools/recuperar_numeros.php anuncios|publico [--eventos=12,15] [--gravar]
 //
 // Sem --gravar só mostra o que mudaria. Pode ser interrompido e rodado de novo: o que já está certo não é refeito.
 //   anuncios  dias em que os anúncios não somam o mesmo que a campanha deles. Relê da Meta só as semanas desses dias.
 //             A simulação compara o que está gravado, sem consultar a Meta.
 //   publico   perfil de público de evento encerrado, que a rotina não refaz. A simulação consulta a Meta e não grava.
-//   cambio    contas em outra moeda: o que ficou gravado sem converter. Não consulta a Meta.
-// Para gravar, anuncios e publico exigem --eventos: só muda o evento citado.
-// Ordem: cambio antes de anuncios, porque o dia que só está sem converter deixa de precisar da Meta.
+// Para gravar é preciso dizer quais eventos. Campanha ligada a dois eventos muda nos dois.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 date_default_timezone_set('America/Sao_Paulo');
 set_time_limit(0);
@@ -147,80 +145,15 @@ function recuperarPublico($db, array $eventos, bool $gravar, callable $pede): in
     return $falhas;
 }
 
-/**
- * Mostra e, se $gravar, faz a troca. $sql traz por linha as colunas de $chave, o valor de hoje (spend, revenue) e o novo de cada coluna que
- * muda (novo_<coluna>). A mesma consulta serve à simulação e à gravação: muda exatamente o que foi mostrado.
- */
-function trocarValores($db, bool $gravar, string $oQue, string $tabela, array $chave, string $sql, array $args): int {
-    $linhas = $db->fetchAll($sql, $args);
-    if (!$linhas) return 0;
-    $novas = array_values(array_filter(array_keys($linhas[0]), function ($c) { return strpos($c, 'novo_') === 0; }));
-    $colunas = array_map(function ($c) { return substr($c, 5); }, $novas);
-    $partes = [];
-    foreach (['spend' => 'gasto', 'revenue' => 'faturamento'] as $c => $rotulo) {
-        if (in_array($c, $colunas, true)) $partes[] = "{$rotulo} de " . reais(array_sum(array_column($linhas, $c))) . ' para ' . reais(array_sum(array_column($linhas, "novo_{$c}")));
-    }
-    echo "  {$tabela}, {$oQue}: " . count($linhas) . ' linha(s), ' . implode('; ', $partes) . PHP_EOL;
-    if ($gravar) foreach ($linhas as $l) {
-        $db->execute("UPDATE {$tabela} SET " . implode(' = ?, ', $colunas) . ' = ? WHERE ' . implode(' = ? AND ', $chave) . ' = ?',
-            array_merge(array_map(function ($c) use ($l) { return $l[$c]; }, $novas), array_map(function ($c) use ($l) { return $l[$c]; }, $chave)));
-    }
-    return count($linhas);
-}
-
-function recuperarCambio($db, bool $gravar): int {
-    $contas = $db->fetchAll("SELECT account_id, account_name, currency FROM ad_accounts WHERE currency IS NOT NULL AND currency NOT IN ('', 'BRL') ORDER BY account_name");
-    if (!$contas) echo 'Nenhuma conta em outra moeda' . PHP_EOL;
-    $total = 0;
-    foreach ($contas as $c) {
-        $conta = $c['account_id']; $antes = $total;
-        echo "{$c['account_name']} ({$c['currency']})" . PHP_EOL;
-        $fica = function ($oQue, $sql, $args) use ($db) {
-            $r = $db->fetch($sql, $args);
-            if ((int)$r['n']) echo "  fica como está: {$oQue}, {$r['n']} linha(s), " . reais($r['v']) . PHP_EOL;
-        };
-        foreach (['ad_creative_snapshots' => [['ad_id', 'account_id', 'snapshot_date'], 'snapshot_date'],
-                  'ad_creative_assets' => [['ad_id', 'asset_id', 'date_start', 'date_end'], 'date_end']] as $tabela => list($chave, $dia)) {
-            $colunas = 't.' . implode(', t.', $chave) . ', t.spend, t.revenue';
-            $total += trocarValores($db, $gravar, 'nunca convertido', $tabela, $chave,
-                "SELECT {$colunas}, t.spend AS novo_spend_original, f.currency AS novo_currency, ROUND(t.spend * f.rate, 2) AS novo_spend, ROUND(t.revenue * f.rate, 2) AS novo_revenue
-                 FROM {$tabela} t JOIN fx_rates f ON f.currency = ? AND f.rate_date = t.{$dia}
-                 WHERE t.account_id = ? AND t.spend_original IS NULL AND (t.spend > 0 OR t.revenue > 0)", [$c['currency'], $conta]);
-            // Gasto em real e faturamento ainda na moeda da conta. O ROAS gravado saiu dos valores originais e mostra em qual moeda o faturamento
-            // está; a cotação é a da própria linha (gasto ÷ gasto original).
-            $total += trocarValores($db, $gravar, 'faturamento sem converter', $tabela, $chave,
-                "SELECT {$colunas}, ROUND(t.revenue * t.spend / t.spend_original, 2) AS novo_revenue FROM {$tabela} t
-                 WHERE t.account_id = ? AND t.revenue > 0 AND t.spend > 0 AND t.spend_original > 0
-                   AND ABS(t.revenue / t.spend_original - t.roas) < ABS(t.revenue / t.spend - t.roas)", [$conta]);
-            $fica("{$tabela} sem cotação do dia", "SELECT COUNT(*) AS n, SUM(t.spend) AS v FROM {$tabela} t LEFT JOIN fx_rates f ON f.currency = ? AND f.rate_date = t.{$dia}
-                 WHERE t.account_id = ? AND t.spend_original IS NULL AND (t.spend > 0 OR t.revenue > 0) AND f.rate IS NULL", [$c['currency'], $conta]);
-            $fica("{$tabela} com faturamento e sem gasto, não dá para saber em que moeda está", "SELECT COUNT(*) AS n, SUM(t.revenue) AS v FROM {$tabela} t
-                 WHERE t.account_id = ? AND t.revenue > 0 AND t.spend = 0 AND t.spend_original IS NOT NULL", [$conta]);
-        }
-        // spend_snapshots não guarda o original: compara com o mesmo dia em conversion_snapshots, que tem os dois valores
-        $total += trocarValores($db, $gravar, 'gasto sem converter', 'spend_snapshots', ['account_id', 'snapshot_date'],
-            'SELECT s.account_id, s.snapshot_date, s.spend, ROUND(s.spend * c.spend / c.spend_original, 2) AS novo_spend
-             FROM spend_snapshots s JOIN conversion_snapshots c ON c.account_id = s.account_id AND c.snapshot_date = s.snapshot_date
-             WHERE s.account_id = ? AND s.spend > 0 AND c.spend > 0 AND c.spend_original > 0 AND ABS(s.spend - c.spend_original) < ABS(s.spend - c.spend)', [$conta]);
-        $fica('spend_snapshots sem o mesmo dia em conversion_snapshots, não dá para saber em que moeda está', 'SELECT COUNT(*) AS n, SUM(s.spend) AS v FROM spend_snapshots s
-             LEFT JOIN conversion_snapshots c ON c.account_id = s.account_id AND c.snapshot_date = s.snapshot_date AND c.spend > 0 AND c.spend_original > 0
-             WHERE s.account_id = ? AND s.spend > 0 AND c.account_id IS NULL', [$conta]);
-        if ($total === $antes) echo '  nada a converter' . PHP_EOL;
-    }
-    echo PHP_EOL . ($gravar ? 'Gravado: ' : 'Total: ') . "{$total} linha(s)" . PHP_EOL;
-    return 0;
-}
-
 // ── início ──
 $acao = $argv[1] ?? ''; $gravar = false; $pedidos = null;
-if (!in_array($acao, ['anuncios', 'publico', 'cambio'], true)) parar('Uso: php tools/recuperar_numeros.php anuncios|publico|cambio [--eventos=12,15] [--gravar]');
+if (!in_array($acao, ['anuncios', 'publico'], true)) parar('Uso: php tools/recuperar_numeros.php anuncios|publico [--eventos=12,15] [--gravar]');
 foreach (array_slice($argv, 2) as $a) {
     if ($a === '--gravar') $gravar = true;
     elseif (preg_match('/^--eventos=(\d+(?:,\d+)*)$/', $a, $m)) $pedidos = array_values(array_unique(array_map('intval', explode(',', $m[1]))));
     else parar("Parâmetro desconhecido: {$a}. Nada foi feito.");
 }
-if ($acao === 'cambio' && $pedidos !== null) parar('O câmbio é corrigido por conta: tire o --eventos.');
-if ($acao !== 'cambio' && $gravar && $pedidos === null) parar('Para gravar, diga quais eventos: --eventos=12,15. Nada foi feito.');
+if ($gravar && $pedidos === null) parar('Para gravar, diga quais eventos: --eventos=12,15. Nada foi feito.');
 
 $db = Database::getInstance();
 if ($gravar) {
@@ -231,12 +164,11 @@ if ($gravar) {
 }
 $api = new MetaAPI();
 $versao = function_exists('metaApiVersion') ? metaApiVersion() : 'v21.0'; $token = (string)$api->getTokenValue();
-if ($token === '' && ($acao === 'publico' || ($acao === 'anuncios' && $gravar))) parar('Token da Meta não configurado');
+if ($token === '' && ($acao === 'publico' || $gravar)) parar('Token da Meta não configurado');
 echo ($gravar ? 'GRAVANDO' : 'SIMULAÇÃO, nada é gravado') . PHP_EOL . PHP_EOL;
 
 $corte = dataDeCorte();
-if ($acao === 'cambio') $falhas = recuperarCambio($db, $gravar);
-elseif ($acao === 'anuncios') $falhas = recuperarAnuncios($db, eventosARecuperar($db, $pedidos, sqlEventoEmAndamento() . ' OR ' . COM_LINK_ATIVO, [$corte, $corte]), $gravar, ['versao' => $versao, 'token' => $token]);
+if ($acao === 'anuncios') $falhas = recuperarAnuncios($db, eventosARecuperar($db, $pedidos, sqlEventoEmAndamento() . ' OR ' . COM_LINK_ATIVO, [$corte, $corte]), $gravar, ['versao' => $versao, 'token' => $token]);
 else $falhas = recuperarPublico($db, eventosARecuperar($db, $pedidos, 'NOT ' . sqlEventoEmAndamento() . ' AND ' . COM_LINK_ATIVO . ' AND EXISTS (SELECT 1 FROM event_audience p WHERE p.event_id = e.id)', [$corte, $corte]),
     $gravar, publicoPedeMeta($versao, $token));
 if ($falhas) echo "Falhas: {$falhas}" . PHP_EOL;
