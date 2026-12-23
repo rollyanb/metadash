@@ -4,6 +4,13 @@ require_once __DIR__ . '/fx.php';
 require_once __DIR__ . '/meta_leads.php';
 
 /**
+ * Condição para ler as peças (FROM ad_creative_assets p). Cada coleta grava uma linha nova com o total desde o início do anúncio, então
+ * as linhas da mesma peça não se somam: vale só a que vai até o dia mais novo.
+ */
+const PECA_MAIS_RECENTE = 'NOT EXISTS (SELECT 1 FROM ad_creative_assets q WHERE q.ad_id = p.ad_id AND q.asset_id = p.asset_id
+    AND (q.date_end > p.date_end OR (q.date_end = p.date_end AND q.date_start < p.date_start)))';
+
+/**
  * Gasto e faturamento da Meta em BRL, pela mesma cotação ($data é o dia dela). O ROAS sai dos valores
  * originais: é o mesmo nas duas moedas.
  */

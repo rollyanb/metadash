@@ -730,6 +730,7 @@ if ($action === 'get_creative_assets') {
     $sort = $body['sort'] ?? 'purchases';
     if (!in_array($sort, $allowedSorts, true)) $sort = 'purchases';
 
+    require_once __DIR__ . '/../includes/creative_rows.php';
     $assets = $db->fetchAll("
         SELECT
             asset_id, asset_type, asset_name, thumbnail_url,
@@ -743,8 +744,8 @@ if ($action === 'get_creative_assets') {
             ROUND(SUM(spend)   / NULLIF(SUM(purchases), 0), 2) as cpa,
             ROUND(SUM(spend)   / NULLIF(SUM(leads), 0), 2)     as cpl,
             ROUND(SUM(revenue) / NULLIF(SUM(spend), 0), 2)     as roas
-        FROM ad_creative_assets
-        WHERE ad_id = ?
+        FROM ad_creative_assets p
+        WHERE ad_id = ? AND " . PECA_MAIS_RECENTE . "
         GROUP BY asset_id, asset_type, asset_name, thumbnail_url
         ORDER BY {$sort} DESC, impressions DESC
     ", [$adId]);

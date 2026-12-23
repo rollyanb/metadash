@@ -211,13 +211,14 @@ $assetsByAd = [];
 $dynAdIds = [];
 foreach ($creatives as $cr) { if (!empty($cr['is_dynamic'])) $dynAdIds[] = $cr['ad_id']; }
 if ($dynAdIds) {
+    require_once __DIR__ . '/includes/creative_rows.php';
     $aph = implode(',', array_fill(0, count($dynAdIds), '?'));
     $rowsA = $db->fetchAll("
         SELECT ad_id, asset_type, asset_name, MAX(thumbnail_url) thumbnail_url,
                SUM(impressions) impressions, SUM(clicks) clicks, SUM(spend) spend,
                SUM(purchases) purchases, SUM(leads) leads, SUM(revenue) revenue
-        FROM ad_creative_assets
-        WHERE ad_id IN ($aph) AND date_start <= ? AND date_end >= ?
+        FROM ad_creative_assets p
+        WHERE ad_id IN ($aph) AND date_start <= ? AND date_end >= ? AND " . PECA_MAIS_RECENTE . "
         GROUP BY ad_id, asset_type, asset_name
         ORDER BY SUM(purchases) DESC, SUM(leads) DESC, SUM(impressions) DESC",
         array_merge($dynAdIds, [$dateEnd, $dateStart]));
