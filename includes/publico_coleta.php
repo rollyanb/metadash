@@ -42,10 +42,10 @@ function publicoColetar(callable $pede, array $contas, array $linhas, array $cam
                 elseif ($corte === 'hour')   $valor = substr((string)($linha['hourly_stats_aggregated_by_advertiser_time_zone'] ?? '00'), 0, 2);
                 else $valor = trim(($linha['publisher_platform'] ?? '?') . ' · ' . ($linha['platform_position'] ?? ''), ' ·');
 
-                $compras = 0; $leads = metaLeads($linha['actions'] ?? []);
+                $leads = metaLeads($linha['actions'] ?? []);
+                $compras = 0;   // só a do pixel, como nas outras coletas: 'purchase' é a mesma compra com outro nome
                 foreach ($linha['actions'] ?? [] as $a) {
-                    $t = $a['action_type'] ?? '';
-                    if ($t === 'offsite_conversion.fb_pixel_purchase' || $t === 'purchase') $compras += (int)$a['value'];
+                    if (($a['action_type'] ?? '') === 'offsite_conversion.fb_pixel_purchase') $compras += (int)$a['value'];
                 }
 
                 if (!isset($acumulado[$tipo][$valor])) {
@@ -88,8 +88,7 @@ function publicoColetar(callable $pede, array $contas, array $linhas, array $cam
 
         foreach ($rA['data'] ?? [] as $linha) {
             foreach ($linha['actions'] ?? [] as $a) {
-                $t = $a['action_type'] ?? '';
-                if ($t !== 'offsite_conversion.fb_pixel_purchase' && $t !== 'purchase') continue;
+                if (($a['action_type'] ?? '') !== 'offsite_conversion.fb_pixel_purchase') continue;
                 foreach (['1d_click' => 'Clique (1 dia)', '7d_click' => 'Clique (7 dias)', '1d_view' => 'Visualização (1 dia)'] as $jan => $rot) {
                     if (!isset($a[$jan])) continue;
                     if (!isset($acumulado['atribuicao'][$rot])) {

@@ -51,6 +51,16 @@ vale('falha ao gravar mantém o anterior', $erro && $b->valores() === ['anterior
 $n = publicoGravar($b, 1, $a);
 vale('com tudo certo, substitui só o evento', $n > 0 && !in_array('anterior', $b->valores(), true) && in_array('outro evento', $b->valores(), true));
 
+// a Meta conta a mesma compra com dois nomes, em todo recorte e na origem da compra
+$dobrada = $coleta(function () {
+    $compra = ['value' => '7', '1d_click' => '5', '7d_click' => '6', '1d_view' => '1'];
+    return ['data' => [['age' => '18-24', 'gender' => 'female', 'region' => 'Bahia', 'publisher_platform' => 'instagram', 'platform_position' => 'feed', 'impressions' => '100',
+        'actions' => [['action_type' => 'purchase'] + $compra, ['action_type' => 'offsite_conversion.fb_pixel_purchase'] + $compra, ['action_type' => 'omni_purchase'] + $compra]]]];
+});
+$soma = []; foreach ($dobrada as $tipo => $valores) $soma[$tipo] = array_sum(array_column($valores, 'purchases'));
+vale('a mesma compra conta uma vez em cada recorte', [$soma['age'], $soma['gender'], $soma['region'], $soma['platform'], $soma['hour'], $soma['funil']] === [7, 7, 7, 7, 7, 7]);
+vale('e na origem da compra', array_map(function ($m) { return $m['purchases']; }, $dobrada['atribuicao']) == ['Clique (1 dia)' => 5, 'Clique (7 dias)' => 6, 'Visualização (1 dia)' => 1]);
+
 $cron = file_get_contents(__DIR__ . '/../cron/sync_audience.php');
 vale('o cron só grava pela função com transação', strpos($cron, 'publicoGravar(') !== false && strpos($cron, 'DELETE FROM event_audience') === false);
 
