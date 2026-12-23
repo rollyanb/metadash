@@ -44,6 +44,12 @@ $antes = $db->fetchAll('SELECT account_id, snapshot_date, spend, clicks FROM spe
 $p->tarefa('cron/sync.php');
 vale('rodar de novo não muda nem duplica', $antes == $db->fetchAll('SELECT account_id, snapshot_date, spend, clicks FROM spend_snapshots ORDER BY account_id, snapshot_date'));
 
+// ── mais dias, pela linha de comando ──
+$p->externoCodigo($meta); $errado = $p->tarefa('cron/sync.php', ['45dias']);
+vale('número de dias errado: recusa sem pedir nada', strpos($errado, 'Uso: php cron/sync.php') !== false && $p->pedidosExternos() === []);
+$p->tarefa('cron/sync.php', ['45']); $br = $soma('act_br');
+vale("com 45: relê desde 45 dias atrás ({$br[0]}, de {$br[1]})", $br[0] === 46 && $br[1] === $dia(45) && $br[4] === 322 && $soma('act_us')[3] === 2310.0);
+
 // ── a segunda página cai ──
 $db->execute('DELETE FROM spend_snapshots'); $combinar(['cai' => 'act_us']); $p->tarefa('cron/sync.php');
 $r = $db->fetch("SELECT status, message FROM sync_log WHERE sync_type='spend' ORDER BY id DESC LIMIT 1");
