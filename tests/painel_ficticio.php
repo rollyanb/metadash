@@ -303,6 +303,11 @@ EXT);
     /** O banco passa a derrubar a conexão que ficar parada mais que isso (segundos). Não vale para a conexão do próprio teste. */
     public function bancoDerrubaApos(float $segundos): void { file_put_contents($this->pasta . '/banco_derruba', (string)$segundos); $this->db->getConnection()->espera = INF; }
 
+    /** Tira, só da cópia, as pausas entre um pedido e outro: elas existem por causa do limite de uso da Meta de verdade. */
+    public function semPausas(): void {
+        foreach (glob($this->pasta . '/public_html/{api,includes,cron,tools}/*.php', GLOB_BRACE) as $f) file_put_contents($f, preg_replace('/\busleep\(\d+\)/', 'usleep(0)', file_get_contents($f)));
+    }
+
     /** Roda uma tarefa de cron na cópia. Devolve a saída. */
     public function tarefa(string $arquivo, array $args = []): string {
         $p = proc_open(array_merge($this->php(), [$this->pasta . '/public_html/' . $arquivo], $args), [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', $this->pasta . '/erros.log', 'a']], $c, $this->pasta . '/public_html', $this->ambiente());

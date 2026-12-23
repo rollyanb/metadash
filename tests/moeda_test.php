@@ -3,7 +3,7 @@
 $ok = 0; $falhou = 0;
 function vale($n, $c) { global $ok, $falhou; if ($c) $ok++; else { $falhou++; echo "FALHOU: $n\n"; } }
 require __DIR__ . '/painel_ficticio.php';
-$p = new PainelFicticio(getenv('PAINEL_ARVORE') ?: null); $db = $p->db;
+$p = new PainelFicticio(getenv('PAINEL_ARVORE') ?: null); $db = $p->db; $p->semPausas();
 $dia = function ($n) { return date('Y-m-d', strtotime("-$n days")); };
 $db->execute("INSERT INTO ad_accounts (account_id, account_name, currency, status) VALUES ('act_us','Conta US','USD','ACTIVE'),('act_br','Conta BR','BRL','ACTIVE')");
 $db->execute("INSERT INTO events (id, name, account_id, date_event, date_campaign_start) VALUES (1,'Festa Exemplo','act_us',?,?)", [$dia(-10), $dia(20)]);
