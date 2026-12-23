@@ -4,6 +4,7 @@
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/meta_api.php';
+require_once __DIR__ . '/fx.php';
 
 class SyncService {
     private $db;
@@ -139,12 +140,13 @@ class SyncService {
                 continue;
             }
 
-            $data = $response['data'] ?? [];
+            $data  = $response['data'] ?? [];
+            $moeda = FX::moedaDaConta($this->db, $accountId);
 
             foreach ($data as $day) {
-                $spend = floatval($day['spend'] ?? 0);
                 $date  = $day['date_start'] ?? null;
                 if (!$date) continue;
+                list($spend) = FX::paraBRL($this->db, floatval($day['spend'] ?? 0), $moeda, $date);   // a tela soma contas: guarda em real
 
                 $this->db->execute(
                     "INSERT INTO spend_snapshots (account_id, snapshot_date, spend, impressions, clicks)
@@ -158,7 +160,7 @@ class SyncService {
                         $date,
                         $spend,
                         intval($day['impressions'] ?? 0),
-                        intval($day['landing_page_view'] ?? 0)
+                        intval($day['clicks'] ?? 0)
                     ]
                 );
             }

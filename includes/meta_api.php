@@ -226,14 +226,23 @@ class MetaAPI {
         return $this->curlGet($url);
     }
 
-    // Busca gasto diário de uma conta
+    // Busca gasto diário de uma conta. Sem limit a Meta manda 25 dias por página, e os mais novos ficavam na seguinte.
+    // Se uma página falhar, devolve a falha: melhor nada do que o período pela metade.
     public function getDailySpend($accountId, $dateStart, $dateEnd) {
         $url = $this->base() . "/{$accountId}/insights"
              . "?fields=spend,impressions,clicks,date_start"
              . "&time_range[since]={$dateStart}&time_range[until]={$dateEnd}"
-             . "&time_increment=1"
+             . "&time_increment=1&limit=100"
              . "&access_token=" . $this->token;
-        return $this->curlGet($url);
+        $dias = []; $depois = '';
+        while (true) {
+            $r = $this->curlGet($url . $depois);
+            if (!is_array($r['data'] ?? null) || isset($r['error'])) return $r;
+            $dias = array_merge($dias, $r['data']);
+            if (empty($r['paging']['next']) || !$r['data']) return ['data' => $dias];
+            if (empty($r['paging']['cursors']['after'])) return ['error' => ['message' => 'a Meta anunciou outra página sem dizer qual']];
+            $depois = '&after=' . urlencode($r['paging']['cursors']['after']);
+        }
     }
 
     // Códigos da Meta que indicam rate limit / instabilidade (vale tentar de novo)
