@@ -84,7 +84,7 @@ if ($isEventReport) {
     if (!in_array($period, [3,7,14,30,60,90])) $period = 30;
     $periodKey = (string)$period;
     $dateEnd   = date('Y-m-d');
-    $dateStart = date('Y-m-d', strtotime("-{$period} days"));
+    $dateStart = date('Y-m-d', strtotime('-' . ($period - 1) . ' days'));   // conta hoje: "7 dias" são 7
 }
 // Período anterior para comparativo
 require_once __DIR__ . '/includes/periodo.php';

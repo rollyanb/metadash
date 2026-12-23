@@ -26,12 +26,12 @@ if ($allowedAccounts !== null) {
 
 $accounts = $db->fetchAll("
     SELECT a.*,
-        COALESCE((SELECT SUM(spend) FROM spend_snapshots s WHERE s.account_id = a.account_id AND s.snapshot_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)), 0) AS spend_30d,
-        COALESCE((SELECT SUM(spend) FROM spend_snapshots s WHERE s.account_id = a.account_id AND s.snapshot_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)), 0) AS spend_7d
+        COALESCE((SELECT SUM(spend) FROM spend_snapshots s WHERE s.account_id = a.account_id AND s.snapshot_date >= ?), 0) AS spend_30d,
+        COALESCE((SELECT SUM(spend) FROM spend_snapshots s WHERE s.account_id = a.account_id AND s.snapshot_date >= ?), 0) AS spend_7d
     FROM ad_accounts a
     WHERE 1=1 {$accountWhere}
     ORDER BY spend_30d DESC
-", $accountParams);
+", array_merge([date('Y-m-d', strtotime('-29 days')), date('Y-m-d', strtotime('-6 days'))], $accountParams));   // 30 e 7 dias, contando hoje
 
 // Funil de uma conta: só se ela estiver na lista acima, que já respeita a permissão.
 $periodos = ['hoje' => ['Hoje', 0, 0], 'ontem' => ['Ontem', 1, 1], '7d' => ['7 dias', 6, 0], '30d' => ['30 dias', 29, 0]];
