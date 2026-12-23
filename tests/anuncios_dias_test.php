@@ -4,7 +4,7 @@
 $ok = 0; $falhou = 0;
 function vale($n, $c) { global $ok, $falhou; if ($c) $ok++; else { $falhou++; echo "FALHOU: $n\n"; } }
 require __DIR__ . '/painel_ficticio.php';
-$p = new PainelFicticio(getenv('PAINEL_ARVORE') ?: null); $db = $p->db;
+$p = new PainelFicticio(getenv('PAINEL_ARVORE') ?: null); $db = $p->db; $p->semPausas();
 $dia = function ($n) { return date('Y-m-d', strtotime("-$n days")); };
 $db->execute("INSERT INTO meta_token (access_token, expires_at) VALUES ('token-ficticio','2027-06-01 00:00:00')");
 $db->execute("INSERT INTO ad_accounts (account_id, account_name, currency, status) VALUES ('act_1','Conta Exemplo','BRL','ACTIVE')");
@@ -23,6 +23,8 @@ return function ($metodo, $caminho, $q) {
     $periodo = json_decode($q['time_range'], true);
     if (!empty($c['recusa']) && preg_match('/\b' . $c['recusa'] . '\b/', $q['fields'] . ' ' . ($q['filtering'] ?? ''))) return [400, ['error' => ['code' => 100, 'message' => 'Invalid parameter']]];
     $anuncios = strpos($q['filtering'] ?? '', 'DELETED') !== false ? [5] : [1, 2, 3, 4];
+    $erro = function ($codigo, $msg) { return [400, ['error' => ['code' => $codigo, 'message' => $msg]]]; };
+    if (!empty($c['cai_em']) && $periodo['since'] <= $c['cai_em'] && $c['cai_em'] <= $periodo['until']) return $erro(190, 'queda simulada');
     $linhas = [];
     for ($t = strtotime($periodo['until']); $t >= strtotime($periodo['since']); $t = strtotime('-1 day', $t)) {
         if ($t < strtotime('-40 days', strtotime(date('Y-m-d'))) || $t > time()) continue;
@@ -86,9 +88,11 @@ vale('dia gravado pelo botão do evento não esconde os anteriores', $certos(40,
 // ── o que é antigo não muda sozinho ──
 $db->execute('UPDATE ad_creative_snapshots SET leads = leads * 3 WHERE snapshot_date < ?', [$dia(12)]); $vencer(4); $rodar();
 vale('dia antigo só muda pelo comando de recuperação', $certos(40, 13) === 0 && $certos(12, 0) === 13);
-$db->execute('UPDATE creative_sync_accounts SET last_synced_at = NULL'); $p->externoCodigo($meta); $rodar();
-vale('conta com dados e sem coleta terminada: relê 32 dias', strpos($p->pedidosExternos('/act_1/insights')[0], '"since":"' . $dia(32) . '"') !== false && $certos(40, 33) === 0 && $certos(32, 0) === 33);
-$db->execute('UPDATE ad_creative_snapshots SET leads = 2');
+
+// ── a primeira coleta de uma conta cai no meio ──
+$db->execute('DELETE FROM ad_creative_snapshots'); $db->execute('UPDATE creative_sync_accounts SET last_synced_at = NULL');
+$combinar(['cai_em' => $dia(33)]); $rodar(); $parte = [$certos(40, 34), count($gravado()), $emDia()]; $combinar(); $rodar();
+vale('na rodada seguinte recomeça do início da campanha, sem perder dia (' . $certos(40, 0) . ' de 41)', $parte === [7, 7, false] && $certos(40, 0) === 41 && $emDia());
 
 // ── a Meta recusa parte do pedido ──
 $vencer(4); $combinar(['recusa' => 'DELETED']); $p->externoCodigo($meta); $rodar();

@@ -12,7 +12,7 @@ function dataValida($d): bool { return (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/',
  * [primeiro dia, último dia] a pedir. Nunca parte do último dia gravado: uma rodada interrompida e o botão do evento também gravam
  * "hoje", e os dias anteriores ficariam de fora para sempre. Por isso volta sempre CRIATIVOS_RELER_DIAS.
  * Tarefa (conta inteira): a partir da última coleta que terminou. Botão do evento (uma campanha): a partir do último dia gravado dela.
- * Sem nada gravado, desde o início da campanha.
+ * Sem isso, desde o início da campanha.
  */
 function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanha = ''): array {
     $hoje = date('Y-m-d');
@@ -27,8 +27,7 @@ function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanh
     }
     $ultima = $db->fetch('SELECT last_synced_at FROM creative_sync_accounts WHERE account_id = ?', [$conta])['last_synced_at'] ?? null;
     if ($ultima) return [$antes(min(substr($ultima, 0, 10), $hoje), CRIATIVOS_RELER_DIAS), $hoje];
-    // nunca terminou uma coleta. O que já houver gravado e for antigo só se refaz com o comando de recuperação
-    if ($db->fetch('SELECT 1 AS ha FROM ad_creative_snapshots WHERE account_id = ? LIMIT 1', [$conta])) return [$antes($hoje, 32), $hoje];
+    // nunca terminou uma coleta: recomeça do início mesmo com dias já gravados, porque a primeira pode ter caído no meio
     $corte = dataDeCorte($hoje);
     $inicio = $db->fetch('SELECT MIN(e.date_campaign_start) AS dia FROM events e LEFT JOIN event_accounts ea ON ea.event_id = e.id
                           WHERE ' . sqlEventoEmAndamento() . ' AND (ea.account_id = ? OR e.account_id = ?)', [$corte, $corte, $conta, $conta])['dia'] ?? null;
@@ -49,7 +48,7 @@ const CRIATIVOS_APAGADOS = [['field' => 'ad.effective_status', 'operator' => 'IN
  * Pede e grava uma página dos números por dia e por anúncio. A janela, o último dia e a forma do pedido viajam no cursor: se mudassem
  * entre uma página e outra, a Meta pularia linhas. JANELA:primeiro dia|último dia|forma|cursor da Meta, em que a forma é a posição em
  * CRIATIVOS_CAMPOS seguida de "x" (página dos apagados) ou "-" (a Meta recusou o pedido dos apagados: não insistir).
- * Vai do dia mais antigo para o mais novo; se parar no meio, a próxima coleta recomeça do primeiro dia que falta.
+ * Vai do dia mais antigo para o mais novo. Se falhar no meio, a conta não é marcada como coletada, e a próxima vez relê desde a última que terminou.
  * $o: no (conta ou campanha consultada), conta, evento, campanha, dias (tamanho da janela), limite, espera (segundos), versao, token.
  */
 function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
