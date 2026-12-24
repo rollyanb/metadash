@@ -261,7 +261,7 @@ $alerts = [];
 try {
     // Cron parado (>75 min sem sync) — só admin, que é quem resolve
     if ($isAdmin) {
-        $ls = $db->fetch("SELECT TIMESTAMPDIFF(MINUTE, MAX(created_at), NOW()) AS minutos FROM sync_log");   // horas do banco contra o relógio do banco
+        $ls = $db->fetch("SELECT TIMESTAMPDIFF(MINUTE, MAX(created_at), NOW()) AS minutos FROM sync_log WHERE sync_type <> 'sales_hourly'");   // horas do banco contra o relógio do banco; as vendas por hora são de outro cron e não provam que gastos e campanhas rodaram
         if ($ls && $ls['minutos'] !== null && (int)$ls['minutos'] > 75) {
             $alerts[] = ['w', 'Sincronização parada desde ' . date('d/m H:i', time() - (int)$ls['minutos'] * 60) . ' — verifique os crons em cron_status.php'];
         }

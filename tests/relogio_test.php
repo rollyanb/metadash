@@ -12,6 +12,8 @@ $dia = function ($n) { return date('Y-m-d', strtotime("-$n days")); };
 $sync = function ($minutos) use ($db) { $db->execute('DELETE FROM sync_log'); $db->execute("INSERT INTO sync_log (sync_type, status, message, created_at) VALUES ('spend','ok','x',?)", [gmdate('Y-m-d H:i:s', time() - $minutos * 60)]); };
 $sync(120); $h = $p->ver('dona', 'index.php')['corpo'];
 vale('parada há 2 horas aparece, com a hora de Brasília', strpos($h, 'Sincronização parada desde ' . date('d/m H:', time() - 7200)) !== false);
+$db->execute("INSERT INTO sync_log (sync_type, status, message, created_at) VALUES ('sales_hourly','ok','x',?)", [gmdate('Y-m-d H:i:s')]);
+vale('... mesmo com as vendas por hora em dia, que são de outro cron', strpos($p->ver('dona', 'index.php')['corpo'], 'Sincronização parada desde ' . date('d/m H:', time() - 7200)) !== false);
 $sync(10); vale('sincronizado há 10 minutos não gera aviso', strpos($p->ver('dona', 'index.php')['corpo'], 'Sincronização parada') === false);
 $cob = function ($horas) use ($db) { $db->execute('DELETE FROM paid_transactions'); $db->execute("INSERT INTO paid_transactions (transaction_id, status, total, paid_at) VALUES ('F1','Falha',50,?)", [date('Y-m-d H:i:s', time() - $horas * 3600)]); };
 $cob(46); vale('cobrança recusada há 46 horas ainda aparece', strpos($p->ver('dona', 'index.php')['corpo'], 'nas últimas 48h') !== false);

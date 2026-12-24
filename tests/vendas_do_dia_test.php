@@ -22,7 +22,10 @@ class BancoVendas {
                 ('c1','act_11111','2026-12-17',4,0,'2026-12-17 23:50:00')"] as $s) $this->p->exec($s);
     }
     public function exec($s) { $this->p->exec($s); }
-    public function fetchAll($s, $a = []) { $q = $this->p->prepare($s); $q->execute($a); return $q->fetchAll(); }
+    public function fetchAll($s, $a = []) {
+        if (strncmp($s, 'SHOW TABLES', 11) === 0) return [];   // antes da primeira coleta por hora
+        $q = $this->p->prepare($s); $q->execute($a); return $q->fetchAll();
+    }
 }
 $db = new BancoVendas; $hoje = '2026-12-19';
 $adm = ['admin' => true, 'uid' => 1, 'contas' => null];
@@ -34,7 +37,7 @@ vale('hora da última coleta', $v['atualizado'] === '2026-12-19 15:42:00');
 
 $h = renderVendasDoDia($v, $hoje); $t = strip_tags($h);
 vale('tela: total, vendas, ticket e comparação', strpos($t, 'R$ 2.900,00') !== false && strpos($t, '29 vendas hoje') !== false && strpos($t, 'R$ 100,00') !== false && strpos($t, '14 a mais que ontem inteiro') !== false);
-vale('tela: hora e venda por venda aparecem como não coletado', strpos($t, 'Vendas por hora') !== false && substr_count($t, 'ainda não coletado') >= 1 && strpos($t, 'Melhor hora') !== false && strpos($t, 'A hora de cada compra não é guardada') !== false);
+vale('tela: hora e venda por venda aparecem como não coletado', strpos($t, 'Vendas por hora') !== false && substr_count($t, 'ainda não coletado') >= 1 && strpos($t, 'Melhor hora') !== false && strpos($t, 'A hora de cada compra deste dia ainda não foi coletada.') !== false);
 vale('título Por evento aparece uma vez só', substr_count($t, 'Por evento') === 1);
 vale('tela: sem lista de venda nem gráfico por hora', strpos($h, 'class="cols"') === false && strpos($h, 'class="v ') === false);
 vale('tela: sem rolagem lateral (viewport e sem largura fixa)', strpos($h, 'width=device-width') !== false && strpos($h, 'overflow:hidden') !== false);

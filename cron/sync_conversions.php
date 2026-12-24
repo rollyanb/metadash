@@ -1,10 +1,11 @@
 <?php
 // cron/sync_conversions.php
-// Sincroniza conversões da Meta em dois níveis:
-//   1. por conta     -> conversion_snapshots
-//   2. por campanha  -> campaign_conversion_snapshots
+// Sincroniza conversões da Meta em três níveis:
+//   1. por conta           -> conversion_snapshots
+//   2. por campanha        -> campaign_conversion_snapshots
+//   3. por anúncio e hora  -> ad_hourly_sales (só as compras, nas contas dos eventos em andamento)
 //
-// Estas duas etapas viviam no cron/sync.php antigo e foram perdidas em
+// As duas primeiras etapas viviam no cron/sync.php antigo e foram perdidas em
 // 11/11/2026, quando o primeiro deploy automático do GitHub substituiu o
 // public_html por uma versão do repositório que só tinha contas e gastos.
 // Desde então as duas tabelas pararam de receber dados e a aba Conversões
@@ -28,6 +29,7 @@ require_once ROOT_PATH . '/includes/sync_alvos.php';
 require_once ROOT_PATH . '/includes/conv_insights.php';
 require_once ROOT_PATH . '/includes/funil.php';
 require_once ROOT_PATH . '/includes/meta_leads.php';
+require_once ROOT_PATH . '/includes/vendas_hora_coleta.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 ini_set('memory_limit', '256M');
@@ -102,6 +104,7 @@ $campSynced = $campErrors = 0;
 $falhas     = $semAcesso = [];
 $estourou   = false;
 $emEvento   = contasDeEventosEmAndamento($db);
+$porHora    = new VendasPorHora($db, $ver, $token);
 
 foreach ($accounts as $account) {
     if ((time() - $startTime) >= MAX_RUNTIME) { $estourou = true; break; }
@@ -172,6 +175,7 @@ foreach ($accounts as $account) {
     }
 
     // ---------- 2. por campanha ----------
+    $totalCerto = false;
     try {
         $erro = null; $fatiado = false;
         $dias = buscarInsights(function ($a, $b) use ($ver, $accountId, $token) {
@@ -219,17 +223,21 @@ foreach ($accounts as $account) {
             if ($temFunil) funilGravar($db, true, (string)$day['campaign_id'], $day);
             $campSynced++;
         }
-        if ($erro === null) anotarContaEmDia($db, $accountId);
+        if ($erro === null) { anotarContaEmDia($db, $accountId); $totalCerto = true; }
     } catch (Throwable $e) {
         $campErrors++;
         $falhas[] = $account['account_name'] . ' [campanha: ' . mb_substr($e->getMessage(), 0, 70) . ']';
     }
+
+    // ---------- 3. por anúncio e hora: logo depois do total da conta, para os dois saírem da mesma rodada ----------
+    if ($totalCerto && in_array($accountId, $emEvento, true)) $porHora->coletar($accountId, (string)$account['account_name'], $dateEnd);
 
     usleep(150000);
 }
 
 log_msg("Conversoes por conta: {$convSynced} | Erros: {$convErrors}");
 log_msg("Conversoes por campanha: {$campSynced} | Erros: {$campErrors} | Contas fatiadas: {$fatiadas}");
+if ($resumo = $porHora->registrar()) log_msg("Compras por hora: {$resumo}");
 if ($falhas)   log_msg('Contas com erro: ' . implode(' | ', array_slice($falhas, 0, 12)));
 if ($semAcesso) log_msg('Sem permissão na Meta e fora dos eventos em andamento: ' . implode(' | ', $semAcesso));
 if ($estourou) log_msg('ATENCAO: limite de ' . MAX_RUNTIME . 's atingido, contas restantes ficam para a proxima execucao');

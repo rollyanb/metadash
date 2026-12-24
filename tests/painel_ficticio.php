@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // tabela: colunas. Sufixo # = inteiro, $ = valor com casas, sem sufixo = texto; "=x" é o valor padrão. (a,b) = chave única.
 // Colunas e chaves únicas são as do banco de verdade (24/12/2026): o que não existe lá não entra aqui, senão o teste passa e a página falha.
+// ad_hourly_sales e ad_hourly_reads são criadas pela própria coleta (includes/vendas_hora_coleta.php); tests/vendas_hora_test.php confere as colunas.
 const PF_TABELAS = "
 users: username password role=user theme=dark created_at (username)
 user_account_permissions: user_id# account_id created_at=agora (user_id,account_id)
@@ -48,6 +49,8 @@ spend_snapshots: account_id snapshot_date spend$ impressions# clicks# reach# cur
 campaign_actions: event_id# campaign_id campaign_name action previous_status previous_budget$ new_budget$ budget_type reason result error_message created_by# undone_at created_at=agora
 ad_creatives: account_id ad_id campaign_id ad_name creative_id title body image_url thumbnail_url is_dynamic#=0 impressions# reach# clicks# ctr$ spend$ leads# purchases# revenue$ roas$ video_views# engagement# score# date_start date_end spend_original$ checkout# messages# synced_at=agora currency (ad_id,account_id)
 ad_creative_snapshots: ad_id account_id snapshot_date impressions# reach# clicks# ctr$ spend$ spend_original$ currency engagement# video_views# leads# purchases# revenue$ roas$ checkout# synced_at (ad_id,snapshot_date)
+ad_hourly_sales: ad_id snapshot_date sale_hour# account_id campaign_id campaign_name ad_name purchases# revenue_original$ (ad_id,snapshot_date,sale_hour)
+ad_hourly_reads: account_id snapshot_date read_at (account_id,snapshot_date)
 ad_creative_assets: ad_id account_id asset_id asset_type asset_name thumbnail_url date_start date_end impressions# reach# clicks# spend$ spend_original$ currency leads# purchases# revenue$ cpl$ cpa$ roas$ synced_at (ad_id,asset_id,date_start,date_end)
 creative_sync_accounts: account_id last_synced_at last_sync_status created_at=agora (account_id)
 transactions: account_id platform=meta transaction_id amount$ currency=BRL transaction_date status description fund_type card_display card_last4 created_at=agora (account_id,transaction_id)

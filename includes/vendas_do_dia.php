@@ -2,9 +2,12 @@
 // includes/vendas_do_dia.php — "Vendas do dia": total, número de vendas, ticket médio, por evento e comparação com ontem.
 // Só usa o que o painel já guarda: campaign_conversion_snapshots (compras e faturamento por campanha e por dia, em reais,
 // o mesmo valor que o resto do painel usa; imposto e câmbio não são recontados aqui).
-// O que não é guardado (hora da venda, venda por venda, origem) aparece como "ainda não coletado", nunca como zero.
+// O que falta aparece como "ainda não coletado", nunca como zero.
+// As horas chegam prontas em $v['hora'] (includes/vendas_hora.php): coletado, lido, horas (24 números), melhor, linhas, sem_hora e ate. Sem
+// essa chave, a tela fica sem gráfico por hora e sem lista. A Meta informa a hora, não o minuto, e junta as vendas do mesmo anúncio na mesma hora.
 
 require_once __DIR__ . '/sync_alvos.php';
+require_once __DIR__ . '/vendas_hora.php';
 
 function vddH($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function vddMoney($v): string { return 'R$ ' . number_format((float)$v, 2, ',', '.'); }
@@ -23,9 +26,9 @@ function vddDiaSemana(string $dia, bool $curto = false): string {
 
 /**
  * $acesso: ['admin' => bool, 'uid' => int, 'contas' => null|array] (contas null = todas).
- * Devolve totais do dia e do dia anterior, por evento, e as opções dos filtros.
+ * Devolve totais do dia e do dia anterior, por evento, as horas das vendas e as opções dos filtros.
  */
-function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string $conta = null): array {
+function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string $conta = null, ?string $hoje = null): array {
     $ontem = date('Y-m-d', strtotime($dia . ' -1 day'));
     $conta = vddConta($conta);
     $onde = []; $args = [];
@@ -58,10 +61,11 @@ function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string 
         WHERE ccs.snapshot_date IN (?, ?)" . $acessoSql, array_merge([$dia, $ontem], $args));
 
     $nova = function () { return ['vendas' => 0, 'valor' => 0.0, 'coletado' => false]; };
-    $tot = ['hoje' => $nova(), 'ontem' => $nova()]; $por = []; $atualizado = null; $visto = []; $contasDia = ['hoje' => [], 'ontem' => []];
+    $tot = ['hoje' => $nova(), 'ontem' => $nova()]; $por = []; $atualizado = null; $visto = []; $usadas = []; $contasDia = ['hoje' => [], 'ontem' => []];
     foreach ($linhas as $l) {
         if ($evento !== null && (int)$l['evento_id'] !== $evento) continue;
         if ($conta !== null && vddConta($l['account_id']) !== $conta) continue;
+        $usadas[] = $l;
         $k = $l['dia'] === $dia ? 'hoje' : 'ontem';
         $contasDia[$k][$l['account_id']] = $l['conta'] ?: $l['account_id'];
         // o total geral conta cada campanha uma vez, mesmo ligada a mais de um evento; o detalhe por evento pode repetir
@@ -85,7 +89,7 @@ function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string 
     if ($faltando && $atualizado) $faltando = array_diff_key($faltando, array_flip(contasEmDia($db, array_map('strval', array_keys($faltando)), date('Y-m-d H:i:s', strtotime($atualizado) - 3600))));
     $faltando = array_values($faltando);
     return ['dia' => $dia, 'ontem' => $ontem, 'total' => $tot['hoje'], 'anterior' => $tot['ontem'], 'eventos' => array_values($por),
-        'atualizado' => $atualizado, 'faltando' => $faltando, 'opcoes' => ['eventos' => $opEventos, 'contas' => $opContas], 'evento' => $evento, 'conta' => $conta];
+        'hora' => vendasPorHora($db, $dia, $hoje ?? date('Y-m-d'), $usadas), 'atualizado' => $atualizado, 'faltando' => $faltando, 'opcoes' => ['eventos' => $opEventos, 'contas' => $opContas], 'evento' => $evento, 'conta' => $conta];
 }
 
 /** Conta com ou sem o prefixo act_ vira a mesma coisa. */
@@ -106,8 +110,87 @@ function vddLink(array $v, array $troca): string {
     return '?' . http_build_query($q);
 }
 
+function vddVendas($n): string { return vddInt($n) . ((int)$n === 1 ? ' venda' : ' vendas'); }
+
+/** Comparação dos dois dias até a mesma hora: [selo do topo, frase de baixo]. */
+function vddCompararAteHora(array $ate, int $total, bool $ehHoje): array {
+    $agora = (int)$ate['hoje']; $antes = (int)$ate['ontem']; $h = (int)$ate['hora']; $dif = $agora - $antes;
+    $hora = 'até ' . ($h < 2 ? 'a ' : 'as ') . $h . 'h';
+    if ($dif > 0) $selo = '<span class="cmp">▲ ' . vddInt($dif) . ' a mais que ' . ($ehHoje ? 'ontem ' : 'o dia anterior ') . $hora . '</span>';
+    elseif ($dif < 0) $selo = '<span class="cmp menos">▼ ' . vddInt(-$dif) . ' a menos que ' . ($ehHoje ? 'ontem ' : 'o dia anterior ') . $hora . '</span>';
+    else $selo = '<span class="cmp igual">= o mesmo número ' . ($ehHoje ? 'de ontem ' : 'do dia anterior ') . $hora . '</span>';
+    $frase = ($ehHoje ? 'Ontem ' : 'Dia anterior ') . $hora . ': ' . vddVendas($antes);
+    // o número grande pode ter venda fora desta conta (de uma hora mais nova ou sem hora): aí a frase traz também o lado deste dia
+    if ($agora !== $total) $frase .= ($ehHoje ? ' · Hoje ' : ' · Neste dia ') . $hora . ': ' . vddInt($agora);
+    return [$selo, $frase];
+}
+
+/** Última hora que a Meta já informou neste dia. Depois dela, coluna sem venda quer dizer "ainda não chegou", não zero. */
+function vddHoraLida(?string $lido, string $dia): int {
+    if ($lido && substr($lido, 0, 10) > $dia) return 23;
+    return $lido && substr($lido, 0, 10) === $dia ? (int)substr($lido, 11, 2) : -1;
+}
+
+/** Gráfico de 0h a 23h. Hora lida sem venda fica só com a base clara; hora que ainda não chegou fica vazia. */
+function vddGraficoHoras(array $hora, string $dia, bool $ehHoje): string {
+    $horas = array_slice(array_pad(array_map('intval', array_values($hora['horas'] ?? [])), 24, 0), 0, 24);
+    $maior = max($horas); $lida = vddHoraLida($hora['lido'] ?? null, $dia);
+    $cols = ''; $fala = []; $rotulo = -99;
+    foreach ($horas as $h => $n) {
+        if ($n <= 0) { $cols .= $h > $lida ? '<i class="f"></i>' : '<i></i>'; continue; }
+        $fala[] = $h . 'h: ' . vddVendas($n);
+        // o número vai só em cima das maiores; com dois dígitos, colunas vizinhas não têm largura para os dois
+        $topo = $n === $maior && $h - $rotulo >= strlen((string)$maior);
+        if ($topo) $rotulo = $h;
+        $cols .= '<i class="m' . ($topo ? ' p' : '') . '" style="height:' . number_format(max(5, $n / $maior * 100), 1, '.', '') . '%"' . ($topo ? ' data-v="' . $n . '"' : '') . ' title="' . $h . 'h: ' . vddVendas($n) . '"></i>';
+    }
+    $eixo = '';
+    foreach ([0, 6, 12, 18, 23] as $h) $eixo .= '<span style="grid-column:' . ($h + 1) . '">' . sprintf('%02dh', $h) . '</span>';
+    $leg = !$fala ? 'Nenhuma venda com hora ' . ($ehHoje ? 'até agora.' : 'neste dia.') : ($lida < 23 ? 'Horas que ' . ($ehHoje ? 'ainda ' : '') . 'não chegaram ficam vazias.' : '');
+    return '<div class="box graf"><h3>Compras por hora</h3><div class="cols" role="img" aria-label="Compras por hora. ' . vddH($fala ? implode(', ', $fala) : 'Nenhuma venda com hora') . '">' . $cols . '</div>'
+        . '<div class="eixo" aria-hidden="true">' . $eixo . '</div>' . ($leg !== '' ? '<div class="leg">' . $leg . '</div>' : '') . '</div>';
+}
+
+/** Uma linha da lista. Vendas do mesmo anúncio na mesma hora chegam juntas: a linha diz quantas são e soma o valor. */
+function vddLinhaVenda(array $l, string $quando): string {
+    $n = (int)$l['vendas']; $nova = !empty($l['nova']);
+    $evento = trim((string)($l['evento'] ?? '')); $campanha = trim((string)($l['campanha'] ?? '')); $anuncio = trim((string)($l['anuncio'] ?? ''));
+    $origem = $campanha === '' && $anuncio === '' ? 'Sem origem informada' : ($campanha === '' ? '' : $campanha . ' · ') . ($anuncio === '' ? 'Anúncio não informado' : 'Anúncio: ' . $anuncio);
+    $valor = vddValorTexto(['coletado' => true, 'vendas' => $n, 'valor' => $l['valor'] ?? null]);
+    return '<li class="v' . ($nova ? ' novo' : '') . '"><div class="h">' . (int)$l['hora'] . 'h<small>' . vddH($quando) . '</small></div>'
+        . '<div class="ev">' . vddH($evento === '' ? 'Evento não informado' : $evento) . ($nova ? '<span class="tag">Nova</span>' : '') . '</div><div class="or">' . vddH($origem) . '</div>'
+        . '<div class="vl' . ($valor === null ? ' sv' : '') . '">' . ($valor ?? 'valor ainda não coletado') . ($n > 1 ? '<small>' . vddVendas($n) . '</small>' : '') . '</div></li>';
+}
+
+/** Lista venda por venda: 7 linhas à vista e as outras num toque. O botão conta vendas, não linhas. */
+function vddListaVendas(array $linhas, int $semHora, string $quando, bool $ehHoje): string {
+    $ainda = $ehHoje ? 'ainda ' : '';
+    $nota = $semHora < 1 ? '' : '<div class="semh">' . ($semHora === 1 ? '1 venda deste dia ' . $ainda . 'está sem hora. Já conta no total, mas não aparece no gráfico nem na lista.'
+        : vddInt($semHora) . ' vendas deste dia ' . $ainda . 'estão sem hora. Já contam no total, mas não aparecem no gráfico nem na lista.') . '</div>';
+    if (!$linhas) return $nota !== '' ? $nota : '<div class="falta"><b>' . ($ehHoje ? 'Nenhuma venda hoje até agora' : 'Nenhuma venda neste dia') . '</b>' . ($ehHoje ? 'A primeira aparece aqui assim que a Meta informar.' : 'A Meta não informou compra neste dia para este filtro.') . '</div>';
+    $html = array_map(function ($l) use ($quando) { return vddLinhaVenda($l, $quando); }, $linhas);
+    $o = $nota . '<ul class="lista">' . implode('', array_slice($html, 0, 7)) . '</ul>';
+    $fora = (int)array_sum(array_column(array_slice($linhas, 7), 'vendas'));
+    if ($fora > 0) $o .= '<details class="resto"><summary class="mais">' . ($fora === 1 ? 'Ver a outra venda' : 'Ver as outras ' . vddVendas($fora)) . '</summary><ul class="lista">' . implode('', array_slice($html, 7)) . '</ul></details>';
+    return $o;
+}
+
+/** Eventos sem venda ficam atrás de um botão: abertos, empurram a lista de vendas para longe, ainda mais no celular. */
+function vddEventosSemVenda(array $sem, bool $haComVenda, bool $ehHoje): string {
+    $n = count($sem);
+    if ($n < 1) return '';
+    if ($haComVenda) $rot = $n === 1 ? 'Ver o outro evento, sem venda' : 'Ver os outros ' . $n . ' eventos, sem venda';
+    else $rot = $n === 1 ? 'Ver o evento sem venda' : 'Ver os ' . $n . ' eventos sem venda';
+    return ($haComVenda ? '' : '<div class="nada">Nenhum evento com venda ' . ($ehHoje ? 'até agora.' : 'neste dia.') . '</div>')
+        . '<details class="resto"><summary class="mais">' . $rot . '</summary>' . implode('', $sem) . '</details>';
+}
+
 function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php'): string {
     $t = $v['total']; $a = $v['anterior']; $dia = $v['dia'];
+    // sem o total do dia, as horas também esperam: gráfico vazio embaixo de "Ainda não coletado" pareceria dia sem venda
+    $hora = $v['hora'] ?? null; $comHora = $t['coletado'] && !empty($hora['coletado']); $ehHoje = $dia === $hoje;
+    // a coleta das horas só relê os últimos dias: em dia passado, "ainda" prometeria uma hora que pode não vir
+    $ainda = $hora !== null && $t['coletado'] && !$ehHoje ? '' : 'ainda ';
     $valor = vddValorTexto($t);
     $titulo = $dia === $hoje ? 'Vendas do dia · ' . vddDiaSemana($dia) . ', ' . date('d/m', strtotime($dia)) : 'Vendas de ' . vddDiaSemana($dia) . ', ' . date('d/m/Y', strtotime($dia));
 
@@ -123,15 +206,17 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
         $ref = $dia === $hoje ? 'ontem inteiro' : 'o dia anterior';
         if ($dif > 0) $cmp = '<span class="cmp">▲ ' . vddInt($dif) . ' a mais que ' . $ref . '</span>';
         elseif ($dif < 0) $cmp = '<span class="cmp menos">▼ ' . vddInt(-$dif) . ' a menos que ' . $ref . '</span>';
-        else $cmp = '<span class="cmp igual">= o mesmo número de ' . $ref . '</span>';
+        else $cmp = '<span class="cmp igual">= o mesmo número ' . ($dia === $hoje ? 'de ontem inteiro' : 'do dia anterior') . '</span>';
         $quando = ucfirst($ref === 'ontem inteiro' ? 'ontem' : 'dia anterior') . ' fechou com ' . vddInt($a['vendas']) . ($a['vendas'] == 1 ? ' venda' : ' vendas') . (vddValorTexto($a) ? ' · ' . vddValorTexto($a) : '');
     }
+    if ($comHora && !empty($hora['ate'])) [$cmp, $quando] = vddCompararAteHora($hora['ate'], (int)$t['vendas'], $ehHoje);
     $atual = $v['atualizado'] ? 'Atualizado às ' . date('H:i', strtotime($v['atualizado'])) : '';
 
     $ticket = ($t['vendas'] > 0 && $t['valor'] > 0) ? vddMoney($t['valor'] / $t['vendas']) : null;
+    if ($hora !== null && $t['coletado'] && (int)$t['vendas'] === 0) $ticket = '—';     // dia lido e sem venda: não há ticket para coletar
     $aviso = !empty($v['faltando']) ? '<div class="falta" style="margin:14px 16px 0"><b>Coleta incompleta neste dia</b>Ainda sem dado de ' . vddH(implode(', ', $v['faltando'])) . '. O total pode estar menor que o real.</div>' : '';
-    $kp = function ($rot, $val, $nota) {
-        return '<div><span>' . vddH($rot) . '</span>' . ($val === null ? '<b class="sd">ainda não coletado</b>' : '<b>' . vddH($val) . '</b>') . '<small>' . vddH($nota) . '</small></div>';
+    $kp = function ($rot, $val, $nota, $falta = 'ainda não coletado') {
+        return '<div><span>' . vddH($rot) . '</span>' . ($val === null ? '<b class="sd">' . $falta . '</b>' : '<b>' . vddH($val) . '</b>') . '<small>' . vddH($nota) . '</small></div>';
     };
 
     // atalhos de dia: hoje, ontem e os dois anteriores; "outro dia" abre a data
@@ -154,13 +239,35 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
 
     $eventos = '';
     if ($v['eventos']) {
+        $semVenda = [];
         foreach ($v['eventos'] as $e) {
             $val = vddValorTexto(['coletado' => true] + $e);
-            $eventos .= '<div class="gr"><span>' . vddH($e['nome']) . '<small>' . vddInt($e['vendas']) . ($e['vendas'] == 1 ? ' venda' : ' vendas') . '</small></span><b>' . ($val ?? 'valor ainda não coletado') . '</b></div>';
+            $linhaEvento = '<div class="gr"><span>' . vddH($e['nome']) . '<small>' . vddInt($e['vendas']) . ($e['vendas'] == 1 ? ' venda' : ' vendas') . '</small></span><b' . ($comHora && $val === null ? ' class="sv"' : '') . '>' . ($val ?? 'valor ainda não coletado') . '</b></div>';
+            // quem filtrou um evento quer ver esse evento, mesmo sem venda
+            if ($hora !== null && !$v['evento'] && (int)$e['vendas'] < 1) $semVenda[] = $linhaEvento; else $eventos .= $linhaEvento;
         }
-        $eventos = '<div class="box">' . $eventos . '</div>';
+        $eventos = '<div class="box">' . ($comHora ? '<h3>Por evento</h3>' : '') . $eventos . vddEventosSemVenda($semVenda, $eventos !== '', $ehHoje) . '</div>';
     } else {
         $eventos = '<div class="falta"><b>Nenhuma compra neste dia</b>' . ($t['coletado'] ? 'O painel recebeu o dia e não veio compra para este filtro.' : 'O painel ainda não recebeu as compras deste dia.') . '</div>';
+    }
+
+    $melhorHora = [null, $hora === null ? 'A hora da venda não é guardada' : 'Falta a hora das vendas'];
+    $pe = 'Comparação com o dia anterior fechado' . ($hora === null ? ': o painel não guarda a hora da venda.' : '.');
+    if ($hora !== null) $pe = ($comHora && !empty($hora['ate']) ? '' : $pe . ' ') . 'A Meta informa a hora da venda, não o minuto, e só entram vendas que ela ligou a um anúncio.';
+    if ($comHora) {
+        $linhas = array_values(array_filter($hora['linhas'] ?? [], function ($l) { return (int)($l['vendas'] ?? 0) > 0; }));
+        // sem nenhuma linha, tudo o que está no total ainda está sem hora: nunca dizer "nenhuma venda" embaixo de um total
+        $semHora = $linhas ? (int)($hora['sem_hora'] ?? 0) : max((int)($hora['sem_hora'] ?? 0), (int)$t['vendas']);
+        if (!empty($hora['melhor'])) $melhorHora = [(int)$hora['melhor']['hora'] . 'h', vddVendas($hora['melhor']['vendas'])];
+        else $melhorHora = ['—', $semHora > 0 ? 'Vendas ' . $ainda . 'sem hora' : ($ehHoje ? 'Nenhuma venda até agora' : 'Nenhuma venda neste dia')];
+        $quandoDia = $ehHoje ? 'hoje' : ($dia === $dias[1] ? 'ontem' : date('d/m', strtotime($dia)));
+        $detalhe = '<section class="sec"><h2>Vendas por hora</h2><p>Quando as compras aconteceram ' . ($ehHoje ? 'hoje' : 'neste dia') . '.</p><div class="duo">' . vddGraficoHoras($hora, $dia, $ehHoje) . $eventos . '</div></section>'
+            . '<section class="sec"><h2>Venda por venda</h2><p>Da mais recente para a mais antiga. Sem nome do comprador.</p>' . vddListaVendas($linhas, $semHora, $quandoDia, $ehHoje) . '</section>';
+    } else {
+        $detalhe = '<section class="sec"><h2>Por evento</h2><p>Vendas do dia em cada evento.</p>' . $eventos . '</section>'
+            . '<section class="sec"><h2>' . ucfirst($ainda . 'não coletado') . '</h2><p>' . ($hora === null ? 'O painel guarda o total do dia por campanha. Isto ainda não vem da fonte.' : 'O painel ' . $ainda . 'não tem a hora das vendas deste dia.') . '</p>'
+            . '<div class="falta"><b>Vendas por hora</b>' . ($hora === null ? 'A hora de cada compra não é guardada.' : 'A hora de cada compra deste dia ' . $ainda . 'não foi coletada.') . '</div>'
+            . '<div class="falta"><b>Venda por venda e origem</b>Cada compra, com o anúncio de onde veio, ' . ($hora === null ? 'não é guardada.' : $ainda . 'não foi coletada.') . '</div></section>';
     }
 
     $css = file_get_contents(__DIR__ . '/vendas_do_dia.css');
@@ -171,10 +278,6 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
         . '<div class="dir">' . $cmp . ($quando ? '<div class="quando">' . vddH($quando) . '</div>' : '') . '</div></header>'
         . '<nav class="dias" aria-label="Dia">' . $atalhos . '</nav>' . $filtros
         . $aviso . '<div class="kp">' . $kp('Total do dia', $valor, 'Soma das compras') . $kp('Vendas', $t['coletado'] ? vddInt($t['vendas']) : null, 'Compras do dia') . $kp('Ticket médio', $ticket, 'Total ÷ vendas')
-        . $kp('Melhor hora', null, 'A hora da venda não é guardada') . '</div>'
-        . '<section class="sec"><h2>Por evento</h2><p>Vendas do dia em cada evento.</p>' . $eventos . '</section>'
-        . '<section class="sec"><h2>Ainda não coletado</h2><p>O painel guarda o total do dia por campanha. Isto ainda não vem da fonte.</p>'
-        . '<div class="falta"><b>Vendas por hora</b>A hora de cada compra não é guardada.</div>'
-        . '<div class="falta"><b>Venda por venda e origem</b>Cada compra, com o anúncio de onde veio, não é guardada.</div></section>'
-        . '<div class="pe">Valores em reais, sem imposto, iguais aos do resto do painel (conta em dólar já convertida). Comparação com o dia anterior fechado: o painel não guarda a hora da venda.</div></div></body></html>';
+        . $kp('Melhor hora', $melhorHora[0], $melhorHora[1], $ainda . 'não coletado') . '</div>' . $detalhe
+        . '<div class="pe">Valores em reais, sem imposto, iguais aos do resto do painel (conta em dólar já convertida). ' . $pe . '</div></div></body></html>';
 }
