@@ -3470,7 +3470,7 @@ async function removeCampaign(campId) {
 }
 
 function gerarRelatorioFinanceiro(formato) {
-  window.open('api/generate_financial_report.php?event_id=' + EVENT_ID + '&format=' + (formato || 'pdf'), '_blank');
+  mdAbrir('api/generate_financial_report.php?event_id=' + EVENT_ID + '&format=' + (formato || 'pdf'));
 }
 
 // ── RELATÓRIO PDF ─────────────────────────────────────────────
@@ -3492,6 +3492,7 @@ async function salvarPctDolar() {
 
 // a aba abre no clique (o navegador bloqueia depois de esperar); só então recebe o endereço
 async function abrirComPct(url) {
+  if (mdNoApp()) { if (await salvarPctDolar()) mdAbrir(url); return; }
   var aba = window.open('', '_blank');
   if (await salvarPctDolar()) { if (aba) aba.location = url; }
   else if (aba) aba.close();

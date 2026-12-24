@@ -1,8 +1,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Lato,system-ui,sans-serif;background:#eef0f4;color:#121829;font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
 .pg{max-width:1000px;margin:0 auto;background:#fff;overflow:hidden}
-.hero{background:#3a5be0;color:#fff;padding:22px 20px 24px}
-.marca{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700}.marca b{font-size:15px;display:flex;align-items:center;gap:8px}.marca i{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#fff;color:#3a5be0;font-style:normal;font-weight:900}
+.hero{background:#3a5be0;color:#fff;padding:14px 20px 24px}
+.marca{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;font-size:12px;font-weight:700}.marca span{margin-left:auto}.marca b{font-size:15px;display:flex;align-items:center;gap:8px}.marca i{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#fff;color:#3a5be0;font-style:normal;font-weight:900}
 .hero h1{font-size:18px;margin-top:20px;font-weight:700}
 .num{font-size:56px;font-weight:900;line-height:1.05;letter-spacing:-.03em;margin-top:6px;font-variant-numeric:tabular-nums}
 .sub{font-size:17px;font-weight:700;margin-top:4px}.cmp{display:inline-block;margin-top:12px;background:#fff;color:#17754f;font-weight:900;font-size:13px;border-radius:99px;padding:6px 14px}
@@ -26,10 +26,12 @@ body{font-family:Lato,system-ui,sans-serif;background:#eef0f4;color:#121829;font
 
 .fil select,.dias input{font:inherit;color:inherit}.fil .s{width:100%;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;padding-right:38px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235b6478' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center/12px 8px}
 .dias input{min-height:44px;border:1px solid #dde1ea;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;background:#fff;width:100%;min-width:0}.dias input.on{background:#121829;color:#fff}
-.hero .voltar{color:#fff;text-decoration:none;font-size:12px;font-weight:700}
+.hero .voltar{display:flex;align-items:center;min-height:44px;padding:0 16px 0 12px;border-radius:12px;background:#fff;color:#2449c4;text-decoration:none;font-size:16px}
 .falta{background:#f6f7f9;border:1px dashed #c3c9d6;border-radius:18px;padding:18px 16px;margin-top:14px;color:#3d4659;font-size:14px}.falta b{display:block;font-size:15px;color:#121829;margin-bottom:2px}
 .kp b.sd{font-size:15px;color:#5b6478;white-space:normal}
 .cmp.igual,.cmp.menos{color:#5b6478}.cmp.menos{color:#b4442e}
 a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c9a13b;outline-offset:2px}
 /* celular e tablet: letra de 16px (o iPhone dá zoom em campo menor que isso); a data ocupa as duas colunas que sobram */
 @media(max-width:899px){.fil .s,.dias input{font-size:16px}.dias form{grid-column:span 2}}
+/* iPhone: sem isto o campo da data ignora a largura e a altura e passa da borda */
+@supports(-webkit-touch-callout:none){.dias input{-webkit-appearance:none;appearance:none}}

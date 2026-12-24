@@ -16,8 +16,8 @@ try {
     $dados = vddDados($db, $dia, ['admin' => Auth::isAdmin(), 'uid' => (int)Auth::getUserId(), 'contas' => Auth::getAllowedAccounts()], $evento, $conta);
 } catch (Exception $e) {
     error_log('vendas-do-dia: ' . $e->getMessage());
-    http_response_code(500);
-    exit('Não foi possível carregar as vendas agora. Tente de novo em instantes.');
+    require_once __DIR__ . '/includes/aviso.php';
+    telaAviso('Vendas do dia', 'Não foi possível carregar as vendas agora. Tente de novo em instantes.', 'index.php', 'Voltar ao painel', 500);
 }
 header('Content-Type: text/html; charset=utf-8');
 echo renderVendasDoDia($dados, $hoje);

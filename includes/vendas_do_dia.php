@@ -166,9 +166,9 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
     $css = file_get_contents(__DIR__ . '/vendas_do_dia.css');
     return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
         . '<title>Vendas do dia — MetaDash</title><link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet"><style>' . $css . '</style></head><body><div class="pg">'
-        . '<header class="hero"><div class="marca"><b><i>M</i>MetaDash</b><span>' . vddH($atual) . '</span></div><h1>' . vddH($titulo) . '</h1>'
+        . '<header class="hero"><div class="marca"><a class="voltar" href="' . vddH($voltar) . '" aria-label="Voltar ao painel">‹ Voltar</a><b><i>M</i>MetaDash</b><span>' . vddH($atual) . '</span></div><h1>' . vddH($titulo) . '</h1>'
         . '<div><div class="num"' . ($t['coletado'] ? '' : ' style="font-size:30px"') . '>' . vddH($grande) . '</div><div class="sub">' . vddH($sub) . '</div></div>'
-        . '<div class="dir">' . $cmp . ($quando ? '<div class="quando">' . vddH($quando) . '</div>' : '') . '<div class="quando"><a class="voltar" href="' . vddH($voltar) . '">← Voltar ao painel</a></div></div></header>'
+        . '<div class="dir">' . $cmp . ($quando ? '<div class="quando">' . vddH($quando) . '</div>' : '') . '</div></header>'
         . '<nav class="dias" aria-label="Dia">' . $atalhos . '</nav>' . $filtros
         . $aviso . '<div class="kp">' . $kp('Total do dia', $valor, 'Soma das compras') . $kp('Vendas', $t['coletado'] ? vddInt($t['vendas']) : null, 'Compras do dia') . $kp('Ticket médio', $ticket, 'Total ÷ vendas')
         . $kp('Melhor hora', null, 'A hora da venda não é guardada') . '</div>'

@@ -987,10 +987,10 @@ function expUrlRelatorio(formato) {
   return 'transactions.php?' + p.toString();
 }
 document.getElementById('expPdf').addEventListener('click', function () {
-  window.open(expUrlRelatorio('pdf'), '_blank');
+  mdAbrir(expUrlRelatorio('pdf'));
 });
 document.getElementById('expHtml').addEventListener('click', function () {
-  window.open(expUrlRelatorio(''), '_blank');
+  mdAbrir(expUrlRelatorio(''));
 });
 document.getElementById('expCopiarTudo').addEventListener('click', function () {
   expCopiar(expTodos().map(function (b) { return b.texto; }).join('\n\n'), this);
