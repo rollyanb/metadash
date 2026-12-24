@@ -117,14 +117,15 @@ if ($action === 'cli_runner') {
         $accountId = (string)$account['account_id'];
         $falhas = [];
         foreach (['ads','snapshots'] as $phaseName) {   // os números não dependem da lista de anúncios: uma falha nela não os impede
-            $cursor = null;
+            $cursor = null; $faltou = [];
             do {
                 $result = $runPhase(['action'=>'sync_one','phase'=>$phaseName,'account_id'=>$accountId] + ($cursor ? ['cursor'=>$cursor] : []));
-                if (empty($result['success'])) { $falhas[] = "{$phaseName}: " . ($result['message'] ?? 'erro'); break; }
                 if ($phaseName === 'snapshots') $linhas += (int)($result['saved'] ?? 0);
-                $cursor = !empty($result['has_more']) ? ($result['next_cursor'] ?? null) : null;
-                if (!empty($result['has_more']) && !$cursor) { $falhas[] = "{$phaseName}: a Meta anunciou outra página sem dizer qual"; break; }
+                $cursor = $result['next_cursor'] ?? null;   // nos números vem também na falha: o que não veio não impede o resto
+                if (empty($result['success'])) anotarFalta($faltou, $result);
+                elseif (!empty($result['has_more']) && !$cursor) $faltou['a Meta anunciou outra página sem dizer qual'] = [];
             } while ($cursor);
+            if ($faltou) $falhas[] = "{$phaseName}: " . faltaPorExtenso($faltou);
         }
         if (!$falhas) {
             $dynamic = $runPhase(['action'=>'list_dynamic','account_id'=>$accountId]);

@@ -85,7 +85,7 @@ function resumoDosDias(array $dias): string {
 }
 
 function recuperarAnuncios($db, array $eventos, bool $gravar, array $meta): int {
-    $todos = []; $falhas = $seguidas = $semanasTotal = 0;
+    $todos = $seguidas = $paradas = []; $falhas = $semanasTotal = 0;
     foreach ($eventos as $ev) {
         $nome = "Evento {$ev['id']} ({$ev['name']})";
         if (!dataValida($ev['date_campaign_start'] ?? '')) { echo "{$nome}: sem data de início da campanha, não dá para refazer" . PHP_EOL; continue; }
@@ -101,19 +101,25 @@ function recuperarAnuncios($db, array $eventos, bool $gravar, array $meta): int 
 
         $linhas = 0;
         foreach ($semanas as list($campanha, $conta, $de, $ate)) {
-            $cursor = "JANELA:{$de}|{$ate}|0|";
+            if (isset($paradas[$conta])) continue;
+            $cursor = "JANELA:{$de}|{$ate}|0|0|"; $veio = false; $faltou = [];
             do {
                 $r = coletarDiasDosAnuncios($db, ['no' => $campanha, 'conta' => $conta, 'evento' => (int)$ev['id'], 'campanha' => $campanha,
                     'dias' => RECUPERAR_SEMANA, 'limite' => 200, 'espera' => 55] + $meta, $cursor);
                 $linhas += (int)($r['saved'] ?? 0);
-                $cursor = !empty($r['success']) && !empty($r['has_more']) ? $r['next_cursor'] : null;
+                if (!empty($r['success']) || !empty($r['saved'])) $veio = true;
+                if (empty($r['success'])) $faltou[$r['message']] = 1;
+                $cursor = $r['next_cursor'] ?? null;   // vem também na falha: o que não veio não impede o resto
                 usleep(200000);
             } while ($cursor);
-            if (!empty($r['success'])) { $seguidas = 0; continue; }
-            echo "  FALHOU a campanha {$campanha} de {$de} a {$ate}: {$r['message']}" . PHP_EOL;
+            $seguidas[$conta] = $veio ? 0 : ($seguidas[$conta] ?? 0) + 1;
+            if (!$faltou) continue;
+            echo '  ' . ($veio ? 'FALTOU PARTE da' : 'FALHOU a') . " campanha {$campanha} de {$de} a {$ate}: " . implode('; ', array_keys($faltou)) . PHP_EOL;
             $falhas++;
-            // limite de uso ou acesso vencido: insistir só gastaria mais pedidos
-            if (++$seguidas === 3) { echo 'Três falhas seguidas: parei. Rode de novo mais tarde; o que já foi refeito não é pedido outra vez.' . PHP_EOL; return $falhas; }
+            // limite de uso, acesso vencido ou três semanas sem nada: insistir só gastaria mais pedidos
+            if (empty($r['parar']) && $seguidas[$conta] < 3) continue;
+            $paradas[$conta] = true;
+            echo "  Parei a conta {$conta}" . (empty($r['parar']) ? ' depois de três semanas seguidas sem resposta' : '') . '. Rode de novo mais tarde; o que já foi refeito não é pedido outra vez.' . PHP_EOL;
         }
         $dias = diasQueNaoBatem($db, $ev);
         echo "  gravado: {$linhas} linha(s) de anúncio por dia. " . ($dias ? 'Ainda não batem ' . count($dias) . ' dia(s) de campanha: ' . resumoDosDias($dias) : 'Tudo confere') . PHP_EOL;

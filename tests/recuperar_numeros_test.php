@@ -41,9 +41,10 @@ return function ($metodo, $caminho, $q) {
     $c = is_file(__DIR__ . '/combinado.json') ? json_decode(file_get_contents(__DIR__ . '/combinado.json'), true) : [];
     $periodo = json_decode($q['time_range'] ?? '{}', true);
     if (preg_match('#/(c\d)/insights$#', $caminho, $m)) {
-        if (($c['cai'] ?? '') === $m[1]) return [400, ['error' => ['code' => 190, 'message' => 'queda simulada']]];
+        $apagados = strpos($q['filtering'] ?? '', 'DELETED') !== false;
+        if (in_array($m[1], $c['cai'] ?? [], true) && ($apagados || empty($c['so_apagados']))) return [400, ['error' => ['code' => $c['codigo'], 'message' => 'queda simulada']]];
         $linhas = [];
-        if (strpos($q['filtering'] ?? '', 'DELETED') === false) for ($t = strtotime($periodo['since']); $t <= strtotime($periodo['until']); $t = strtotime('+1 day', $t)) foreach (['a', 'b'] as $x)
+        if (!$apagados) for ($t = strtotime($periodo['since']); $t <= strtotime($periodo['until']); $t = strtotime('+1 day', $t)) foreach (['a', 'b'] as $x)
             $linhas[] = ['ad_id' => $m[1] . $x, 'ad_name' => 'Anúncio', 'campaign_id' => $m[1], 'date_start' => date('Y-m-d', $t), 'spend' => '10', 'impressions' => '100', 'reach' => '80', 'clicks' => '5', 'ctr' => '5',
                 'actions' => [['action_type' => 'offsite_conversion.fb_pixel_purchase', 'value' => '1'], ['action_type' => 'lead', 'value' => '2']], 'action_values' => [['action_type' => 'offsite_conversion.fb_pixel_purchase', 'value' => '30']]];
         $de = (int)substr($q['after'] ?? 'p0', 1); $r = ['data' => array_slice($linhas, $de, 5)];
@@ -85,10 +86,29 @@ vale('outro evento não é tocado', $errados('c2') === 3);
 $combinar(); $dois = $foto(); $s = $rodar('anuncios', '--eventos=1', '--gravar');
 vale('rodar de novo não pede nem muda nada', $tem($s, 'Evento 1 (Festa A): tudo confere') && $p->pedidosExternos() === [] && $foto() === $dois);
 
-$combinar(['cai' => 'c2']); $s = $rodar('anuncios', '--eventos=2', '--gravar');
-vale('Meta fora do ar: diz o motivo, para na terceira falha e não muda nada', $tem($s, 'queda simulada') && $tem($s, 'Três falhas seguidas') && $tem($s, 'Falhas: 3') && count($p->pedidosExternos()) === 3 && $foto() === $dois);
-$combinar(); $s = $rodar('anuncios', '--eventos=2', '--gravar');
-vale('depois da queda, continua de onde parou', $errados('c2') === 0 && $tem($s, 'Tudo confere') && !$tem($s, 'Falhas'));
+// ── anúncios: quando a Meta falha ── (o evento 1 volta a ter duas semanas erradas, e o 4, de outra conta, tem uma)
+$estragar = function () use ($db, $dia) { foreach (['c1a' => [15, 5], 'c2a' => [38, 30, 20], 'c4a' => [5]] as $ad => $quais) foreach ($quais as $n) $db->execute('UPDATE ad_creative_snapshots SET spend = 1 WHERE ad_id = ? AND snapshot_date = ?', [$ad, $dia($n)]); };
+$db->execute("INSERT INTO ad_accounts (account_id, account_name, currency, status) VALUES ('act_2','Outra Conta','BRL','ACTIVE')");
+$db->execute("INSERT INTO events (id, name, account_id, date_event, date_campaign_start, status) VALUES (4,'Festa D','act_2',?,?,'active')", [$dia(-10), $dia(6)]);
+$db->execute("INSERT INTO event_campaigns (event_id, campaign_id, campaign_name, objective, status) VALUES (4,'c4','Vendas','OUTCOME_SALES','ACTIVE')");
+for ($n = 6; $n >= 1; $n--) $db->execute("INSERT INTO campaign_snapshots (campaign_id, account_id, snapshot_date, spend, purchases, leads, revenue) VALUES ('c4','act_2',?,20,2,4,60)", [$dia($n)]);
+foreach (['a', 'b'] as $x) { $db->execute("INSERT INTO ad_creatives (account_id, ad_id, campaign_id, ad_name) VALUES ('act_2',?,'c4','Anúncio')", ["c4$x"]);
+    for ($n = 6; $n >= 1; $n--) $db->execute("INSERT INTO ad_creative_snapshots (ad_id, account_id, snapshot_date, spend, purchases, leads, revenue, roas) VALUES (?,'act_2',?,10,1,2,30,3)", ["c4$x", $dia($n)]); }
+$estragar(); $combinar(['cai' => ['c1', 'c2'], 'codigo' => 1]); $dois = $foto(); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
+vale('Meta fora do ar: diz o motivo, para na terceira semana sem resposta e não muda nada', $tem($s, 'FALHOU a campanha c1') && $tem($s, 'queda simulada') && $tem($s, 'Parei a conta act_1 depois de três semanas seguidas')
+    && $tem($s, 'Falhas: 3') && count($p->pedidosExternos()) === 12 && $foto() === $dois);   // em cada semana, os normais e os apagados, com uma nova tentativa
+foreach ([17 => 2, 190 => 1] as $codigo => $n) {
+    $combinar(['cai' => ['c1', 'c2'], 'codigo' => $codigo]); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
+    vale("limite de uso ou acesso vencido (erro $codigo): para na hora", $tem($s, "Graph API erro $codigo") && $tem($s, 'Parei a conta act_1. Rode de novo mais tarde') && $tem($s, 'Falhas: 1') && count($p->pedidosExternos()) === $n && $foto() === $dois);
+}
+$s = $rodar('anuncios', '--eventos=1,4', '--gravar');
+vale('uma conta parada não impede a outra', $tem($s, 'Parei a conta act_1') && $errados('c1') === 2 && $errados('c4') === 0);
+$combinar(['cai' => ['c1', 'c2'], 'so_apagados' => 1, 'codigo' => 1]); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
+vale('só os apagados falham: todas as semanas são refeitas já na primeira vez, e ele diz o que faltou', $errados('c1') === 0 && $errados('c2') === 0 && !$tem($s, 'Parei')
+    && substr_count($s, 'FALTOU PARTE da campanha') === 5 && $tem($s, 'anúncios apagados: Graph API erro 1: queda simulada') && $tem($s, 'Falhas: 5'));
+$combinar(); $s = $rodar('anuncios', '--eventos=1,2', '--gravar'); vale('... e rodar de novo não repete as semanas', substr_count($s, 'tudo confere') === 2 && $p->pedidosExternos() === []);
+$estragar(); $s = $rodar('anuncios', '--eventos=2', '--gravar');
+vale('sem falha, tudo volta a conferir', $errados('c2') === 0 && $tem($s, 'Tudo confere') && !$tem($s, 'Falhas'));
 vale('não passa do fim da campanha', (int)$db->fetch("SELECT COUNT(*) n FROM ad_creative_snapshots WHERE ad_id LIKE 'c2%' AND snapshot_date > ?", [$dia(20)])['n'] === 0);
 
 // ── público ──

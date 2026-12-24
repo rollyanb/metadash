@@ -12,8 +12,8 @@ function dataValida($d): bool { return (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/',
 /**
  * [primeiro dia, último dia] a pedir. Nunca parte do último dia gravado: uma rodada interrompida e o botão do evento também gravam
  * "hoje", e os dias anteriores ficariam de fora para sempre. Por isso volta sempre CRIATIVOS_RELER_DIAS.
- * Tarefa (conta inteira): a partir da última coleta que terminou. Botão do evento (uma campanha): a partir do último dia gravado dela.
- * Sem isso, desde o início da campanha.
+ * Tarefa (conta inteira): a partir da última coleta que terminou. Botão do evento (uma campanha): a partir do último dia gravado dela ou do
+ * primeiro dia incompleto, o que vier antes. Sem isso, desde o início da campanha.
  */
 function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanha = ''): array {
     $hoje = date('Y-m-d');
@@ -24,7 +24,14 @@ function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanh
         $inicio = dataValida($e['date_campaign_start'] ?? '') ? $e['date_campaign_start'] : $antes($fim, 32);
         $ultimo = $db->fetch('SELECT MAX(s.snapshot_date) AS dia FROM ad_creative_snapshots s JOIN ad_creatives a ON a.ad_id = s.ad_id AND a.account_id = s.account_id
                               WHERE a.account_id = ? AND a.campaign_id = ?', [$conta, $campanha])['dia'] ?? null;
-        return [$ultimo ? max($inicio, $antes(min($ultimo, $fim), CRIATIVOS_RELER_DIAS)) : $inicio, $fim];
+        if (!$ultimo) return [$inicio, $fim];
+        // incompleto: os anúncios somam menos que a campanha, porque uma parte falhou ou a vez anterior parou antes de chegar nele
+        $incompleto = $db->fetch('SELECT MIN(c.snapshot_date) AS dia FROM campaign_snapshots c
+                                  LEFT JOIN (SELECT s.snapshot_date, SUM(s.spend) AS gasto FROM ad_creative_snapshots s JOIN ad_creatives a ON a.ad_id = s.ad_id AND a.account_id = s.account_id
+                                             WHERE a.account_id = ? AND a.campaign_id = ? GROUP BY s.snapshot_date) n ON n.snapshot_date = c.snapshot_date
+                                  WHERE c.campaign_id = ? AND c.snapshot_date >= ? AND c.snapshot_date <= ? AND c.spend - COALESCE(n.gasto, 0) > 0.05 + c.spend * 0.01',
+                                 [$conta, $campanha, $campanha, $inicio, $fim])['dia'] ?? $fim;
+        return [max($inicio, min($incompleto, $antes(min($ultimo, $fim), CRIATIVOS_RELER_DIAS))), $fim];
     }
     $ultima = $db->fetch('SELECT last_synced_at FROM creative_sync_accounts WHERE account_id = ?', [$conta])['last_synced_at'] ?? null;
     if ($ultima) return [$antes(min(substr($ultima, 0, 10), $hoje), CRIATIVOS_RELER_DIAS), $hoje];
@@ -45,30 +52,52 @@ const CRIATIVOS_CAMPOS = [
 // A Meta deixa os apagados e arquivados fora da lista por anúncio, embora a campanha conte o gasto deles. São pedidos à parte, depois dos outros.
 const CRIATIVOS_APAGADOS = [['field' => 'ad.effective_status', 'operator' => 'IN', 'value' => ['ARCHIVED', 'DELETED']]];
 
+/** Limite de uso, acesso vencido ou sem permissão: qualquer outro pedido da conta teria a mesma resposta. */
+function metaMandaParar(int $codigo): bool {
+    return in_array($codigo, array_merge(array_diff(MetaAPI::RETRY_CODES, [1, 2]), [3, 10, 102, 190]), true) || ($codigo >= 200 && $codigo <= 299);
+}
+
 /**
- * Pede e grava uma página dos números por dia e por anúncio. A janela, o último dia e a forma do pedido viajam no cursor: se mudassem
- * entre uma página e outra, a Meta pularia linhas. JANELA:primeiro dia|último dia|forma|cursor da Meta, em que a forma é a posição em
- * CRIATIVOS_CAMPOS seguida de "x" (página dos apagados) ou "-" (a Meta recusou o pedido dos apagados: não insistir).
- * Vai do dia mais antigo para o mais novo. Se falhar no meio, a conta não é marcada como coletada, e a próxima vez relê desde a última que terminou.
+ * Pede e grava uma página dos números por dia e por anúncio. Vai da janela mais nova para a mais antiga: se parar no meio, os dias recentes já
+ * entraram. O que não veio não impede o resto: a resposta traz success falso, o motivo, o período que faltou (requested_since e _until) e, em
+ * next_cursor, de onde seguir. Só não segue depois de três falhas seguidas ou quando metaMandaParar (parar); nesses casos "parou" diz o que nem
+ * foi pedido. Quem chama só dá a conta como coletada se nada faltou.
+ * A janela e a forma do pedido viajam no cursor: se mudassem entre uma página e outra, a Meta pularia linhas.
+ * JANELA:primeiro dia do período|último dia da janela|forma|falhas seguidas|cursor da Meta, em que a forma é a posição em CRIATIVOS_CAMPOS,
+ * com "x" na lista dos apagados.
  * $o: no (conta ou campanha consultada), conta, evento, campanha, dias (tamanho da janela), limite, espera (segundos), versao, token.
  */
 function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
-    $falha = function ($msg, array $mais = []) { return ['success' => false, 'phase' => 'snapshots', 'message' => $msg] + $mais; };
     if ($cursor) {
-        if (!preg_match('/^JANELA:(\d{4}-\d{2}-\d{2})\|(\d{4}-\d{2}-\d{2})\|([0-2])([x-]?)\|(.*)$/s', $cursor, $m)) return $falha('Cursor de período inválido. Inicie uma nova sincronização.');
-        list(, $ini, $fim, , $marca, $depois) = $m;
-        $forma = (int)$m[3]; $fim = min($fim, date('Y-m-d'));
+        if (!preg_match('/^JANELA:(\d{4}-\d{2}-\d{2})\|(\d{4}-\d{2}-\d{2})\|([0-2])(x?)\|([0-2])\|(.*)$/s', $cursor, $m)) return ['success' => false, 'phase' => 'snapshots', 'message' => 'Cursor de período inválido. Inicie uma nova sincronização.'];
+        list(, $ini, $fim, , , , $depois) = $m;
+        $fim = min($fim, date('Y-m-d')); $forma = (int)$m[3]; $apagados = $m[4] === 'x'; $falhas = (int)$m[5];
     } else {
         list($ini, $fim) = periodoDosAnuncios($db, $o['conta'], (int)($o['evento'] ?? 0), (string)($o['campanha'] ?? ''));
-        $forma = 0; $marca = $depois = '';
+        $forma = $falhas = 0; $apagados = false; $depois = '';
     }
     if ($ini > $fim) return ['success' => true, 'phase' => 'snapshots', 'saved' => 0, 'has_more' => false, 'next_cursor' => null, 'message' => 'Já atualizado'];
-    $ate = min($fim, date('Y-m-d', strtotime($ini . ' +' . ($o['dias'] - 1) . ' days')));
-    $apagados = $marca === 'x';
+    $de = max($ini, date('Y-m-d', strtotime("{$fim} -" . ($o['dias'] - 1) . ' days')));
 
-    $pede = function (int $forma) use ($o, $ini, $ate, $depois, $apagados) {
+    // de onde seguir quando esta parte acaba, com ou sem falha: os apagados da mesma janela e, depois deles, a janela anterior
+    $seguinte = function (int $forma) use ($ini, $de, $fim, $apagados) {
+        if (!$apagados) return "{$fim}|{$forma}x";
+        return $de > $ini ? date('Y-m-d', strtotime("{$de} -1 day")) . "|{$forma}" : null;
+    };
+    $responde = function (?string $proximo, int $gravadas, string $faltou = '', bool $parar = false, string $pagina = '') use ($ini, $de, $fim, $apagados, $falhas) {
+        $r = ['success' => $faltou === '', 'phase' => 'snapshots', 'saved' => $gravadas, 'requested_since' => $de, 'requested_until' => $fim];
+        $data = function ($d) { return date('d/m', strtotime($d)); };
+        $seguidas = $faltou !== '' && !$gravadas ? $falhas + 1 : 0;
+        if ($parar || $seguidas === 3) {
+            if ($de > $ini) $r['parou'] = ($parar ? 'parou aqui' : 'três falhas seguidas') . ": nada antes de {$data($de)} foi pedido";
+            $r['parar'] = $parar; $proximo = null;
+        }
+        return $r + ['has_more' => $proximo !== null, 'next_cursor' => $proximo === null ? null : "JANELA:{$ini}|{$proximo}|{$seguidas}|{$pagina}",
+            'message' => $faltou === '' ? "{$gravadas} snapshots ({$data($de)} a {$data($fim)})" : ($apagados ? 'anúncios apagados: ' : '') . $faltou];
+    };
+    $pede = function (int $forma) use ($o, $de, $fim, $depois, $apagados) {
         $url = "https://graph.facebook.com/{$o['versao']}/{$o['no']}/insights?fields=" . CRIATIVOS_CAMPOS[$forma] . "&level=ad&time_increment=1&limit={$o['limite']}"
-             . '&time_range=' . urlencode(json_encode(['since' => $ini, 'until' => $ate]))
+             . '&time_range=' . urlencode(json_encode(['since' => $de, 'until' => $fim]))
              . ($apagados ? '&filtering=' . urlencode(json_encode(CRIATIVOS_APAGADOS)) : '')
              . ($depois !== '' ? '&after=' . urlencode($depois) : '');
         $ch = curl_init();
@@ -77,45 +106,57 @@ function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
         $bruto = curl_exec($ch);
         $r = $bruto !== false ? json_decode($bruto, true) : null;
         if (is_array($r) && (isset($r['data']) || isset($r['error']))) $volta = $r;
-        else $volta = ['error' => ['code' => 0, 'message' => $bruto === false ? 'sem resposta da Meta: ' . curl_error($ch) : 'resposta inválida da Meta']];
+        else $volta = ['error' => ['code' => 0, 'message' => $bruto === false ? 'sem resposta da Meta: ' . curl_strerror(curl_errno($ch)) : 'resposta inválida da Meta']];
         curl_close($ch);
         return $volta;
     };
-    for (;; $forma++) {
+
+    for ($formaDaJanela = $forma;; $forma++) {
         $r = $pede($forma);
         // instabilidade ou limite de uso: mais uma tentativa igual
         if (isset($r['error']) && in_array((int)($r['error']['code'] ?? 0), array_merge([0], MetaAPI::RETRY_CODES), true)) { sleep(3); $r = $pede($forma); }
         if (!isset($r['error'])) break;
         $codigo = (int)($r['error']['code'] ?? 0);
-        $detalhe = $r['error']['error_user_msg'] ?? ($r['error']['error_subcode'] ?? '');
-        $motivo = "Graph API erro {$codigo}: " . ($r['error']['message'] ?? 'desconhecido') . ($detalhe ? " [{$detalhe}]" : '');
-        if ($apagados && $codigo === 100 && $depois === '') {   // a Meta não aceita o filtro: os outros anúncios já estão gravados
-            app_log('warning', 'Anúncios apagados ou arquivados fora da coleta: ' . $motivo, ['conta' => $o['conta'], 'de' => $ini, 'ate' => $ate]);
-            $r = ['data' => []]; $marca = '-';
-            break;
-        }
         // recusado: tenta o mais simples, mas só no começo da janela, porque o cursor pertence ao pedido
-        if ($codigo !== 100 || $depois !== '' || $forma >= count(CRIATIVOS_CAMPOS) - 1) return $falha($motivo, ['requested_since' => $ini, 'requested_until' => $ate]);
+        if ($codigo === 100 && $depois === '' && $forma < count(CRIATIVOS_CAMPOS) - 1) continue;
+        $detalhe = $r['error']['error_user_msg'] ?? ($r['error']['error_subcode'] ?? '');
+        return $responde($seguinte($formaDaJanela), 0, "Graph API erro {$codigo}: " . ($r['error']['message'] ?? 'desconhecido') . ($detalhe ? " [{$detalhe}]" : ''), metaMandaParar($codigo));
     }
 
-    // gravar uma linha sem o gasto poria zero por cima do valor certo
-    foreach ($r['data'] as $l) if (!isset($l['spend'], $l['date_start'])) return $falha('A Meta devolveu uma linha sem gasto ou sem data.', ['requested_since' => $ini, 'requested_until' => $ate]);
-
-    cadastrarAnunciosQueFaltam($db, $o['conta'], $r['data']);
-    foreach ($r['data'] as $linha) gravarDiaDoAnuncio($db, $o['conta'], $linha);
-
-    $proximo = null;
+    // Uma linha ruim não leva as outras. Sem o gasto, gravar poria zero por cima do valor certo.
+    $gravadas = 0; $faltou = $cadastrados = [];
+    foreach ($r['data'] as $l) {
+        if (!isset($l['ad_id'], $l['spend'], $l['date_start'])) { $faltou['a Meta devolveu linha sem gasto ou sem data'] = 1; continue; }
+        try {
+            if (!isset($cadastrados[$l['ad_id']])) cadastrarAnunciosQueFaltam($db, $o['conta'], [$l]);
+            $cadastrados[$l['ad_id']] = 1;
+            gravarDiaDoAnuncio($db, $o['conta'], $l);
+            $gravadas++;
+        } catch (Throwable $e) { $faltou['linha não gravada: ' . $e->getMessage()] = 1; }
+    }
+    $pagina = '';
     if (!empty($r['paging']['next'])) {
-        $depois = (string)($r['paging']['cursors']['after'] ?? '');
-        if ($depois === '') return $falha('A Meta anunciou outra página sem dizer qual.', ['requested_since' => $ini, 'requested_until' => $ate]);
-        $proximo = "JANELA:{$ini}|{$fim}|{$forma}{$marca}|{$depois}";
-    } elseif ($marca === '') {
-        $proximo = "JANELA:{$ini}|{$fim}|{$forma}x|";
-    } elseif ($ate < $fim) {
-        $proximo = 'JANELA:' . date('Y-m-d', strtotime($ate . ' +1 day')) . "|{$fim}|{$forma}" . ($marca === '-' ? '-' : '') . '|';
+        $pagina = (string)($r['paging']['cursors']['after'] ?? '');
+        if ($pagina === '') $faltou['a Meta anunciou outra página sem dizer qual'] = 1;
     }
-    return ['success' => true, 'phase' => 'snapshots', 'saved' => count($r['data']), 'has_more' => $proximo !== null, 'next_cursor' => $proximo,
-        'message' => count($r['data']) . ' snapshots (' . date('d/m', strtotime($ini)) . ' a ' . date('d/m', strtotime($ate)) . ')'];
+    return $responde($pagina !== '' ? "{$fim}|{$forma}" . ($apagados ? 'x' : '') : $seguinte($forma), $gravadas, implode('; ', array_keys($faltou)), false, $pagina);
+}
+
+/** Junta a falta da resposta $r às anteriores (motivo => períodos). Janelas vizinhas, da mais nova para a mais antiga, viram um período só. */
+function anotarFalta(array &$faltou, array $r): void {
+    $motivo = $r['message'] ?? 'erro'; $faltou += [$motivo => []];
+    if (isset($r['requested_since'])) {
+        $n = count($faltou[$motivo]) - 1;
+        if ($n >= 0 && $faltou[$motivo][$n][0] <= date('Y-m-d', strtotime("{$r['requested_until']} +1 day"))) $faltou[$motivo][$n][0] = $r['requested_since'];
+        else $faltou[$motivo][] = [$r['requested_since'], $r['requested_until']];
+    }
+    if (isset($r['parou'])) $faltou += [$r['parou'] => []];
+}
+
+function faltaPorExtenso(array $faltou): string {
+    $data = function ($d) { return date('d/m', strtotime($d)); }; $itens = [];
+    foreach ($faltou as $motivo => $periodos) $itens[] = $motivo . ($periodos ? ' (' . implode(', ', array_map(function ($p) use ($data) { return $data($p[0]) . ' a ' . $data($p[1]); }, $periodos)) . ')' : '');
+    return implode('; ', $itens);
 }
 
 /** Anúncio apagado antes de a lista de anúncios passar por ele não teria nome nem campanha, e o gasto ficaria fora do evento. */

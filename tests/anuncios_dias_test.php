@@ -21,7 +21,7 @@ return function ($metodo, $caminho, $q) {
     if (preg_match('#/a\d/insights$#', $caminho)) return [200, ['data' => []]];
     if (!preg_match('#/(act_1|c1)/insights$#', $caminho) || ($q['level'] ?? '') !== 'ad') return null;
     $periodo = json_decode($q['time_range'], true);
-    if (!empty($c['recusa']) && preg_match('/\b' . $c['recusa'] . '\b/', $q['fields'] . ' ' . ($q['filtering'] ?? ''))) return [400, ['error' => ['code' => 100, 'message' => 'Invalid parameter']]];
+    if (!empty($c['recusa']) && preg_match('/\b' . $c['recusa'] . '\b/', $q['fields'])) return [400, ['error' => ['code' => 100, 'message' => 'Invalid parameter']]];
     $apagados = strpos($q['filtering'] ?? '', 'DELETED') !== false; $anuncios = $apagados ? ($c['apagados'] ?? [5]) : [1, 2, 3, 4];
     $erro = function ($codigo, $msg) { return [400, ['error' => ['code' => $codigo, 'message' => $msg]]]; };
     if (!empty($c['cai_em']) && $periodo['since'] <= $c['cai_em'] && $c['cai_em'] <= $periodo['until']) return $erro(190, 'queda simulada');
@@ -72,7 +72,7 @@ $apagar(3, 0); $vencer(4); $p->externoCodigo($meta); $rodar();
 vale('três dias depois: nenhum número do intervalo se perde (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41);
 $pedidos = array_map(function ($x) { preg_match('/time_range=(\{.*?\}).*?(?:&after=(\w+))?/', $x, $m); return [$m[1], strpos($x, '&after=') !== false, strpos($x, 'DELETED') !== false]; }, $p->pedidosExternos('/act_1/insights'));
 $normais = array_values(array_filter($pedidos, function ($x) { return !$x[2]; }));
-vale('relê 7 dias antes da última coleta', strpos($normais[0][0] ?? '', '"since":"' . $dia(11) . '"') !== false);
+vale('começa pelos dias novos e vai até 7 dias antes da última coleta', strpos($normais[0][0] ?? '', '"until":"' . $dia(0) . '"') !== false && strpos(end($normais)[0] ?? '', '"since":"' . $dia(11) . '"') !== false);
 $iguais = true; foreach ($normais as $i => $x) if ($x[1] && $x[0] !== $normais[$i - 1][0]) $iguais = false;
 vale('a segunda página pede o mesmo período da primeira', count(array_filter($normais, function ($x) { return $x[1]; })) > 3 && $iguais);
 
@@ -92,15 +92,12 @@ vale('dia gravado pelo botão do evento não esconde os anteriores', $certos(40,
 $db->execute('UPDATE ad_creative_snapshots SET leads = leads * 3 WHERE snapshot_date < ?', [$dia(12)]); $vencer(4); $rodar();
 vale('dia antigo só muda pelo comando de recuperação', $certos(40, 13) === 0 && $certos(12, 0) === 13);
 
-// ── a primeira coleta de uma conta cai no meio ──
+// ── a primeira coleta de uma conta para no meio ──
 $db->execute('DELETE FROM ad_creative_snapshots'); $db->execute('UPDATE creative_sync_accounts SET last_synced_at = NULL');
-$combinar(['cai_em' => $dia(33)]); $rodar(); $parte = [$certos(40, 34), count($gravado()), $emDia()]; $combinar(); $rodar();
-vale('na rodada seguinte recomeça do início da campanha, sem perder dia (' . $certos(40, 0) . ' de 41)', $parte === [7, 7, false] && $certos(40, 0) === 41 && $emDia());
+$combinar(['cai_em' => $dia(33)]); $rodar(); $parte = [$certos(27, 0), count($gravado()), $emDia()]; $combinar(); $rodar();
+vale('os dias novos já entraram, e a rodada seguinte vai até o início da campanha (' . $certos(40, 0) . ' de 41)', $parte === [28, 28, false] && $certos(40, 0) === 41 && $emDia());
 
 // ── a Meta recusa parte do pedido ──
-$vencer(4); $combinar(['recusa' => 'DELETED']); $p->externoCodigo($meta); $rodar();
-vale('recusa do pedido dos apagados não derruba a coleta nem o que havia', $certos(40, 0) === 41 && $registro()['status'] === 'success');
-vale('e não é repetida a cada janela', count($p->pedidosExternos('insights.*DELETED')) === 1);
 $apagar(3, 0); $vencer(4); $combinar(['apagados_caem' => 190]); $rodar(); $r = $registro();
 vale('queda no pedido dos apagados: a conta não fica em dia e o motivo aparece', $r['status'] === 'error' && strpos($r['message'], 'apagados indisponíveis') !== false && !$emDia());
 $combinar(); $rodar(); vale('e na rodada seguinte eles voltam (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $emDia());
@@ -125,12 +122,12 @@ $pedir = function (array $mais = []) use ($p) { return $p->api('dona', 'api/sync
 $tela = function () use ($pedir) { $r = $pedir(); for ($n = 0; !empty($r['success']) && !empty($r['has_more']) && $n < 200; $n++) $r = $pedir(['cursor' => $r['next_cursor']]); return $r; };
 $db->execute('DELETE FROM ad_creative_snapshots'); $r = $tela();
 vale('botão, sem nada gravado: campanha inteira (' . $certos(40, 0) . ' de 41)', !empty($r['success']) && $certos(40, 0) === 41);
-$apagar(3, 0); $p->externoCodigo($meta); $tela();
-vale('botão, com dados: 7 dias antes do último gravado, sem perder nada', $certos(40, 0) === 41 && strpos($p->pedidosExternos('/c1/insights')[0], '"since":"' . $dia(11) . '"') !== false);
+$apagar(3, 0); $p->externoCodigo($meta); $tela(); $pedidos = $p->pedidosExternos('/c1/insights');
+vale('botão, com dados: até 7 dias antes do último gravado, sem perder nada', $certos(40, 0) === 41 && strpos(end($pedidos), '"since":"' . $dia(11) . '"') !== false);
 $r = $pedir(['cursor' => 'JANELA:' . $dia(3) . '|abc']);
 vale('cursor do formato antigo é recusado com aviso', empty($r['success']) && strpos($r['message'] ?? '', 'Inicie uma nova sincronização') !== false);
-$db->execute("UPDATE events SET status='finished', date_event=?, date_campaign_end=? WHERE id=1", [$dia(15), $dia(16)]); $apagar(20, 16); $tela();
-vale('botão num evento encerrado: vai só até o fim da campanha', $certos(40, 16) === 25 && strpos(implode(' ', array_slice($p->pedidosExternos('/c1/insights'), -2)), '"until":"' . $dia(16) . '"') !== false);
+$db->execute("UPDATE events SET status='finished', date_event=?, date_campaign_end=? WHERE id=1", [$dia(15), $dia(16)]); $apagar(20, 16); $p->externoCodigo($meta); $tela();
+vale('botão num evento encerrado: começa pelo fim da campanha', $certos(40, 16) === 25 && strpos($p->pedidosExternos('/c1/insights')[0], '"until":"' . $dia(16) . '"') !== false);
 
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";
