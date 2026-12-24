@@ -237,6 +237,7 @@ class PainelFicticio {
         // servidor das respostas combinadas: a primeira regra que casar com "MÉTODO caminho corpo" responde
         file_put_contents($this->pasta . '/externo.php', <<<'EXT'
 <?php
+date_default_timezone_set('America/Sao_Paulo');   // o mesmo dia do painel, também à noite
 $pasta = __DIR__; $corpo = file_get_contents('php://input');
 $pedido = $_SERVER['REQUEST_METHOD'] . ' ' . urldecode($_SERVER['REQUEST_URI'] . ' ' . $corpo);
 file_put_contents($pasta . '/externo.log', json_encode($pedido, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n", FILE_APPEND | LOCK_EX);
@@ -305,7 +306,7 @@ EXT);
 
     /** Tira, só da cópia, as pausas entre um pedido e outro: elas existem por causa do limite de uso da Meta de verdade. */
     public function semPausas(): void {
-        foreach (glob($this->pasta . '/public_html/{api,includes,cron,tools}/*.php', GLOB_BRACE) as $f) file_put_contents($f, preg_replace('/\busleep\(\d+\)/', 'usleep(0)', file_get_contents($f)));
+        foreach (glob($this->pasta . '/public_html/{api,includes,cron,tools}/*.php', GLOB_BRACE) as $f) file_put_contents($f, preg_replace('/\bu?sleep\(\d+\)/', 'usleep(0)', file_get_contents($f)));
     }
 
     /** Roda uma tarefa de cron na cópia. Devolve a saída. */
