@@ -116,7 +116,16 @@ vale('sem a chave, o ticket fica como antes', tem($ticket(['vendas' => 0, 'valor
 $h = tela(hora(['sem_hora' => 3]));
 vale('sem hora: diz quantas', tem($h, '3 vendas deste dia ainda estão sem hora.') && tem(tela(hora(['sem_hora' => 1])), '1 venda deste dia ainda está sem hora.') && !tem(tela(hora()), 'sem hora'));
 $h = tela(hora(['horas' => horas([]), 'melhor' => null, 'linhas' => [], 'sem_hora' => 10, 'ate' => null]));
-vale('todas sem hora: não diz que não houve venda', tem($h, '10 vendas deste dia ainda estão sem hora.') && tem($h, 'Melhor hora — Vendas ainda sem hora') && !tem($h, 'Nenhuma venda hoje') && !tem($h, 'Nenhuma venda até'));
+vale('todas sem hora: não diz que não houve venda', tem($h, '10 vendas deste dia ainda estão sem hora.') && tem($h, 'Melhor hora — 10 vendas ainda sem hora') && !tem($h, 'Nenhuma venda hoje') && !tem($h, 'Nenhuma venda até'));
+vale('todas sem hora: o gráfico, sem coluna, diz só isso', tem($h, '23h Nenhuma venda com hora até agora. Por evento'));
+$h = tela(hora(['melhor' => null, 'sem_hora' => 5, 'ate' => null]), 15); $c = colunas($h);
+vale('quadro sem melhor hora: diz quantas faltam', tem($h, 'Melhor hora — 5 vendas ainda sem hora Vendas por hora'));
+vale('o gráfico diz ao lado dele quantas ficaram de fora', tem($h, '23h 5 vendas ainda sem hora não aparecem aqui. Horas que ainda não chegaram ficam vazias. Por evento'));
+vale('sem melhor hora no quadro, as colunas e o número da maior continuam: é a escala do gráfico', $c === colunas(tela(hora())) && strpos($c[14], 'data-v="5"') !== false);
+$h = tela(hora(['sem_hora' => 1, 'ate' => null]), 11);
+vale('com melhor hora e uma sem hora: o gráfico avisa do mesmo jeito', tem($h, 'Melhor hora 14h 5 vendas') && tem($h, '23h 1 venda ainda sem hora não aparece aqui. Horas que ainda não chegaram ficam vazias.'));
+$h = tela(hora(['sem_hora' => 2, 'lido' => '2026-12-11 03:10:00', 'ate' => null]), 12, '2026-12-10');
+vale('dia passado: o gráfico diz quantas ficaram de fora, sem prometer que a hora vem', tem($h, '23h 2 vendas sem hora não aparecem aqui. Por evento'));
 
 // ---- dia vazio
 $vazio = ['horas' => horas([]), 'melhor' => null, 'linhas' => [], 'ate' => ['hora' => 15, 'hoje' => 0, 'ontem' => 0]];
@@ -146,9 +155,13 @@ foreach ([[1, '1 venda deste dia está sem hora. Já conta'], [2, '2 vendas dest
     vale("dia passado com $n sem hora: conta no total, sem prometer que a hora vem", tem($h, $frase) && !preg_match('/\bainda\b/iu', texto($h)));
 }
 $h = tela(hora(['linhas' => [], 'melhor' => null, 'horas' => horas([]), 'sem_hora' => 10, 'lido' => '2026-12-11 03:10:00', 'ate' => null]), 10, '2026-12-10');
-vale('dia passado com todas sem hora: idem na melhor hora', tem($h, 'Melhor hora — Vendas sem hora') && !preg_match('/\bainda\b/iu', texto($h)));
-$v = dado(hora(), 0, '2026-12-10'); $v['total'] = ['vendas' => 0, 'valor' => 0.0, 'coletado' => false]; $v['eventos'] = []; $h = corpo($v);
-vale('dia passado sem o total: a página toda diz "ainda", como no alto', tem($h, 'Ainda não coletado O painel ainda não recebeu as compras deste dia.') && tem($h, 'Melhor hora ainda não coletado') && tem($h, 'O painel ainda não tem a hora das vendas deste dia.'));
+vale('dia passado com todas sem hora: idem na melhor hora', tem($h, 'Melhor hora — 10 vendas sem hora') && !preg_match('/\bainda\b/iu', texto($h)));
+$passadoSemTotal = function (array $hora): string { $v = dado($hora, 0, '2026-12-10'); $v['total'] = ['vendas' => 0, 'valor' => 0.0, 'coletado' => false]; $v['eventos'] = []; return corpo($v); };
+$alto = 'Ainda não coletado O painel ainda não recebeu as compras deste dia.'; $h = $passadoSemTotal(hora(['coletado' => false, 'lido' => null, 'horas' => horas([]), 'melhor' => null, 'linhas' => [], 'ate' => null]));
+vale('dia passado sem o total nem as horas: a página toda diz "ainda", como no alto', tem($h, $alto) && tem($h, 'Melhor hora ainda não coletado') && tem($h, 'O painel ainda não tem a hora das vendas deste dia.') && tem($h, 'ainda não foi coletada.'));
+$h = $passadoSemTotal(hora(['lido' => '2026-12-11 03:10:00', 'horas' => horas([]), 'melhor' => null, 'linhas' => [], 'ate' => null]));
+vale('dia passado já lido e sem o total: as horas não prometem que vêm', tem($h, $alto) && tem($h, 'Melhor hora não coletado') && tem($h, 'Não coletado O painel não tem a hora das vendas deste dia.')
+    && tem($h, 'A hora de cada compra deste dia não foi coletada.') && tem($h, 'Cada compra, com o anúncio de onde veio, não foi coletada.') && !preg_match('/\bainda\b/iu', explode('A hora de cada compra', texto($h), 2)[1]));
 $v = dado(hora(), 10, '2026-12-10'); unset($v['hora']); $h = corpo($v);
 vale('sem a chave, dia passado fica como antes', tem($h, 'Melhor hora ainda não coletado') && tem($h, 'A hora de cada compra não é guardada.'));
 vale('sem saber até quando leu, nenhuma hora vira zero', !in_array('<i></i>', colunas(tela(hora(['lido' => null]))), true));

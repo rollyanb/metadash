@@ -34,16 +34,24 @@ class Database {
     /** Devolve a conexão como estiver, mesmo que o banco já a tenha derrubado. Antes de abrir transação, use conexaoViva() (includes/conexao.php). */
     public function getConnection(): PDO { return $this->pdo; }
 
-    /** O banco derruba a conexão parada por mais de alguns segundos: reconecta e tenta mais uma vez. Dentro de uma transação não, porque ela já se perdeu. */
+    /**
+     * O banco derruba a conexão parada por mais de alguns segundos: reconecta e tenta mais uma vez. Dentro de uma transação não tenta, porque ela já se
+     * perdeu e quem a abriu precisa saber: devolve o erro, e a chamada seguinte encontra a conexão nova.
+     */
     public function query(string $sql, array $params = []): PDOStatement {
+        // caiu num commit() ou rollBack(), fora daqui: quem chamou já recebeu o erro. inTransaction() continua dizendo que sim, para sempre
+        if (self::caiu($this->pdo->errorInfo()[2])) $this->conectar();
         $emTransacao = $this->pdo->inTransaction();
         try { return $this->rodar($sql, $params); }
         catch (PDOException $e) {
-            if ($emTransacao || !preg_match('/gone away|Lost connection/i', $e->getMessage())) throw $e;
+            if (!self::caiu($e->getMessage())) throw $e;
             $this->conectar();
+            if ($emTransacao) throw $e;
             return $this->rodar($sql, $params);
         }
     }
+
+    private static function caiu(?string $erro): bool { return (bool)preg_match('/gone away|Lost connection/i', (string)$erro); }
 
     private function rodar(string $sql, array $params): PDOStatement {
         $st = $this->pdo->prepare($sql);

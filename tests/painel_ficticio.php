@@ -161,28 +161,19 @@ class PfBanco extends PDO {
     public function rollBack(): bool { $this->usar('ROLLBACK'); return parent::rollBack(); }
     /** Depois da queda responde o último estado que conhecia, como o PDO do MySQL. */
     public function inTransaction(): bool { return $this->caiu ? $this->tinhaTransacao : parent::inTransaction(); }
+    public function errorInfo(): array { return $this->caiu ? ['HY000', 2006, 'MySQL server has gone away'] : parent::errorInfo(); }
     #[\ReturnTypeWillChange]
     public function exec($sql) { return parent::exec(pfTraduzir($sql)); }
     #[\ReturnTypeWillChange]
     public function query($sql, $modo = null, ...$r) { $q = $this->prepare($sql); $q->execute(); return $q; }
 }
 
-/** Como a classe do servidor (config/database.example.php): query() reconecta se a conexão caiu; getConnection() devolve a que houver. */
+/** O banco visto pelo próprio teste, numa conexão que não cai. O painel usa a classe de config/database.example.php, menos no que bancoDevolveErro() explica. */
 class PfDatabase {
-    private static $unica;
     private $pdo;
-    public function __construct() { $this->pdo = new PfBanco(PF_PASTA . '/banco.sqlite'); }
-    public static function getInstance() { return self::$unica = self::$unica ?: new static; }
+    public function __construct(string $pasta) { $this->pdo = new PfBanco($pasta . '/banco.sqlite'); }
     public function getConnection() { return $this->pdo; }
-    private function rodar($s, $p) { $q = $this->pdo->prepare($s); $q->execute($p); return $q; }
-    public function query($s, $p = []) {
-        try { return $this->rodar($s, $p); }
-        catch (PDOException $e) {
-            if (strpos($e->getMessage(), 'gone away') === false) throw $e;
-            $this->pdo = new PfBanco(PF_PASTA . '/banco.sqlite');
-            return $this->rodar($s, $p);
-        }
-    }
+    public function query($s, $p = []) { $q = $this->pdo->prepare($s); $q->execute($p); return $q; }
     public function fetch($s, $p = []) { return $this->query($s, $p)->fetch() ?: null; }
     public function fetchAll($s, $p = []) { return $this->query($s, $p)->fetchAll(); }
     public function execute($s, $p = []) { $this->query($s, $p); }
@@ -230,19 +221,18 @@ class PainelFicticio {
             'VAPID_PUBLIC' => $vapid[1], 'VAPID_PRIVATE' => $vapid[0], 'VAPID_EMAIL' => 'mailto:ninguem@example.com', 'TG_BOT_TOKEN' => 'ficticio', 'META_APP_ID' => '1', 'META_APP_SECRET' => 'segredo-ficticio-do-app',
             'META_PROXY_KEY' => 'chave-de-repasse-ficticia'] as $k => $v) $chaves .= "define('$k', " . var_export($v, true) . ");\n";
         file_put_contents($web . '/config/config.php', "<?php\ndate_default_timezone_set('America/Sao_Paulo');\n" . $chaves . "function metaApiVersion() { return 'v0.0'; }\nrequire_once dirname(__DIR__) . '/includes/crypto.php';\n");
-        file_put_contents($web . '/config/database.php', "<?php\nrequire_once __DIR__ . '/config.php';\nif (!defined('PF_PASTA')) define('PF_PASTA', " . var_export($this->pasta, true) . ");\n"
-            . 'require_once ' . var_export(__FILE__, true) . ";\nif (!class_exists('Database')) { class_alias('PfDatabase', 'Database'); }\n");
-        copy(__FILE__, $this->pasta . '/apoio.php');
-        file_put_contents($web . '/config/database.php', str_replace(var_export(__FILE__, true), var_export($this->pasta . '/apoio.php', true), file_get_contents($web . '/config/database.php')));
+        // a classe do painel é a do exemplo, com a conexão fictícia e repetindo o comando que caiu dentro de uma transação, a não ser depois de bancoDevolveErro()
+        $classe = preg_replace('/(function conectar\(\): void \{).*?\n    \}/s', "$1 \$this->pdo = new PfBanco(PF_PASTA . '/banco.sqlite'); }", file_get_contents("$arvore/config/database.example.php"), -1, $trocas);
+        if ($trocas !== 1) throw new RuntimeException('config/database.example.php sem a função conectar()');
+        $classe = str_replace('if ($emTransacao) throw', "if (\$emTransacao && is_file(PF_PASTA . '/banco_devolve_erro')) throw", $classe);
+        file_put_contents($web . '/config/database.php', $classe . "\nif (!defined('PF_PASTA')) define('PF_PASTA', " . var_export($this->pasta, true) . ");\nrequire_once " . var_export($this->pasta . '/apoio.php', true) . ";\n");
         // o servidor de teste não é "cli": libera só a cópia
-        file_put_contents($this->pasta . '/apoio.php', preg_replace('/^if \(PHP_SAPI !== \'cli\'\).*$/m', '', file_get_contents($this->pasta . '/apoio.php'), 1));
+        file_put_contents($this->pasta . '/apoio.php', preg_replace('/^if \(PHP_SAPI !== \'cli\'\).*$/m', '', file_get_contents(__FILE__), 1));
 
         $b = new PDO('sqlite:' . $this->pasta . '/banco.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $b->exec('PRAGMA journal_mode = WAL'); pfCriarTabelas($b); $b = null;
         date_default_timezone_set('America/Sao_Paulo');
-        $this->db = new class($this->pasta) extends PfDatabase {
-            public function __construct($pasta) { $r = new ReflectionProperty(PfDatabase::class, 'pdo'); $r->setAccessible(true); $r->setValue($this, new PfBanco($pasta . '/banco.sqlite')); }
-        };
+        $this->db = new PfDatabase($this->pasta);
 
         // servidor das respostas combinadas: a primeira regra que casar com "MÉTODO caminho corpo" responde
         file_put_contents($this->pasta . '/externo.php', <<<'EXT'
@@ -316,6 +306,8 @@ EXT);
 
     /** A conexão cai uma vez, no primeiro comando que casar com a regra (BEGIN, COMMIT e ROLLBACK também contam). Não vale para a conexão do próprio teste. */
     public function bancoCaiEm(string $regra): void { file_put_contents($this->pasta . '/banco_cai_em', $regra); $this->db->getConnection()->espera = INF; }
+    /** Quando a conexão cai dentro de uma transação, o painel reconecta e repete o comando. Depois desta chamada, ele devolve o erro, como em config/database.example.php. */
+    public function bancoDevolveErro(): void { touch($this->pasta . '/banco_devolve_erro'); }
 
     /** Tira, só da cópia, as pausas entre um pedido e outro: elas existem por causa do limite de uso da Meta de verdade. */
     public function semPausas(): void {

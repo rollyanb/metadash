@@ -146,7 +146,10 @@ function vddGraficoHoras(array $hora, string $dia, bool $ehHoje): string {
     }
     $eixo = '';
     foreach ([0, 6, 12, 18, 23] as $h) $eixo .= '<span style="grid-column:' . ($h + 1) . '">' . sprintf('%02dh', $h) . '</span>';
-    $leg = !$fala ? 'Nenhuma venda com hora ' . ($ehHoje ? 'até agora.' : 'neste dia.') : ($lida < 23 ? 'Horas que ' . ($ehHoje ? 'ainda ' : '') . 'não chegaram ficam vazias.' : '');
+    // a coluna mais alta parece a melhor hora: o que ficou fora do gráfico é dito junto dele, e não só na lista
+    $sem = (int)($hora['sem_hora'] ?? 0); $ainda = $ehHoje ? 'ainda ' : '';
+    $leg = !$fala ? 'Nenhuma venda com hora ' . ($ehHoje ? 'até agora.' : 'neste dia.')
+        : implode(' ', array_filter([$sem > 0 ? vddVendas($sem) . ' ' . $ainda . 'sem hora não ' . ($sem === 1 ? 'aparece' : 'aparecem') . ' aqui.' : '', $lida < 23 ? 'Horas que ' . $ainda . 'não chegaram ficam vazias.' : '']));
     return '<div class="box graf"><h3>Compras por hora</h3><div class="cols" role="img" aria-label="Compras por hora. ' . vddH($fala ? implode(', ', $fala) : 'Nenhuma venda com hora') . '">' . $cols . '</div>'
         . '<div class="eixo" aria-hidden="true">' . $eixo . '</div>' . ($leg !== '' ? '<div class="leg">' . $leg . '</div>' : '') . '</div>';
 }
@@ -189,8 +192,8 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
     $t = $v['total']; $a = $v['anterior']; $dia = $v['dia'];
     // sem o total do dia, as horas também esperam: gráfico vazio embaixo de "Ainda não coletado" pareceria dia sem venda
     $hora = $v['hora'] ?? null; $comHora = $t['coletado'] && !empty($hora['coletado']); $ehHoje = $dia === $hoje;
-    // a coleta das horas só relê os últimos dias: em dia passado, "ainda" prometeria uma hora que pode não vir
-    $ainda = $hora !== null && $t['coletado'] && !$ehHoje ? '' : 'ainda ';
+    // a coleta das horas só relê os últimos dias: em dia passado, "ainda" prometeria uma hora que pode não vir. Sem o total nem as horas, vale o do alto
+    $ainda = $hora !== null && !$ehHoje && ($t['coletado'] || !empty($hora['coletado'])) ? '' : 'ainda ';
     $valor = vddValorTexto($t);
     $titulo = $dia === $hoje ? 'Vendas do dia · ' . vddDiaSemana($dia) . ', ' . date('d/m', strtotime($dia)) : 'Vendas de ' . vddDiaSemana($dia) . ', ' . date('d/m/Y', strtotime($dia));
 
@@ -259,7 +262,7 @@ function renderVendasDoDia(array $v, string $hoje, string $voltar = 'index.php')
         // sem nenhuma linha, tudo o que está no total ainda está sem hora: nunca dizer "nenhuma venda" embaixo de um total
         $semHora = $linhas ? (int)($hora['sem_hora'] ?? 0) : max((int)($hora['sem_hora'] ?? 0), (int)$t['vendas']);
         if (!empty($hora['melhor'])) $melhorHora = [(int)$hora['melhor']['hora'] . 'h', vddVendas($hora['melhor']['vendas'])];
-        else $melhorHora = ['—', $semHora > 0 ? 'Vendas ' . $ainda . 'sem hora' : ($ehHoje ? 'Nenhuma venda até agora' : 'Nenhuma venda neste dia')];
+        else $melhorHora = ['—', $semHora > 0 ? vddVendas($semHora) . ' ' . $ainda . 'sem hora' : ($ehHoje ? 'Nenhuma venda até agora' : 'Nenhuma venda neste dia')];
         $quandoDia = $ehHoje ? 'hoje' : ($dia === $dias[1] ? 'ontem' : date('d/m', strtotime($dia)));
         $detalhe = '<section class="sec"><h2>Vendas por hora</h2><p>Quando as compras aconteceram ' . ($ehHoje ? 'hoje' : 'neste dia') . '.</p><div class="duo">' . vddGraficoHoras($hora, $dia, $ehHoje) . $eventos . '</div></section>'
             . '<section class="sec"><h2>Venda por venda</h2><p>Da mais recente para a mais antiga. Sem nome do comprador.</p>' . vddListaVendas($linhas, $semHora, $quandoDia, $ehHoje) . '</section>';

@@ -56,6 +56,30 @@ $db->execute('INSERT INTO campaign_conversion_snapshots (campaign_id, snapshot_d
 $p->tarefa('cron/push_notify_event.php'); $p->tarefa('cron/push_notify_event.php');
 vale('celular lento: a mesma venda é avisada uma vez só (foram ' . count($p->pedidosExternos('/push/')) . ')', count($p->pedidosExternos('/push/')) === 1);
 
+// ── a classe da conexão, sozinha: repetindo o comando que caiu dentro da transação, e devolvendo o erro, como no exemplo ──
+unlink("{$p->pasta}/banco_derruba");   // daqui em diante só cai quando o teste manda
+file_put_contents("{$p->pasta}/public_html/classe.php", <<<'PHP'
+<?php
+require __DIR__ . '/config/database.php'; $db = Database::getInstance(); $antes = $db->getConnection();
+$tenta = function (string $sql) use ($db): string { try { $db->fetch($sql); return 'passou'; } catch (PDOException $e) { return 'erro'; } };
+echo $tenta('SELECT 1 FROM tabela_que_nao_existe'), $db->getConnection() === $antes ? ' na mesma conexão; ' : ' em outra conexão; ';
+// a queda ao executar aparece só na exceção: errorInfo() da conexão continua sem erro
+$cai = new class(PF_PASTA . '/banco.sqlite') extends PfBanco {
+    public function prepare($sql, $o = []) { throw new PDOException('SQLSTATE[HY000]: General error: 2006 MySQL server has gone away'); }
+    public function inTransaction(): bool { return true; }
+};
+$x = new ReflectionProperty('Database', 'pdo'); $x->setAccessible(true); $x->setValue($db, $cai);
+echo $tenta('SELECT 1 AS viva'), ', depois ', $tenta('SELECT 1 AS viva'), '; ';
+// no commit() é o contrário: a exceção vai para quem chamou, e à classe só resta o errorInfo()
+$pdo = $db->getConnection(); $pdo->beginTransaction(); try { $pdo->commit(); echo 'COMMIT passou'; } catch (PDOException $e) { echo 'COMMIT caiu'; }
+echo ', depois ', $tenta('SELECT 1 AS viva');
+PHP);
+foreach (['repete o comando' => 'passou', 'devolve o erro' => 'erro'] as $jeito => $quer) {
+    if ($quer === 'erro') $p->bancoDevolveErro();
+    $p->bancoCaiEm('/^COMMIT/'); $saida = $p->tarefa('classe.php');
+    vale("classe que $jeito: erro comum não troca a conexão, e com ela a trava; depois de uma queda, a chamada seguinte passa ($saida)", $saida === "erro na mesma conexão; $quer, depois passou; COMMIT caiu, depois passou");
+}
+
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";
 exit($falhou ? 1 : 0);

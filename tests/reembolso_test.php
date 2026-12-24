@@ -132,7 +132,7 @@ for ($i = 0; $i < 75; $i++) {
 preg_match('/([\d.]+) cobrança\(s\) em aberto/', $p->ver('dona', 'refunds.php')['corpo'], $m);
 vale('cobranças em aberto conta todas (deu ' . ($m[1] ?? '?') . ')', ($m[1] ?? '') === '75');
 
-// a conexão cai no meio: o servidor reconecta e segue gravando, então a tela não pode garantir que nada entrou
+// a conexão cai no meio e o comando é repetido: ele fica gravado, então a tela não pode garantir que nada entrou
 $db->execute('DELETE FROM app_errors'); $antes = $qtd('refunds'); $p->bancoCaiEm('/INSERT INTO refunds/');
 $r = $envia(['amount' => '12,00'] + $pdf('nota.pdf'))['corpo'];
 $ult = $db->fetch('SELECT id, receipt_file FROM refunds ORDER BY id DESC');
@@ -143,6 +143,9 @@ $antes = [$qtd('refunds'), $qtd('refund_allocations')]; $p->bancoCaiEm('/INSERT 
 vale('caiu antes do abatimento: nada fica pela metade, e a tela manda conferir', [$qtd('refunds'), $qtd('refund_allocations')] === $antes && strpos($r, 'confira a lista de reembolsos registrados') !== false);
 vale('o registro guarda o erro de verdade, não o de desfazer', strpos($db->fetch('SELECT message FROM app_errors ORDER BY id DESC LIMIT 1')['message'] ?? '', 'abatimento sem reembolso') !== false);
 $db->getConnection()->exec('DROP TRIGGER so_com_reembolso'); unlink($arq);
+// a conexão cai no meio e o erro volta: nada fica gravado, e a tela manda conferir do mesmo jeito
+$p->bancoDevolveErro(); $antes = $qtd('refunds'); $p->bancoCaiEm('/INSERT INTO refunds/'); $r = $envia(['amount' => '12,00'])['corpo'];
+vale('caiu no meio e o erro voltou: nada entra, e a tela manda conferir', $qtd('refunds') === $antes && strpos($r, 'confira a lista de reembolsos registrados antes de tentar de novo') !== false);
 
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";

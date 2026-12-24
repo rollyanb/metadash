@@ -123,10 +123,18 @@ vale('falha no meio da paginação não grava a conta pela metade', $foto() === 
 vale('e o total da conta entra do mesmo jeito', $totalDe('C1', $hoje) === 4 && $cron() === 'ok');
 vale("a falha fica registrada, sem o token nem um pedaço dele: {$r['message']}", $r['status'] === 'partial' && strpos($r['message'], 'Conta Real: recusado') !== false && strpos($r['message'], 'token') === false);
 vale('a falha de uma conta não impede a outra', $horasDe('act_2', $dia(3)) == ['A3 22' => 1]);
-foreach (['BEGIN' => '/^BEGIN/', 'no meio' => '/INTO ad_hourly_reads/', 'COMMIT' => '/^COMMIT/'] as $onde => $regra) {
-    $p->bancoCaiEm($regra); $rodada($mais); $r = $registro();
+$limpa = function (string $contas) use ($db) { foreach (['campaign_conversion_snapshots', 'ad_hourly_sales', 'ad_hourly_reads'] as $t) $db->execute("DELETE FROM $t WHERE account_id IN ($contas)"); };
+$fuso3 = function (string $fuso) use ($db) { $db->execute("REPLACE INTO system_settings (`key`, `value`) VALUES ('fuso_act_3',?)", [$fuso]); };
+$fuso3('America/Sao_Paulo');   // só aqui: a conta que cai e mais duas com a hora pedida
+$db->execute("UPDATE ad_hourly_reads SET read_at=? WHERE account_id='act_1'", ["$ontem 12:00:00"]); $antes = $foto();   // a marca é em segundos: com ela antiga, qualquer avanço aparece
+foreach (['BEGIN' => '/^BEGIN/', 'DELETE' => '/DELETE FROM ad_hourly_sales/', 'INSERT' => '/INTO ad_hourly_sales/', 'marca da leitura' => '/INTO ad_hourly_reads/', 'COMMIT' => '/^COMMIT/'] as $onde => $regra) {
+    $limpa("'act_2','act_3'"); $p->bancoCaiEm($regra); $rodada($mais); $r = $registro();
     vale("banco cai na gravação ($onde): o que havia continua", $foto() === $antes && $r['status'] === 'partial' && strpos($r['message'], 'gone away') !== false && $cron() === 'ok');
+    $t = $db->fetchAll("SELECT purchases, revenue, currency, fx_rate FROM campaign_conversion_snapshots WHERE account_id IN ('act_2','act_3') AND snapshot_date=? ORDER BY account_id", [$hoje]);
+    vale("banco cai na gravação ($onde): as duas contas seguintes gravam o total, cada uma na sua moeda, e a hora: " . json_encode($t), $horasDe('act_2', $hoje) == ['A3 8' => 2] && $horasDe('act_3', $hoje) == ['A4 13' => 1]
+        && $t == [['purchases' => 2, 'revenue' => 100, 'currency' => 'USD', 'fx_rate' => 5], ['purchases' => 1, 'revenue' => 30, 'currency' => 'BRL', 'fx_rate' => 1]]);
 }
+$fuso3('America/Manaus'); $limpa("'act_3'");
 $rodada($mais, [['conta' => 'act_1', 'codigo' => 'sem cursor']]);
 vale('a Meta anuncia outra página sem dizer qual: a parte que veio não é gravada', $foto() === $antes && $registro()['status'] === 'partial');
 $rodada(array_map(function ($x) { return ['hora' => null] + $x; }, $mais));
@@ -183,9 +191,12 @@ foreach (['evento alheio no filtro' => [$so1, 3, null], 'conta alheia no filtro'
 }
 vale('filtro de evento e de conta', $fecha(vddDados($db, $hoje, $adm, 2, null, $hoje)) === ['14h Baile Exemplo Anúncio A2 3'] && $fecha(vddDados($db, $hoje, $adm, null, 'act_2', $hoje)) === ['8h Evento Alheio Anúncio A3 2']);
 $tela = function (string $quem, string $q = '') use ($p): string { return html_entity_decode(preg_replace('/\s+/u', ' ', strip_tags(preg_replace(['/<span class="tag">Nova<\/span>/', '/<(?=[a-z\/])/i'], ['', ' <'], explode('</style>', $p->ver($quem, "vendas-do-dia.php$q")['corpo'], 2)[1] ?? ''))), ENT_QUOTES); };   // o selo depende do relógio
-$t = $tela('dona'); $c = $tela('comum'); $x = $tela('comum', '?e=3') . $tela('comum', '?c=act_2');
+$t = $tela('dona'); $c = $tela('comum');
 vale('página de quem administra', strpos($t, 'Compras por hora') !== false && strpos($t, '14h hoje Festa Exemplo + Baile Exemplo Campanha C2 · Anúncio: Anúncio A2 R$ 150,00 3 vendas') !== false && strpos($t, '1 venda deste dia ainda está sem hora.') !== false && strpos($t, 'A9') === false);
 vale('página da pessoa comum', strpos($c, '14h hoje Festa Exemplo Campanha C2 · Anúncio: Anúncio A2 R$ 150,00 3 vendas') !== false && !preg_match('/Baile|Alheio|A3|C3|Manaus|A9|sem hora/', $c));
+$x = $tela('dona', '?d=' . $dia(4));
+vale('dia passado já lido em que a Meta não informou nada: o total diz "ainda", as horas não', strpos($x, 'Ainda não coletado O painel ainda não recebeu as compras deste dia.') !== false && strpos($x, 'Melhor hora não coletado') !== false && strpos($x, 'A hora de cada compra deste dia não foi coletada.') !== false);
+$x = $tela('comum', '?e=3') . $tela('comum', '?c=act_2');
 vale('nem pelo endereço a pessoa chega ao evento ou à conta dos outros', !preg_match('/Alheio|A3|C3|Dólar/', $x) && strpos($x, 'Festa Exemplo') !== false);
 
 // ── a venda entra entre o pedido do total e o da hora: espera o total ──
@@ -225,6 +236,39 @@ $db->execute("UPDATE campaign_conversion_snapshots SET fx_rate=NULL WHERE campai
 $hora('K3', $D, 14, 1, null); vale('venda sem valor: vazio, nunca zero', $le(null, 12)['linhas'][0]['valor'] === null && $le(null, 12)['melhor'] === ['hora' => 14, 'vendas' => 1]);
 $db->execute("DELETE FROM campaign_conversion_snapshots WHERE campaign_id='K3' AND snapshot_date=?", [$O]); vale('sem o total de ontem não há com o que comparar', $le(null, 12)['ate'] === null && $le(null, 11)['ate'] !== null);
 $total('K3', $D, 0, 0, 5); $h = $le(null, 12); vale('dia lido sem venda é zero de verdade', $h['coletado'] && $h['linhas'] === [] && $h['melhor'] === null && $h['sem_hora'] === 0);
+
+// ── a leitura quando falta conta, sobra venda ou a maior parte está sem hora ──
+/** O dia fixo só com isto. Cada lado, hoje e ontem: [total, [hora => vendas]] da conta 11. $doze: [dia => vendas] da conta 12, com a hora (10h) só no dia em que foi lida; dia que não está ali fica sem linha no total. As contas lidas hoje, às 15h40. */
+$monta = function (array $hj, array $on, array $lidas = ['act_11'], array $doze = []) use ($db, $D, $O, $total, $hora, $leu, $le, $limpa): array {
+    $limpa("'act_11','act_12'");
+    foreach ([[$D, $hj], [$O, $on]] as [$dia, [$n, $horas]]) { $total('K1', $dia, $n, $n * 10); foreach ($horas as $h => $x) $hora('K1', $dia, $h, $x, $x * 10, (string)$h); }
+    foreach ($doze as $dia => $n) { $total('K3', $dia, $n, $n * 10); if ($n && ($dia === $O || in_array('act_12', $lidas, true))) $hora('K3', $dia, 10, $n, $n * 10); }
+    foreach (['act_11', 'act_12'] as $c) { $leu($c, $O, "$D 00:10:00"); if (in_array($c, $lidas, true)) $leu($c, $D, "$D 15:40:00"); }
+    $h = $le(); $h['com'] = array_filter($h['horas']);
+    return $h;
+};
+vale('conta que vendeu ontem e ainda não foi lida hoje: não compara', ($h = $monta([5, [9 => 5]], [4, [9 => 4]], ['act_11'], [$O => 10]))['ate'] === null && $h['coletado'] && $h['com'] === [9 => 5]);
+vale('lida hoje e sem venda: compara, com o zero dela', $monta([5, [9 => 5]], [4, [9 => 4]], ['act_11', 'act_12'], [$O => 10])['ate'] === ['hora' => 15, 'hoje' => 5, 'ontem' => 14]);
+// a hora só é lida em conta de evento em andamento, mas o total grava linha de toda campanha que entregou, mesmo sem venda
+foreach (['zerada hoje e ontem: compara, com os números das outras' => [[$D => 0, $O => 0], true], 'zerada hoje e sem linha ontem: também' => [[$D => 0], true], 'com 1 venda ontem: não compara' => [[$D => 0, $O => 1], false],
+    'com 1 venda hoje: não compara' => [[$D => 1, $O => 0], false], 'zerada ontem e sem linha hoje: não compara, porque o total dela pode não ter chegado' => [[$O => 0], false]] as $nome => [$doze, $compara]) {
+    $h = $monta([5, [9 => 5]], [4, [9 => 4]], ['act_11'], $doze); vale("conta sem leitura por hora, $nome", $h['ate'] === ($compara ? ['hora' => 15, 'hoje' => 5, 'ontem' => 4] : null) && $h['sem_hora'] === ($doze[$D] ?? 0));
+}
+foreach (['uma venda a mais não tira a hora cheia' => [10, [1 => 1, 9 => 2, 14 => 8], [9 => 2, 14 => 8]], 'no empate fica a hora mais cedo' => [5, [9 => 3, 14 => 3], [9 => 3]],
+    'a que não cabe é pulada, e as menores entram' => [10, [8 => 6, 12 => 5, 13 => 1, 14 => 1, 15 => 1], [8 => 6, 13 => 1, 14 => 1, 15 => 1]], 'também quando a maior de todas não cabe' => [4, [8 => 5, 12 => 1, 13 => 1, 14 => 1], [12 => 1, 13 => 1, 14 => 1]]] as $nome => [$n, $horas, $quer]) {
+    $h = $monta([$n, $horas], [0, []]); vale("horas que passam do total: $nome", $h['com'] === $quer && $h['sem_hora'] === $n - array_sum($quer) && array_sum(array_column($h['linhas'], 'vendas')) === array_sum($quer));
+}
+$h = $monta([4, [9 => 1, 14 => 1, 15 => 3]], [2, [9 => 2]]); $o = $monta([2, [9 => 2]], [4, [9 => 1, 11 => 1, 15 => 3, 20 => 1]]);   // de fora: hoje as 14h; ontem as 11h e as 20h
+vale('hora completa deixada de fora, hoje ou ontem: não compara, mesmo com todas as vendas do total já com hora', $h['sem_hora'] === 0 && $h['com'] === [9 => 1, 15 => 3] && $h['ate'] === null && $o['ate'] === null && $monta([2, [9 => 2]], [5, [9 => 1, 11 => 1, 15 => 3]])['ate'] === ['hora' => 15, 'hoje' => 2, 'ontem' => 2]);
+$h = $monta([5, [9 => 2, 14 => 3, 15 => 1]], [4, [9 => 4, 20 => 1]]);
+vale('de fora só a venda nova da hora corrente, ou de ontem mais tarde: compara, porque as horas completas estão todas', $h['com'] === [9 => 2, 14 => 3] && $h['ate'] === ['hora' => 15, 'hoje' => 5, 'ontem' => 4]);
+foreach (['14h: 5, 9h: 4, 2 sem hora' => [11, [9 => 4, 14 => 5], null], '14h: 4, 9h: 3, 2 sem hora' => [9, [9 => 3, 14 => 4], null], '14h: 5, 9h: 4, 1 sem hora, que pode empatar' => [10, [9 => 4, 14 => 5], null],
+    '14h: 5, 9h: 2, 2 sem hora' => [9, [9 => 2, 14 => 5], 14], '9h: 3, 3 sem hora' => [6, [9 => 3], null], '9h: 3, 2 sem hora' => [5, [9 => 3], 9], '9h: 1, 10 sem hora' => [11, [9 => 1], null],
+    '14h: 5, 9h: 2, 11h: 1, 2 sem hora: a terceira não entra na conta' => [10, [9 => 2, 11 => 1, 14 => 5], 14]] as $nome => [$n, $horas, $quer]) {
+    $h = $monta([$n, $horas], [0, []]); vale("melhor hora, $nome", $h['melhor'] === ($quer ? ['hora' => $quer, 'vendas' => $horas[$quer]] : null) && $h['com'] === $horas && $h['sem_hora'] === $n - array_sum($horas));
+}
+$monta([8, [9 => 4, 14 => 4]], [0, []]); $hora('K1', $D, 14, 4, 50, '14'); $h = $le(); $hora('K1', $D, 9, 4, 60, '9'); $o = $le();
+vale('melhor hora, 14h: 4, 9h: 4, nenhuma sem hora: a de maior valor', $h['sem_hora'] === 0 && $h['melhor'] === ['hora' => 14, 'vendas' => 4] && $o['melhor'] === ['hora' => 9, 'vendas' => 4]);
 
 // ── antes da primeira coleta as tabelas não existem ──
 foreach (array_keys(VENDAS_HORA_TABELAS) as $tabela) $db->getConnection()->exec("DROP TABLE $tabela");
