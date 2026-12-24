@@ -31,7 +31,7 @@ html.theme-dark .evn-tiles .evn-btn svg{color:#8aa6ff}
   .evn-side{display:block;position:sticky;top:20px}
   .evn-side .evn-btn{width:100%;padding:10px;border-radius:12px;text-align:left}
   .evn-side .evn-btn:hover{background:var(--s2)}
-  .evn-side .evn-btn.on,.evn-side .evn-btn.on:hover{background:var(--ac);color:#fff}
+  .evn-side .evn-btn.on,.evn-side .evn-btn.on:hover{background:var(--acf);color:#fff}
   .evn-pick{display:none}
 }
 </style>

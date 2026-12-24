@@ -6,9 +6,9 @@
 .st-badge{border-radius:99px}.st-funded{background:rgba(23,117,79,.12);color:var(--gn)}
 .btn-filter,.btn-clear{border-radius:12px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
 .exp-btn{border-radius:10px;min-height:36px;background:var(--sf)}
-.summary-row .summary-item:first-child{background:var(--ac);border-color:var(--ac)}
+.summary-row .summary-item:first-child{background:var(--acf);border-color:var(--acf)}
 html.theme-dark .summary-row .summary-item:first-child{background:#3f68ee;border-color:#3f68ee}
-.summary-row .summary-item:first-child .s-label{color:rgba(255,255,255,.8)}
+.summary-row .summary-item:first-child .s-label{color:rgba(255,255,255,.97)}
 .summary-row .summary-item:first-child .s-value{color:#fff !important;font-size:24px}
 .s-value{font-family:'Inter',sans-serif;font-variant-numeric:tabular-nums}
 .match-card-title{cursor:pointer;display:flex;justify-content:space-between;gap:10px}

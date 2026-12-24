@@ -241,7 +241,7 @@ function eventFinancialData($db, array $event) {
             ['Margem', $ti > 0 ? rPct($res / $ti * 100) : '—', 'Resultado ÷ entradas', 'ink'],
         ],
         'summary'=>$in ? 'O evento registra ' . rMoney($ti) . ' em entradas e ' . rMoney($to) . ' em despesas, com ' . ($res >= 0 ? 'lucro de ' : 'prejuízo de ') . rMoney(abs($res)) . '.'
-                       : 'O evento registra ' . rMoney($to) . ' em despesas e nenhuma entrada lançada. O resultado abaixo ainda considera apenas os custos.',
+                       : 'O evento registra ' . rMoney($to) . ' em despesas e nenhuma entrada lançada. O resultado ainda considera apenas os custos.',
         'glossary'=>[
             ['Entradas', 'Receitas lançadas manualmente na aba Financeiro do evento.'],
             ['Despesas', $semImp ? 'Lançamentos manuais somados ao gasto de Meta Ads, calculado automaticamente.' : 'Lançamentos manuais somados ao gasto de Meta Ads e aos impostos, calculados automaticamente.' . ($misto ? ' O imposto incide só sobre as contas pagas em real.' : '')],

@@ -2,9 +2,12 @@
 // cron/notify.php — só envia Telegram, incremental, contas selecionadas
 // */30 * * * * /usr/bin/php /home/u567594569/domains/metadash.space/public_html/cron/notify.php
 
+require_once dirname(__DIR__) . '/includes/cli_guard.php';
+exigirLinhaDeComando(__FILE__);
 ini_set('display_errors', 0);
 $base = dirname(__DIR__);
 require_once $base . '/config/database.php';
+require_once $base . '/includes/telegram.php';
 
 // ── CONFIGURAÇÃO ──────────────────────────────────────────────
 $tgToken  = TG_BOT_TOKEN; // definido em config/config.php
@@ -12,6 +15,9 @@ $tgChatId = '-1002485482569';
 
 $db    = Database::getInstance();
 $today = date('Y-m-d');
+
+// duas execuções juntas mandariam o mesmo aviso duas vezes; a trava cai sozinha quando a tarefa termina
+if ((int)($db->fetch("SELECT GET_LOCK('metadash_notify', 0) AS got")['got'] ?? 0) !== 1) exit;
 
 // ── CONTAS SELECIONADAS ───────────────────────────────────────
 try {
@@ -79,7 +85,7 @@ foreach ($current as $c) {
     if ($newP === 0 && $newL === 0) continue;
     $hasNew = true;
 
-    $line = "<b>{$c['account_name']}</b>\n";
+    $line = '<b>' . htmlspecialchars((string)$c['account_name'], ENT_NOQUOTES, 'UTF-8') . "</b>\n";
 
     if ($newP > 0) {
         $line .= "  🛒 {$newP} novas compras · R$" . number_format($newR, 2, ',', '.') . "\n";
@@ -99,51 +105,45 @@ foreach ($current as $c) {
         if ($c['cpl'] > 0) $line .= "  Custo por lead: R$" . number_format($c['cpl'], 2, ',', '.') . "\n";
     }
 
-    $lines[] = $line;
+    $lines[$aid] = $line;
 }
 
 if (!$hasNew) exit; // nada novo, não envia
 
 // ── MONTA MENSAGEM FINAL ──────────────────────────────────────
 $now = date('d/m/Y H:i');
-$msg = "📊 <b>MetaDash — Atualização {$now}</b>\n\n";
-$msg .= implode("\n", $lines);
-
-$msg .= "\n<b>━━ TOTAL DO DIA ━━</b>\n";
+$cabecalho = "📊 <b>MetaDash — Atualização {$now}</b>\n\n";
+$rodape = "<b>━━ TOTAL DO DIA ━━</b>\n";
 if ($totDayP > 0) {
     $roas = $totDayS > 0 ? round($totDayR / $totDayS, 2) : 0;
     $roi  = $totDayS > 0 ? round((($totDayR - $totDayS) / $totDayS) * 100, 1) : 0;
-    $msg .= "🛒 {$totDayP} compras · R$" . number_format($totDayR, 2, ',', '.') . "\n";
-    $msg .= "💸 Gasto: R$" . number_format($totDayS, 2, ',', '.') . "\n";
-    $msg .= "📈 ROAS: {$roas}x · ROI: {$roi}%\n";
+    $rodape .= "🛒 {$totDayP} compras · R$" . number_format($totDayR, 2, ',', '.') . "\n";
+    $rodape .= "💸 Gasto: R$" . number_format($totDayS, 2, ',', '.') . "\n";
+    $rodape .= "📈 ROAS: {$roas}x · ROI: {$roi}%\n";
 }
 if ($totDayL > 0) {
     $cplTotal = $totDayS > 0 && $totDayL > 0 ? round($totDayS / $totDayL, 2) : 0;
-    $msg .= "📋 {$totDayL} leads";
-    if ($cplTotal > 0) $msg .= " · CPL: R$" . number_format($cplTotal, 2, ',', '.');
-    $msg .= "\n";
+    $rodape .= "📋 {$totDayL} leads";
+    if ($cplTotal > 0) $rodape .= " · CPL: R$" . number_format($cplTotal, 2, ',', '.');
+    $rodape .= "\n";
 }
 
-// ── ENVIA TELEGRAM ────────────────────────────────────────────
-$ch = curl_init("https://api.telegram.org/bot{$tgToken}/sendMessage");
-curl_setopt($ch, CURLOPT_POST,           true);
-curl_setopt($ch, CURLOPT_POSTFIELDS,     http_build_query([
-    'chat_id'    => $tgChatId,
-    'text'       => $msg,
-    'parse_mode' => 'HTML',
-]));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_TIMEOUT,        10);
-curl_exec($ch);
-curl_close($ch);
-
-// ── SALVA SNAPSHOT ────────────────────────────────────────────
-foreach ($current as $c) {
-    $db->execute("
-        INSERT INTO notify_last_sent (account_id, sent_date, purchases, revenue, leads, spend)
-        VALUES (?,?,?,?,?,?)
-        ON DUPLICATE KEY UPDATE
-            purchases=VALUES(purchases), revenue=VALUES(revenue),
-            leads=VALUES(leads), spend=VALUES(spend), sent_at=NOW()
-    ", [$c['account_id'], $today, $c['purchases'], $c['revenue'], $c['leads'], $c['spend']]);
+// ── ENVIA E REGISTRA ──────────────────────────────────────────
+// só conta como avisado o que o Telegram confirmou; o resto entra no próximo aviso, já somado
+foreach (telegramMensagens($cabecalho, $lines, $rodape) as [$texto, $contas]) {
+    $erro = telegramEnviar($tgToken, $tgChatId, $texto);
+    if ($erro !== null) {
+        $db->execute("INSERT INTO sync_log (sync_type, status, message) VALUES ('telegram', 'error', ?)", ['Aviso não entregue: ' . mb_substr($erro, 0, 200)]);
+        break;
+    }
+    foreach ($current as $c) {
+        if (!in_array((string)$c['account_id'], $contas, true)) continue;
+        $db->execute("
+            INSERT INTO notify_last_sent (account_id, sent_date, purchases, revenue, leads, spend)
+            VALUES (?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE
+                purchases=VALUES(purchases), revenue=VALUES(revenue),
+                leads=VALUES(leads), spend=VALUES(spend), sent_at=NOW()
+        ", [$c['account_id'], $today, $c['purchases'], $c['revenue'], $c['leads'], $c['spend']]);
+    }
 }

@@ -9,6 +9,8 @@
 // gravamos compras quando vêm, mas a leitura confiável é de alcance/cliques.
 //
 // Sugestão de agendamento: 0 */6 * * *
+require_once dirname(__DIR__) . '/includes/cli_guard.php';
+exigirLinhaDeComando(__FILE__);
 ini_set('display_errors', 0);
 set_time_limit(0);
 date_default_timezone_set('America/Sao_Paulo');
@@ -53,5 +55,5 @@ $msg = "{$totLinhas} linha(s) de perfil em " . count($eventos) . " evento(s)"
 echo "Perfil: {$msg}\n";
 try {
     $db->execute("INSERT INTO sync_log (sync_type, status, message) VALUES ('audience', ?, ?)",
-        [$erros ? 'partial' : 'ok', $msg]);
-} catch (Exception $e) {}
+        [$erros ? ($totLinhas ? 'partial' : 'error') : 'ok', $msg]);
+} catch (Exception $e) { app_log('error', 'Perfil de público sem registro: ' . $e->getMessage()); }

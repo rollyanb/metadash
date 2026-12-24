@@ -102,30 +102,15 @@ if ($action === 'get_accounts') {
     catch (Exception $e) { error_log('creative_sync_accounts: ' . $e->getMessage()); }
 
     $accounts = $db->fetchAll("
-        SELECT c.account_id, a.account_name, c.last_synced_at, c.last_sync_status
+        SELECT c.account_id, a.account_name, c.last_synced_at, c.last_sync_status,
+               TIMESTAMPDIFF(MINUTE, c.last_synced_at, NOW()) AS minutos_sync
         FROM creative_sync_accounts c
         JOIN ad_accounts a ON a.account_id = c.account_id
         WHERE a.status IN ('ACTIVE','PAYMENT_REQUIRED')
         ORDER BY a.account_name
     ");
 
-    $threeDaysAgo = strtotime('-3 days');
-    foreach ($accounts as &$acc) {
-        if ($force || empty($acc['last_synced_at'])) {
-            $acc['needs_sync']  = true;
-            $acc['skip_reason'] = '';
-        } else {
-            $lastSync = strtotime($acc['last_synced_at']);
-            if ($lastSync < $threeDaysAgo) {
-                $acc['needs_sync']  = true;
-                $acc['skip_reason'] = '';
-            } else {
-                $acc['needs_sync']  = false;
-                $hrs = round((time() - $lastSync) / 3600, 1);
-                $acc['skip_reason'] = "sync há {$hrs}h";
-            }
-        }
-    }
+    foreach ($accounts as &$acc) list($acc['needs_sync'], $acc['skip_reason']) = precisaColetarCriativos($acc['minutos_sync'], $force);
     unset($acc);
 
     $toSync = 0;
@@ -133,31 +118,16 @@ if ($action === 'get_accounts') {
     j(['accounts'=>$accounts,'total'=>count($accounts),'to_sync'=>$toSync,'to_skip'=>count($accounts)-$toSync]);
 }
 
-// Lista os anúncios dinâmicos da conta, para buscar os assets de cada um
-if (($input['action'] ?? '') === 'list_dynamic') {
-    $eventId = (int)($input['event_id'] ?? 0);
-    if ($eventId) {
-        try {
-            $rows = $db->fetchAll("SELECT ac.ad_id,ac.account_id,ac.campaign_id FROM ad_creatives ac
-                                   JOIN event_campaigns ec ON ec.campaign_id=ac.campaign_id AND ec.event_id=?
-                                   ORDER BY ac.is_dynamic DESC,ac.spend DESC LIMIT 25", [$eventId]);
-            j(['success'=>true,'ads'=>$rows]);
-        } catch (Exception $e) { j(['success'=>false,'message'=>$e->getMessage()]); }
-    }
-    $accId = $input['account_id'] ?? '';
-    if (!$accId) j(['success'=>false,'message'=>'account_id não informado']);
+// Lista os anúncios do evento (ou da conta) em que vale buscar as peças
+if ($action === 'list_dynamic') {
+    $eventId = (int)($input['event_id'] ?? 0); $accId = (string)($input['account_id'] ?? '');
+    if (!$eventId && $accId === '') j(['success'=>false,'message'=>'account_id não informado']);
     try {
-        // Inclui os marcados como dinâmicos E os de maior gasto: a detecção por
-        // asset_feed_spec falha em alguns formatos (Advantage+ sem feed explícito),
-        // e a própria Meta responde vazio quando o anúncio não é dinâmico.
-        $rows = $db->fetchAll("SELECT ad_id FROM ad_creatives
-                               WHERE account_id = ?
-                               ORDER BY is_dynamic DESC, spend DESC
-                               LIMIT 25", [$accId]);
-        j(['success'=>true, 'ads'=>array_column($rows, 'ad_id')]);
-    } catch (Exception $e) {
-        j(['success'=>false, 'message'=>$e->getMessage()]);
-    }
+        $ads = $eventId
+            ? anunciosComPecas($db, '2000-01-01', 'a.campaign_id IN (SELECT campaign_id FROM event_campaigns WHERE event_id = ?)', [$eventId])
+            : array_column(anunciosComPecas($db, date('Y-m-d', strtotime('-10 days')), 'a.account_id = ?', [$accId]), 'ad_id');
+    } catch (Exception $e) { j(['success'=>false,'message'=>$e->getMessage()]); }
+    j(['success'=>true,'ads'=>$ads]);
 }
 
 // ── FASES DE SYNC ─────────────────────────────────────────────────────────────
@@ -185,7 +155,7 @@ if ($phase === 'ads') {
 
     $r = metaGet($url);
     if (!$r || isset($r['error'])) {
-        $msg = $r['error']['message'] ?? 'Erro ao buscar anúncios';
+        $msg = str_replace($token, '***', $r['error']['message'] ?? 'Erro ao buscar anúncios');
         j(['success'=>false,'message'=>$msg]);
     }
 
@@ -279,8 +249,8 @@ if ($phase === 'assets') {
     if (!$r || isset($r['error'])) {
         // reporta o motivo em vez de esconder como "sem dados"
         $m = $r['error']['message'] ?? ($errA ?: 'resposta inválida');
-        j(['success'=>true,'phase'=>'assets','saved'=>0,
-           'message'=>'sem assets (' . mb_substr($m, 0, 90) . ')',
+        j(['success'=>false,'phase'=>'assets','saved'=>0,
+           'message'=>'sem assets (' . mb_substr(str_replace($token, '***', $m), 0, 90) . ')',
            'periodo'=>$aIni . ' a ' . $aFim]);
     }
     if (empty($r['data'])) {

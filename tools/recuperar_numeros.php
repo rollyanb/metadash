@@ -60,8 +60,7 @@ function diasQueNaoBatem($db, array $ev): array {
                     WHERE s.snapshot_date >= ? AND s.snapshot_date < ? GROUP BY a.campaign_id, s.snapshot_date) n
                 ON n.campaign_id = c.campaign_id AND n.snapshot_date = c.snapshot_date
          WHERE c.snapshot_date >= ? AND c.snapshot_date < ? AND (c.spend > 0 OR c.purchases > 0 OR c.leads > 0)
-           AND (n.campaign_id IS NULL OR ABS(c.spend - n.gasto) > 0.05 + c.spend * 0.01 OR ABS(c.revenue - n.receita) > 0.05 + c.revenue * 0.01
-                OR c.purchases <> n.compras OR c.leads <> n.cadastros)
+           AND (n.campaign_id IS NULL OR NOT (" . DIA_BATE . "))
          ORDER BY c.campaign_id, c.snapshot_date",
         [$ev['id'], $ev['id'], $ev['date_campaign_start'], $antesDe, $ev['date_campaign_start'], $antesDe]);
 }
@@ -99,20 +98,20 @@ function recuperarAnuncios($db, array $eventos, bool $gravar, array $meta): int 
         $semanasTotal += count($semanas);
         if (!$gravar) { $todos = array_merge($todos, $dias); continue; }
 
-        $linhas = 0;
+        $linhas = $puladas = 0;
         foreach ($semanas as list($campanha, $conta, $de, $ate)) {
-            if (isset($paradas[$conta])) continue;
-            $cursor = "JANELA:{$de}|{$ate}|0|0|"; $veio = false; $faltou = [];
+            if (isset($paradas[$conta])) { $puladas++; continue; }
+            $cursor = "JANELA:{$de}|{$ate}|0|0|"; $antes = $linhas; $faltou = [];
             do {
                 $r = coletarDiasDosAnuncios($db, ['no' => $campanha, 'conta' => $conta, 'evento' => (int)$ev['id'], 'campanha' => $campanha,
                     'dias' => RECUPERAR_SEMANA, 'limite' => 200, 'espera' => 55] + $meta, $cursor);
                 $linhas += (int)($r['saved'] ?? 0);
-                if (!empty($r['success']) || !empty($r['saved'])) $veio = true;
                 if (empty($r['success'])) $faltou[$r['message']] = 1;
                 $cursor = $r['next_cursor'] ?? null;   // vem também na falha: o que não veio não impede o resto
                 usleep(200000);
             } while ($cursor);
-            $seguidas[$conta] = $veio ? 0 : ($seguidas[$conta] ?? 0) + 1;
+            $veio = $linhas > $antes;   // uma resposta sem linha nenhuma, como a dos apagados, não quer dizer que a semana veio
+            $seguidas[$conta] = $faltou && !$veio ? ($seguidas[$conta] ?? 0) + 1 : 0;
             if (!$faltou) continue;
             echo '  ' . ($veio ? 'FALTOU PARTE da' : 'FALHOU a') . " campanha {$campanha} de {$de} a {$ate}: " . implode('; ', array_keys($faltou)) . PHP_EOL;
             $falhas++;
@@ -122,7 +121,7 @@ function recuperarAnuncios($db, array $eventos, bool $gravar, array $meta): int 
             echo "  Parei a conta {$conta}" . (empty($r['parar']) ? ' depois de três semanas seguidas sem resposta' : '') . '. Rode de novo mais tarde; o que já foi refeito não é pedido outra vez.' . PHP_EOL;
         }
         $dias = diasQueNaoBatem($db, $ev);
-        echo "  gravado: {$linhas} linha(s) de anúncio por dia. " . ($dias ? 'Ainda não batem ' . count($dias) . ' dia(s) de campanha: ' . resumoDosDias($dias) : 'Tudo confere') . PHP_EOL;
+        echo '  ' . ($puladas === count($semanas) ? 'não foi pedido: a conta já tinha parado' : "gravado: {$linhas} linha(s) de anúncio por dia" . ($puladas ? " e {$puladas} semana(s) não pedida(s)" : '')) . '. ' . ($dias ? 'Ainda não batem ' . count($dias) . ' dia(s) de campanha: ' . resumoDosDias($dias) : 'Tudo confere') . PHP_EOL;
         $todos = array_merge($todos, $dias);
     }
     echo PHP_EOL . ($gravar ? 'Depois da gravação' : 'Total') . ': ' . count($todos) . ' dia(s) de campanha não batem' . ($gravar ? '' : ", {$semanasTotal} semana(s) a reler")

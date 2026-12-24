@@ -4,6 +4,8 @@
 // Diferente do sync de eventos: aqui o que importa é conversa iniciada no
 // WhatsApp/Direct, alcance, frequência, engajamento e seguidores ganhos.
 // Sugestão de agendamento: 15,45 * * * *
+require_once dirname(__DIR__) . '/includes/cli_guard.php';
+exigirLinhaDeComando(__FILE__);
 ini_set('display_errors', 0);
 set_time_limit(0);
 date_default_timezone_set('America/Sao_Paulo');

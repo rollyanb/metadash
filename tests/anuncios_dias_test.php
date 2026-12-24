@@ -16,9 +16,14 @@ $db->execute("INSERT INTO event_campaigns (event_id, campaign_id, campaign_name,
 $meta = <<<'META'
 return function ($metodo, $caminho, $q) {
     $c = is_file(__DIR__ . '/combinado.json') ? json_decode(file_get_contents(__DIR__ . '/combinado.json'), true) : [];
+    if (strpos($caminho, '/act_2/') !== false) return [200, ['data' => []]];   // segunda conta, sem anúncio no período
     if (preg_match('#/(act_1|c1)/ads$#', $caminho) && !empty($c['lista_cai'])) return [400, ['error' => ['code' => 190, 'message' => 'lista indisponível']]];
     if (preg_match('#/(act_1|c1)/ads$#', $caminho)) return [200, ['data' => array_map(function ($i) { return ['id' => "a$i", 'name' => "Anúncio $i", 'campaign_id' => 'c1', 'creative' => ['id' => "k$i"]]; }, [1, 2, 3, 4])]];
-    if (preg_match('#/a\d/insights$#', $caminho)) return [200, ['data' => []]];
+    if (preg_match('#/(a\d)/insights$#', $caminho, $a)) {   // peças: só o a1 é dinâmico
+        if (!empty($c['pecas_caem'])) return [400, ['error' => ['code' => 100, 'message' => 'peças recusadas']]];
+        return [200, ['data' => $a[1] === 'a1' && strpos(json_encode($q), 'image_asset') !== false
+            ? [['image_asset' => ['hash' => 'h1', 'name' => 'Peça 1', 'url' => 'https://exemplo/1.jpg'], 'impressions' => '10', 'clicks' => '1', 'spend' => '4']] : []]];
+    }
     if (!preg_match('#/(act_1|c1)/insights$#', $caminho) || ($q['level'] ?? '') !== 'ad') return null;
     $periodo = json_decode($q['time_range'], true);
     if (!empty($c['recusa']) && preg_match('/\b' . $c['recusa'] . '\b/', $q['fields'])) return [400, ['error' => ['code' => 100, 'message' => 'Invalid parameter']]];
@@ -107,13 +112,25 @@ $db->execute("DELETE FROM ad_creative_snapshots WHERE ad_id = 'a6'");
 $apagar(3, 0); $vencer(4); $combinar(['limite' => 80004]); $rodar();
 vale('limite de uso da conta de anúncios: tenta mais uma vez (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $emDia());
 $vencer(4); $combinar(['sem_gasto' => 1]); $rodar(); $r = $registro();
-vale('linha sem o gasto: falha em vez de gravar zero (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $r['status'] === 'error' && strpos($r['message'], 'sem gasto') !== false);
+vale('linha sem o gasto: falha em vez de gravar zero (' . $certos(40, 0) . ' de 41)', $certos(40, 0) === 41 && $r['status'] === 'error' && strpos($r['message'], 'linha sem anúncio, gasto ou data') !== false);
 $vencer(4); $combinar(['recusa' => 'reach']); $rodar();
 vale('sem alcance na resposta, o alcance gravado continua', $certos(40, 0) === 41 && (int)$db->fetch('SELECT MIN(reach) m FROM ad_creative_snapshots')['m'] === 80);
 $vencer(4); $combinar(['recusa' => 'actions']); $rodar();
 vale('sem compras na resposta, falha em vez de gravar zero', $certos(40, 0) === 41 && $registro()['status'] === 'error');
 $apagar(3, 0); $vencer(4); $combinar(['lista_cai' => 1]); $rodar(); $r = $registro();
 vale('lista de anúncios fora do ar: os números entram e a falha aparece', $certos(40, 0) === 41 && $r['status'] === 'error' && strpos($r['message'], 'lista indisponível') !== false);
+$combinar();
+
+// ── peças (imagens e vídeos): vêm depois dos números de todas as contas ──
+$db->execute("INSERT INTO ad_accounts (account_id, account_name, currency, status) VALUES ('act_2','Outra Conta','BRL','ACTIVE')");
+$db->execute("INSERT INTO event_accounts (event_id, account_id) VALUES (1,'act_2')");
+$db->execute('DELETE FROM ad_creative_assets'); $vencer(4); $p->externoCodigo($meta); $rodar();
+$pedidos = $p->pedidosExternos('/insights'); $numeros = preg_grep('#/act_[12]/insights#', $pedidos); $pecas = preg_grep('#/a\d/insights#', $pedidos);
+vale('as peças só são pedidas depois dos números das duas contas', preg_grep('#/act_1/#', $numeros) && preg_grep('#/act_2/#', $numeros) && $pecas && max(array_keys($numeros)) < min(array_keys($pecas)));
+$db->execute("DELETE FROM event_accounts WHERE account_id='act_2'"); $db->execute("DELETE FROM creative_sync_accounts WHERE account_id='act_2'");
+vale('a tarefa traz as peças dos anúncios', $db->fetchAll('SELECT ad_id, asset_id FROM ad_creative_assets') == [['ad_id' => 'a1', 'asset_id' => 'h1']]);
+$vencer(4); $combinar(['pecas_caem' => 1]); $rodar(); $r = $registro();
+vale('peças recusadas aparecem no registro, e a conta continua em dia', $r['status'] === 'partial' && strpos($r['message'], 'peças recusadas') !== false && $emDia());
 $combinar();
 
 // ── pelo botão do evento, por campanha ──

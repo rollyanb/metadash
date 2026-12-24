@@ -49,8 +49,8 @@ $users          = $db->fetchAll("SELECT id, username, role FROM users WHERE role
 .sec-label:first-child{margin-top:0}
 .tag-list{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px}
 .tag{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:600}
-.tag-meta{background:rgba(24,119,242,.12);color:#1877f2}
-.tag-tiktok{background:rgba(0,196,204,.12);color:#00c4cc}
+.tag-meta{background:rgba(24,119,242,.12);color:var(--pmeta)}
+.tag-tiktok{background:rgba(0,196,204,.12);color:var(--ptt)}
 .tag-user{background:rgba(23,128,122,.1);color:var(--ac)}
 .tag-empty{background:var(--s2);color:var(--mt)}
 

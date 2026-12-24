@@ -15,11 +15,15 @@ $db->execute("INSERT INTO event_campaigns (event_id, campaign_id, campaign_name,
 
 // 4 anúncios (o a4 foi apagado), R$ 10 por dia cada um; páginas de 10 linhas. "erros": o primeiro que servir ao pedido responde no lugar dos
 // números (apagados, de/ate = dias pedidos, segunda = só da segunda página em diante, apos = depois de tantos pedidos na rodada).
-// "sem": campo que falta nas linhas daquele anúncio.
+// "sem": campo que falta nas linhas daquele anúncio. "sem_cursor": onde (ads ou insights) a resposta anuncia outra página sem dizer qual.
+// "eco": endereços em que o erro repete dados do pedido. "mais": o que a linha do a1 traz a mais em cada dia.
 $meta = <<<'META'
 return function ($metodo, $caminho, $q) {
     $c = is_file(__DIR__ . '/combinado.json') ? json_decode(file_get_contents(__DIR__ . '/combinado.json'), true) : [];
-    if (preg_match('#/(act_1|c1)/ads$#', $caminho)) return [200, ['data' => array_map(function ($i) { return ['id' => "a$i", 'name' => "Anúncio $i", 'campaign_id' => 'c1', 'creative' => ['id' => "k$i"]]; }, [1, 2, 3])]];
+    $outra = function (string $onde, $depois = null) use ($c) { return ['next' => 'https://exemplo'] + (($c['sem_cursor'] ?? '') === $onde ? [] : ['cursors' => ['after' => $depois]]); };
+    if (!empty($c['eco']) && preg_match($c['eco'], $caminho)) return [400, ['error' => ['code' => 190, 'message' => str_repeat('x', 80) . 'token-ficticio', 'error_user_msg' => 'token-ficticio']]];
+    if (preg_match('#/(act_1|c1)/ads$#', $caminho)) return [200, ['data' => array_map(function ($i) { return ['id' => "a$i", 'name' => "Anúncio $i", 'campaign_id' => 'c1', 'creative' => ['id' => "k$i"]]; }, [1, 2, 3])]
+        + (($c['sem_cursor'] ?? '') === 'ads' ? ['paging' => $outra('ads')] : [])];
     if (!preg_match('#/(act_1|c1)/insights$#', $caminho)) return [200, ['data' => []]];
     $periodo = json_decode($q['time_range'], true); $apagados = strpos($q['filtering'] ?? '', 'DELETED') !== false; $de = (int)substr($q['after'] ?? 'p0', 1);
     $n = (int)@file_get_contents(__DIR__ . '/pedidos.txt') + 1; file_put_contents(__DIR__ . '/pedidos.txt', $n);
@@ -32,10 +36,11 @@ return function ($metodo, $caminho, $q) {
     $linhas = [];
     for ($t = strtotime($periodo['until']); $t >= strtotime($periodo['since']); $t = strtotime('-1 day', $t)) foreach ($apagados ? [4] : [1, 2, 3] as $i) {
         $l = ['ad_id' => "a$i", 'ad_name' => "Anúncio $i", 'campaign_id' => 'c1', 'date_start' => date('Y-m-d', $t), 'impressions' => '100', 'reach' => '80', 'clicks' => '5', 'spend' => '10'];
+        if ($i === 1) $l += $c['mais'][$l['date_start']] ?? [];
         unset($l[$c['sem'][$i] ?? '']); $linhas[] = $l;
     }
     $r = ['data' => array_slice($linhas, $de, 10)];
-    if (count($linhas) > $de + 10) $r['paging'] = ['cursors' => ['after' => 'p' . ($de + 10)], 'next' => 'https://exemplo'];
+    if (count($linhas) > $de + 10) $r['paging'] = $outra('insights', 'p' . ($de + 10));
     return [200, $r];
 };
 META;
@@ -55,7 +60,7 @@ $pedidos = function (string $no = 'act_1') use ($p) {   // [primeiro dia, últim
 $recomeca = function () use ($db, $dia, $combinar) {   // campanha de 35 dias, nada coletado
     foreach (['ad_creative_snapshots', 'ad_creatives', 'campaign_snapshots', 'sync_log', 'creative_sync_accounts'] as $t) $db->execute("DELETE FROM $t");
     $db->execute('UPDATE events SET date_campaign_start = ?', [$dia(34)]);
-    for ($i = 34; $i >= 0; $i--) $db->execute("INSERT INTO campaign_snapshots (campaign_id, account_id, snapshot_date, spend) VALUES ('c1','act_1',?,40)", [$dia($i)]);
+    for ($i = 34; $i >= 0; $i--) $db->execute("INSERT INTO campaign_snapshots (campaign_id, account_id, snapshot_date, spend, revenue, purchases, leads) VALUES ('c1','act_1',?,40,0,0,0)", [$dia($i)]);
     $combinar();
 };
 $passar = function (int $n) use ($db) {   // passam n dias: tudo o que está gravado fica mais velho
@@ -80,11 +85,11 @@ foreach ([1, 100] as $codigo) {
 }
 
 // ── uma linha que não dá para gravar ──
-foreach (['spend' => 'sem o gasto', 'date_start' => 'sem a data'] as $campo => $nome) {
+foreach (['spend' => 'sem o gasto', 'date_start' => 'sem a data', 'ad_id' => 'sem o anúncio'] as $campo => $nome) {
     $recomeca(); $rodar(); $combinar(['sem' => [2 => $campo]]); $certos = [];
     for ($i = 1; $i <= 3; $i++) { $passar(4); $rodar(); $certos[] = $tem('134', 4 * $i - 1, 0) === 4 * $i && !$emDia(); }
     vale("linha $nome em toda rodada: só ela fica de fora, e o que havia continua", $certos === [true, true, true] && $tem('1234', 46, 12) === 35);
-    vale("... e o registro avisa ($nome)", $registro()['status'] === 'error' && $diz('linha sem gasto ou sem data'));
+    vale("... e o registro avisa ($nome)", $registro()['status'] === 'error' && $diz('linha sem anúncio, gasto ou data'));
     $combinar(); $rodar();
     vale("... quando a linha vem certa, ela entra ($nome)", $tem('1234', 46, 0) === 47 && $emDia());
 }
@@ -94,6 +99,26 @@ foreach (['ad_creative_snapshots' => ['a2', '134'], 'ad_creatives' => ['a4', '12
     vale("o banco recusa um anúncio ($tabela): os outros entram, e o registro avisa", $tem($ficam, 38, 0) === 39 && !$emDia() && $diz('valor fora do limite'));
     $db->getConnection()->exec('DROP TRIGGER recusa'); $rodar();
     vale("... e ele entra quando o banco aceita ($tabela)", $tem('1234', 38, 0) === 39 && $emDia());
+}
+
+$recomeca(); $combinar(['sem' => [3 => 'spend']]); $rodar();
+vale('página gravada em parte não conta como falha: a conta nova recebe todas as semanas', $tem('124', 34, 0) === 35 && !$emDia());
+
+// ── a Meta anuncia outra página e não diz qual: o resto entra, mas a conta não fica em dia ──
+$recomeca(); $combinar(['sem_cursor' => 'insights']); $rodar();
+vale('outra página sem dizer qual, nos números', $diz("snapshots: a Meta anunciou outra página sem dizer qual ({$dm(34)} a {$dm(0)})") && !$emDia() && count($db->fetchAll('SELECT DISTINCT snapshot_date FROM ad_creative_snapshots')) === 35);
+$recomeca(); $combinar(['sem_cursor' => 'ads']); $rodar();
+vale('outra página sem dizer qual, na lista de anúncios', $diz('ads: a Meta anunciou outra página sem dizer qual') && !$emDia() && $tem('1234', 34, 0) === 35);
+
+// ── sem resposta: o motivo é igual em todos os pedidos, e os períodos vizinhos viram um só ──
+$arquivo = $p->pasta . '/public_html/includes/creative_coleta.php'; $codigo = file_get_contents($arquivo);
+file_put_contents($arquivo, str_replace($p->urlExterna, 'http://127.0.0.1:9', $codigo)); $recomeca(); $rodar(); file_put_contents($arquivo, $codigo);
+vale('sem resposta: um motivo só, sem os detalhes da conexão', $diz('snapshots: Graph API erro 0: sem resposta da Meta: ', "({$dm(20)} a {$dm(0)}); anúncios apagados: ") && strpos($registro()['message'], '127.0.0.1') === false);
+
+// ── texto do erro ──
+foreach (['#/ads$#' => 'ads: x', '#/act_1/insights$#' => 'Graph API erro 190: x', '#/a\d/insights$#' => 'sem assets (x'] as $onde => $trecho) {
+    $recomeca(); $combinar(['eco' => $onde]); $rodar();
+    vale("o registro não repete dados do pedido ($trecho)", $diz($trecho, '***') && strpos($registro()['message'], 'token') === false);
 }
 
 // ── conta nova: uma semana antiga falha sempre ──
@@ -110,11 +135,15 @@ vale('a segunda página falha: a primeira fica, e as outras semanas entram', $te
 // ── três falhas seguidas: para, e o que já veio são os dias novos ──
 $recomeca(); $certos = [];
 for ($i = 0; $i < 3; $i++) { if ($i) $passar(4); $combinar(['erros' => [['de' => $dia(90), 'ate' => $dia(8), 'codigo' => 1]]]); $rodar(); $certos[] = [$tem('1234', 6, 0), $emDia(), count($pedidos()), min(array_column($pedidos(), 0))]; }
-vale('três falhas seguidas: para ali, com os dias novos certos em todas as rodadas', $certos === array_fill(0, 3, [7, false, 10, $dia(20)]));   // semana certa em 4 pedidos, e as três falhas com uma nova tentativa cada
-vale('... e o registro diz o que nem foi pedido', $diz("falha simulada ({$dm(20)} a {$dm(7)})", "três falhas seguidas: nada antes de {$dm(20)} foi pedido"));
+vale('três falhas seguidas: para ali, com os dias novos certos em todas as rodadas', $certos === array_fill(0, 3, [7, false, 14, $dia(27)]));   // semana certa em 4 pedidos; depois, três normais e dois dos apagados, com uma nova tentativa cada
+vale('... e o registro diz o que nem foi pedido', $diz("falha simulada ({$dm(27)} a {$dm(7)})", "três falhas seguidas: nada antes de {$dm(27)} foi pedido"));
+$recomeca(); $combinar(['erros' => [['de' => $dia(9), 'ate' => $dia(0), 'codigo' => 1]]]); $rodar();
+vale('conta nova, e os 10 dias mais novos falham: os outros entram', $tem('1234', 34, 14) === 21 && !$emDia() && $diz("falha simulada ({$dm(13)} a {$dm(0)})"));
+$recomeca(); $combinar(['erros' => [['apagados' => false, 'codigo' => 1]]]); $rodar();
+vale('só os apagados respondem: não zeram a contagem, e para na terceira semana', count($pedidos()) === 8 && $tem('4', 13, 0) === 14 && !$emDia() && $diz("três falhas seguidas: nada antes de {$dm(20)} foi pedido"));
 
 // ── limite de uso, acesso vencido, sem permissão: para na hora ──
-foreach ([17 => 2, 80004 => 2, 190 => 1, 10 => 1, 200 => 1] as $codigo => $esperado) {   // o limite tem uma nova tentativa
+foreach ([17 => 2, 80004 => 2, 190 => 1, 102 => 1, 10 => 1, 3 => 1, 200 => 1] as $codigo => $esperado) {   // o limite tem uma nova tentativa
     $recomeca(); $rodar(); $passar(4); $combinar(['erros' => [['codigo' => $codigo]]]); $rodar();
     vale("erro $codigo: para na hora, em $esperado pedido(s)", count($pedidos()) === $esperado && !$emDia() && $tem('1234', 38, 4) === 35 && $diz("Graph API erro $codigo", "nada antes de {$dm(6)} foi pedido"));
 }
@@ -134,17 +163,77 @@ $clicar = function (int $ate = 300) use ($p, $meta) {
     return $faltou;
 };
 $desde = function () use ($pedidos) { return min(array_column($pedidos('c1'), 0)); };
+$periodos = function () use ($pedidos, $dia) {   // há quantos dias foi o último dia de cada período pedido
+    return array_map(function ($d) use ($dia) { return (int)round((strtotime($dia(0)) - strtotime($d)) / 86400); }, array_values(array_unique(array_column($pedidos('c1'), 1))));
+};
+$gasto = function (float $valor, int ...$dias) use ($db, $dia) { foreach ($dias as $n) $db->execute('UPDATE campaign_snapshots SET spend = ? WHERE snapshot_date = ?', [$valor, $dia($n)]); };   // o da campanha
 $recomeca(); $combinar(['erros' => [['de' => $dia(20), 'ate' => $dia(20), 'codigo' => 1]]]); $f = $clicar();
 vale('botão: os três dias que falham não impedem os outros, e a resposta diz quais foram', $tem('1234', 34, 0) === 32 && $f === [[$dia(20), $dia(18), false], [$dia(20), $dia(18), false]]);
-$combinar(); $f = $clicar(); vale('... e o clique seguinte volta neles', $tem('1234', 34, 0) === 35 && $f === [] && $desde() === $dia(20));
+$combinar(); $f = $clicar(); vale('... e o clique seguinte volta neles, sem reler os que já estão certos', $tem('1234', 34, 0) === 35 && $f === [] && $periodos() === [0, 3, 6, 18] && $desde() === $dia(20));
 $clicar(); vale('... depois disso, só relê os 7 dias de sempre', $desde() === $dia(7));
 $recomeca(); $combinar(['erros' => [['de' => $dia(20), 'ate' => $dia(20), 'apagados' => true, 'codigo' => 100]]]); $clicar();
 $parcial = [$tem('1234', 34, 0), $tem('123', 20, 18)]; $combinar(); $clicar();
 vale('botão: faltaram só os apagados de três dias, e o clique seguinte os traz', $parcial === [32, 3] && $tem('1234', 34, 0) === 35 && $desde() === $dia(20));
 $recomeca(); $clicar(3); $parcial = $tem('1234', 34, 0); $clicar();
 vale('botão: página fechada no meio, o clique seguinte traz o resto', $parcial === 3 && $tem('1234', 34, 0) === 35);
+$recomeca(); $certos = []; for ($i = 0; $i < 5; $i++) { $clicar(10); $certos[] = $tem('1234', 34, 0); }
+vale('... fechada no meio de todo clique: cada um continua de onde o outro parou', $certos === [15, 21, 27, 33, 35]);
+$recomeca(); $combinar(['erros' => [['apos' => 9, 'codigo' => 17]]]); $certos = []; for ($i = 0; $i < 3; $i++) { $clicar(); $certos[] = $tem('1234', 34, 0); }
+vale('... e o mesmo quando o limite de uso chega no meio de todo clique', $certos === [12, 15, 18]);
 $recomeca(); $combinar(['erros' => [['codigo' => 17]]]); $f = $clicar();
 vale('botão: limite de uso para na hora, e a resposta manda parar', $f === [[$dia(2), $dia(0), true]] && count($pedidos('c1')) === 2);
+
+// que dias o clique pula: só os que batem com a campanha e foram lidos mais de 7 dias depois
+$recomeca(); $clicar(); $gasto(100, 33); $clicar();
+vale('botão: o dia que nunca bate é pedido de novo, sem os outros', $periodos() === [0, 3, 6, 33]);
+$lido = function (int $n, string $quando) use ($db, $dia) { $db->execute("UPDATE ad_creative_snapshots SET synced_at = ? WHERE ad_id = 'a4' AND snapshot_date = ?", [$quando, $dia($n)]); };
+$lido(12, $dia(5) . ' 01:00:00'); $lido(16, $dia(8) . ' 01:00:00'); $clicar();   // 01:00 em UTC ainda é a noite do dia anterior
+vale('... e também o que teve um anúncio lido cedo demais', $periodos() === [0, 3, 6, 12, 33]);
+foreach (['spend' => 20, 'revenue' => 5, 'purchases' => 1, 'leads' => 3] as $coluna => $valor) {
+    $db->execute("UPDATE ad_creative_snapshots SET $coluna = ? WHERE ad_id = 'a1' AND snapshot_date = ?", [$valor, $dia(16)]); $clicar();
+    vale("... e o que soma mais que a campanha ($coluna)", $periodos() === [0, 3, 6, 16, 33]);
+}
+$db->execute('DELETE FROM campaign_snapshots WHERE snapshot_date = ?', [$dia(24)]); $clicar();
+vale('... e o que não tem o número da campanha para comparar', $periodos() === [0, 3, 6, 24, 33]);
+$recomeca(); $clicar(); $gasto(40.3, 15, 30); $clicar(); $antes = $desde(); $gasto(40.6, 30);
+$db->execute("UPDATE campaign_snapshots SET revenue = 100.9 WHERE snapshot_date = ?", [$dia(15)]); $db->execute("UPDATE ad_creative_snapshots SET revenue = 100 WHERE ad_id = 'a1' AND snapshot_date = ?", [$dia(15)]); $clicar();
+vale('botão: até 1% de diferença, no gasto e no faturamento, o dia bate; acima disso, não', $antes === $dia(7) && $periodos() === [0, 3, 6, 30]);
+$recomeca(); $db->execute('UPDATE events SET date_campaign_end = ?', [$dia(20)]); $clicar(); $clicar(); $db->execute('UPDATE events SET date_campaign_end = NULL');
+vale('botão: campanha encerrada e já certa, só os três últimos dias dela', $tem('1234', 34, 20) === 15 && $periodos() === [20]);
+$recomeca(); $clicar(); $db->execute("INSERT INTO ad_creatives (account_id, ad_id, campaign_id, ad_name) VALUES ('act_1','b1','c2','De outra campanha')");
+for ($i = 34; $i >= 0; $i--) $db->execute("INSERT INTO ad_creative_snapshots (ad_id, account_id, snapshot_date, spend, synced_at) VALUES ('b1','act_1',?,40,datetime('now','localtime'))", [$dia($i)]);
+$db->execute("DELETE FROM ad_creative_snapshots WHERE ad_id <> 'b1' AND snapshot_date IN (?,?)", [$dia(12), $dia(20)]); $clicar();
+vale('botão: os anúncios de outra campanha da mesma conta não escondem os dias que faltam', $tem('1234', 34, 0) === 35 && $periodos() === [0, 3, 6, 12, 20]);
+
+// de onde o clique parte: do primeiro dia que não bate, qualquer que seja o número
+$anuncio = function (string $coluna, $valor, int $n) use ($db, $dia) { $db->execute("UPDATE ad_creative_snapshots SET $coluna = ? WHERE ad_id = 'a1' AND snapshot_date = ?", [$valor, $dia($n)]); };
+$campanha = function (string $coluna, $valor, int ...$dias) use ($db, $dia) { foreach ($dias as $n) $db->execute("UPDATE campaign_snapshots SET $coluna = ? WHERE snapshot_date = ?", [$valor, $dia($n)]); };
+$gravado = function (string $coluna, int $n) use ($db, $dia) { return (float)$db->fetch("SELECT $coluna v FROM ad_creative_snapshots WHERE ad_id = 'a1' AND snapshot_date = ?", [$dia($n)])['v']; };
+foreach (['spend' => 20, 'revenue' => 5, 'purchases' => 1] as $coluna => $valor) {
+    $recomeca(); $clicar(); $anuncio($coluna, $valor, 30); $clicar(); $voltou = $periodos(); $clicar();
+    vale("botão: volta até o dia em que só isto não bate, conserta, e depois só os 7 dias de sempre ($coluna)", $voltou === [0, 3, 6, 30] && $desde() === $dia(7));
+}
+$recomeca(); $campanha('leads', 2, 30); $combinar(['mais' => [$dia(30) => ['actions' => array_map(function ($t) { return ['action_type' => $t, 'value' => '2']; }, ['lead', 'onsite_web_lead', 'offsite_conversion.fb_pixel_lead'])]]]);
+$clicar(); $anuncio('leads', 6, 30); $clicar(); $voltou = [$periodos(), $gravado('leads', 30)]; $clicar();
+vale('botão: cadastro contado três vezes há 30 dias, com o gasto certo: um clique conserta', $voltou === [[0, 3, 6, 30], 2.0] && $desde() === $dia(7) && count($pedidos('c1')) === 6);
+$recomeca(); $db->execute("UPDATE ad_accounts SET currency = 'USD'"); for ($i = 40; $i >= 0; $i--) $db->execute("INSERT INTO fx_rates (currency, rate_date, rate, source) VALUES ('USD',?,5,'api')", [$dia($i)]);
+$gasto(200, ...range(0, 34)); $campanha('purchases', 1, 30); $campanha('revenue', 500, 30); $compra = 'offsite_conversion.fb_pixel_purchase';
+$combinar(['mais' => [$dia(30) => ['actions' => [['action_type' => $compra, 'value' => '1']], 'action_values' => [['action_type' => $compra, 'value' => '100']]]]]);
+$clicar(); $anuncio('revenue', 100, 30); $clicar(); $voltou = [$periodos(), $gravado('revenue', 30), $gravado('spend', 30)]; $clicar(); $db->execute("UPDATE ad_accounts SET currency = 'BRL'");
+vale('botão: faturamento gravado em dólar há 30 dias, com o gasto em real: um clique conserta', $voltou === [[0, 3, 6, 30], 500.0, 50.0] && $desde() === $dia(7));
+$recomeca(); $clicar(); $n = [count($pedidos('c1'))]; $campanha('purchases', 1, 12, 18, 24, 30); for ($i = 0; $i < 2; $i++) { $clicar(); $n[] = count($pedidos('c1')); }
+vale('botão: cada dia isolado que nunca bate custa dois pedidos por clique, além dos seis de sempre', $n === [24, 14, 14]);
+$recomeca(); $clicar(); $db->execute('DELETE FROM ad_creative_snapshots WHERE snapshot_date = ?', [$dia(30)]); $gasto(0, 30); $clicar(); $volta = [$desde()];
+foreach (['purchases', 'leads'] as $coluna) { $campanha($coluna, 1, 30); $clicar(); $volta[] = $desde(); $campanha($coluna, 0, 30); $db->execute('DELETE FROM ad_creative_snapshots WHERE snapshot_date = ?', [$dia(30)]); }
+vale('botão: dia em que a campanha não teve gasto, compra nem cadastro não faz voltar; com um deles, faz', $volta === [$dia(7), $dia(30), $dia(30)]);
+$recomeca(); $rodar(); $anuncio('leads', 6, 30); $passar(4); $rodar();
+vale('a coleta agendada não volta por causa deles: só desde 7 dias antes da última', min(array_column($pedidos(), 0)) === $dia(11) && count($pedidos()) === 7 && $gravado('leads', 34) === 6.0);
+
+$combinar(['eco' => '#.#']);
+foreach (['ads', 'snapshots', 'assets'] as $fase) {
+    $m = $p->api('dona', 'api/sync_creatives.php', ['action' => 'sync_one', 'phase' => $fase, 'event_id' => 1, 'campaign_id' => 'c1', 'account_id' => 'act_1', 'ad_id' => 'a1'])['json']['message'] ?? '';
+    vale("botão: a mensagem não repete dados do pedido ($fase)", strpos($m, '***') !== false && strpos($m, 'token') === false);
+}
 
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";

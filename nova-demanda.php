@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/notify.php';
+require_once __DIR__ . '/includes/link.php';
 
 Auth::requireLogin();
 $db      = Database::getInstance();
@@ -37,14 +38,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['criar'])) {
 
     if ($titulo === '')                             { $msg = 'Escreva o que precisa ser feito.'; $msgTipo = 'erro'; }
     elseif (!$eventId || !in_array($eventId, $idsPermitidos, true)) { $msg = 'Escolha um evento da lista.'; $msgTipo = 'erro'; }
-    elseif ($link !== '' && !preg_match('~^https?://~i', $link))    { $msg = 'O link precisa começar com http:// ou https://'; $msgTipo = 'erro'; }
+    elseif (linkWeb($link) === null)                { $msg = 'O link precisa começar com http:// ou https://'; $msgTipo = 'erro'; }
     else {
         try {
             $db->execute(
                 "INSERT INTO event_tasks (event_id, title, category, status, priority, due_date, notes, link, created_by)
                  VALUES (?,?,?,'pendente',?,?,?,?,?)",
                 [$eventId, mb_substr($titulo, 0, 300), $categoria, $prio, $prazo ?: null,
-                 mb_substr($obs, 0, 2000), $link ?: null, $uid]
+                 mb_substr($obs, 0, 2000), linkWeb($link) ?: null, $uid]
             );
 
             // Avisa os admins no sino E no celular (push na hora)
@@ -129,10 +130,10 @@ $categorias = [
 .chips { display:flex; gap:7px; flex-wrap:wrap }
 .chip { padding:7px 13px; border-radius:20px; border:1px solid var(--bd); background:transparent;
         color:var(--mt2); font-size:13px; cursor:pointer; font-family:inherit }
-.chip.on { background:var(--ac); border-color:var(--ac); color:#fff; font-weight:600 }
+.chip.on { background:var(--acf); border-color:var(--acf); color:#fff; font-weight:600 }
 .aviso { padding:12px 15px; border-radius:11px; margin-bottom:16px; font-size:14px }
-.aviso.ok   { background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.35); color:#34d399 }
-.aviso.erro { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.35); color:#f87171 }
+.aviso.ok   { background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.35); color:var(--gn) }
+.aviso.erro { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.35); color:var(--rd) }
 .card-demanda { display:flex; align-items:flex-start; gap:11px; background:var(--sf); border:1px solid var(--bd);
                  border-radius:11px; padding:12px 14px; margin-bottom:9px }
 .check-demanda { width:21px; height:21px; border-radius:6px; border:1.5px solid var(--bd); background:transparent;
@@ -141,8 +142,8 @@ $categorias = [
 .check-demanda.feito { background:var(--gn,#34d399); border-color:var(--gn,#34d399) }
 .badge-st { font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; white-space:nowrap }
 .st-p { background:rgba(255,255,255,.07); color:var(--mt2) }
-.st-a { background:rgba(251,191,36,.12); color:#fbbf24 }
-.st-c { background:rgba(52,211,153,.12); color:#34d399 }
+.st-a { background:rgba(251,191,36,.12); color:var(--yw) }
+.st-c { background:rgba(52,211,153,.12); color:var(--gn) }
 @media(min-width:760px){ .duas { display:grid; grid-template-columns:1fr 1fr; gap:14px } }
 </style>
 </head>
@@ -242,11 +243,11 @@ $categorias = [
       <a href="?aba=pendentes" style="padding:8px 15px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;
          border:1px solid <?= $aba==='pendentes'?'var(--ac)':'var(--bd)' ?>;
          background:<?= $aba==='pendentes'?'var(--ac)':'transparent' ?>;color:<?= $aba==='pendentes'?'#fff':'var(--mt2)' ?>">
-         ⏳ Pendentes <span style="opacity:.8"><?= count($pendentes) ?></span></a>
+         ⏳ Pendentes <span style="font-weight:400"><?= count($pendentes) ?></span></a>
       <a href="?aba=feitas" style="padding:8px 15px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;
          border:1px solid <?= $aba==='feitas'?'var(--ac)':'var(--bd)' ?>;
          background:<?= $aba==='feitas'?'var(--ac)':'transparent' ?>;color:<?= $aba==='feitas'?'#fff':'var(--mt2)' ?>">
-         ✓ Feitas <span style="opacity:.8"><?= count($feitas) ?></span></a>
+         ✓ Feitas <span style="font-weight:400"><?= count($feitas) ?></span></a>
     </div>
 
     <?php if (!$lista): ?>
@@ -269,7 +270,7 @@ $categorias = [
               : ($dias > 0 ? " · em {$dias}d" : ' · ' . abs($dias) . 'd atrasada'))));
       }
     ?>
-    <div class="card-demanda" style="border-left:3px solid <?= $feita ? 'var(--gn,#34d399)' : ($atrasada ? '#f87171' : ($d['priority']==='alta' ? '#fbbf24' : 'var(--bd)')) ?>">
+    <div class="card-demanda" style="border-left:3px solid <?= $feita ? 'var(--gn,#34d399)' : ($atrasada ? 'var(--rd)' : ($d['priority']==='alta' ? 'var(--yw)' : 'var(--bd)')) ?>">
       <form method="POST" style="margin:0;flex:0 0 auto"><?= Auth::csrfField() ?>
         <button type="submit" name="alternar" value="<?= $d['id'] ?>" class="check-demanda <?= $feita ? 'feito' : '' ?>"
                 title="<?= $feita ? 'Reabrir' : 'Marcar como feita' ?>"><?= $feita ? '✓' : '' ?></button>
@@ -280,9 +281,9 @@ $categorias = [
         </div>
         <div style="font-size:11.5px;color:var(--mt);margin-top:3px;display:flex;gap:9px;flex-wrap:wrap;align-items:center">
           <span>🎪 <?= htmlspecialchars($d['evento']) ?></span>
-          <?php if ($prazoTxt): ?><span style="color:<?= $atrasada ? '#f87171' : 'var(--mt)' ?>;font-weight:<?= $atrasada ? '600' : '400' ?>">📅 <?= $prazoTxt ?></span><?php endif; ?>
-          <?php if ($d['priority'] === 'alta' && !$feita): ?><span style="color:#fbbf24">🔴 alta</span><?php endif; ?>
-          <?php if ($d['link']): ?><a href="<?= htmlspecialchars($d['link']) ?>" target="_blank" style="color:var(--ac);text-decoration:none">🔗 abrir link</a><?php endif; ?>
+          <?php if ($prazoTxt): ?><span style="color:<?= $atrasada ? 'var(--rd)' : 'var(--mt)' ?>;font-weight:<?= $atrasada ? '600' : '400' ?>">📅 <?= $prazoTxt ?></span><?php endif; ?>
+          <?php if ($d['priority'] === 'alta' && !$feita): ?><span style="color:var(--yw)">🔴 alta</span><?php endif; ?>
+          <?php if (linkWeb($d['link'])): ?><a href="<?= htmlspecialchars(linkWeb($d['link'])) ?>" target="_blank" style="color:var(--ac);text-decoration:none">🔗 abrir link</a><?php endif; ?>
           <?php if ($feita && $d['done_at']): ?><span style="color:var(--gn,#34d399)">✓ <?= date('d/m', strtotime($d['done_at'])) ?></span><?php endif; ?>
         </div>
         <?php if (!empty($d['notes'])): ?>

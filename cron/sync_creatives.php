@@ -111,10 +111,11 @@ if ($action === 'cli_runner') {
         $msg = 'Falha ao listar contas: ' . ($list['message'] ?? $list['error'] ?? 'resposta inválida');
         registrarColeta($db, 'error', $msg, 0); fwrite(STDERR, $msg . PHP_EOL); exit(1);
     }
-    $erros = []; $synced = 0; $linhas = 0;
+    // 1º os números de todas as contas; as peças são complemento e não podem gastar o limite da Meta antes deles
+    $erros = []; $feitas = []; $linhas = 0;
     foreach ($list['accounts'] as $account) {
         if (empty($account['needs_sync'])) continue;
-        $accountId = (string)$account['account_id'];
+        $accountId = (string)$account['account_id']; $nome = $account['account_name'] ?: $accountId;
         $falhas = [];
         foreach (['ads','snapshots'] as $phaseName) {   // os números não dependem da lista de anúncios: uma falha nela não os impede
             $cursor = null; $faltou = [];
@@ -128,21 +129,32 @@ if ($action === 'cli_runner') {
             if ($faltou) $falhas[] = "{$phaseName}: " . faltaPorExtenso($faltou);
         }
         if (!$falhas) {
-            $dynamic = $runPhase(['action'=>'list_dynamic','account_id'=>$accountId]);
-            foreach (($dynamic['ads'] ?? []) as $adId) {
-                foreach (['image_asset','video_asset'] as $breakdown) {
-                    $runPhase(['action'=>'sync_one','phase'=>'assets','account_id'=>$accountId,'ad_id'=>$adId,'breakdown'=>$breakdown]);
-                }
-            }
             $done = $runPhase(['action'=>'sync_one','phase'=>'done','account_id'=>$accountId]);   // só depois de tudo dar certo
             if (empty($done['success'])) $falhas[] = 'data da coleta não gravada: ' . ($done['message'] ?? 'erro');
         }
-        if ($falhas) { $erros[] = ($account['account_name'] ?: $accountId) . ' (' . implode('; ', $falhas) . ')'; fwrite(STDERR, end($erros) . PHP_EOL); continue; }
-        fwrite(STDOUT, "{$accountId}: sincronizada" . PHP_EOL); $synced++;
+        if ($falhas) { $erros[] = "{$nome} (" . implode('; ', $falhas) . ')'; fwrite(STDERR, end($erros) . PHP_EOL); }
+        else { $feitas[$accountId] = $nome; fwrite(STDOUT, "{$nome}: sincronizada" . PHP_EOL); }
     }
-    $resumo = "{$synced} conta(s) sincronizada(s), " . count($erros) . " com erro; {$linhas} linha(s) de anúncio por dia";
-    if ($synced || $erros) registrarColeta($db, $erros ? ($synced ? 'partial' : 'error') : 'success', $resumo . ($erros ? ' · ' . implode(' | ', array_slice($erros, 0, 5)) : ''), $synced);
-    fwrite(STDOUT, "Concluído: {$resumo}." . PHP_EOL);
+    $resumo = count($feitas) . ' conta(s) sincronizada(s), ' . count($erros) . " com erro; {$linhas} linha(s) de anúncio por dia";
+    if ($feitas || $erros) registrarColeta($db, $erros ? ($feitas ? 'partial' : 'error') : 'success', $resumo . ($erros ? ' · ' . implode(' | ', array_slice($erros, 0, 5)) : ''), count($feitas));
+
+    // 2º as peças (imagens e vídeos) dos anúncios
+    $comPecas = 0; $recusas = [];
+    foreach ($feitas as $accountId => $nome) {
+        $lista = $runPhase(['action'=>'list_dynamic','account_id'=>$accountId]);
+        if (empty($lista['success'])) $recusas[] = "{$nome}: " . ($lista['message'] ?? 'erro');
+        foreach (($lista['ads'] ?? []) as $adId) {
+            $gravadas = 0;
+            foreach (['image_asset','video_asset'] as $breakdown) {
+                $pecas = $runPhase(['action'=>'sync_one','phase'=>'assets','account_id'=>$accountId,'ad_id'=>$adId,'breakdown'=>$breakdown]);
+                if (empty($pecas['success'])) $recusas[] = "anúncio {$adId}: " . ($pecas['message'] ?? 'erro');
+                $gravadas += (int)($pecas['saved'] ?? 0);
+            }
+            if ($gravadas) $comPecas++;
+        }
+    }
+    if ($recusas) registrarColeta($db, 'partial', "Peças: {$comPecas} anúncio(s) com peças, " . count($recusas) . ' pedido(s) sem resposta. Primeiro motivo: ' . $recusas[0], count($feitas));
+    fwrite(STDOUT, "Concluído: {$resumo}; {$comPecas} anúncio(s) com peças, " . count($recusas) . ' pedido(s) de peças sem resposta.' . PHP_EOL);
     exit($erros ? 1 : 0);
 }
 
@@ -157,7 +169,8 @@ if ($action === 'get_accounts') {
     catch (Exception $e) { error_log('creative_sync_accounts: ' . $e->getMessage()); }
 
     $accounts = $db->fetchAll("
-        SELECT c.account_id, a.account_name, c.last_synced_at, c.last_sync_status
+        SELECT c.account_id, a.account_name, c.last_synced_at, c.last_sync_status,
+               TIMESTAMPDIFF(MINUTE, c.last_synced_at, NOW()) AS minutos_sync
         FROM creative_sync_accounts c
         JOIN ad_accounts a ON a.account_id = c.account_id
         WHERE a.status IN ('ACTIVE','PAYMENT_REQUIRED')
@@ -165,23 +178,7 @@ if ($action === 'get_accounts') {
     ");
     $accounts = array_values(array_filter($accounts, function ($c) use ($deEventos) { return in_array($c['account_id'], $deEventos, true); }));
 
-    $threeDaysAgo = strtotime('-3 days');
-    foreach ($accounts as &$acc) {
-        if ($force || empty($acc['last_synced_at'])) {
-            $acc['needs_sync']  = true;
-            $acc['skip_reason'] = '';
-        } else {
-            $lastSync = strtotime($acc['last_synced_at']);
-            if ($lastSync < $threeDaysAgo) {
-                $acc['needs_sync']  = true;
-                $acc['skip_reason'] = '';
-            } else {
-                $acc['needs_sync']  = false;
-                $hrs = round((time() - $lastSync) / 3600, 1);
-                $acc['skip_reason'] = "sync há {$hrs}h";
-            }
-        }
-    }
+    foreach ($accounts as &$acc) list($acc['needs_sync'], $acc['skip_reason']) = precisaColetarCriativos($acc['minutos_sync'], $force);
     unset($acc);
 
     $toSync = 0;
@@ -189,22 +186,13 @@ if ($action === 'get_accounts') {
     j(['accounts'=>$accounts,'total'=>count($accounts),'to_sync'=>$toSync,'to_skip'=>count($accounts)-$toSync]);
 }
 
-// Lista os anúncios dinâmicos da conta, para buscar os assets de cada um
-if (($input['action'] ?? '') === 'list_dynamic') {
-    $accId = $input['account_id'] ?? '';
-    if (!$accId) j(['success'=>false,'message'=>'account_id não informado']);
-    try {
-        // Inclui os marcados como dinâmicos E os de maior gasto: a detecção por
-        // asset_feed_spec falha em alguns formatos (Advantage+ sem feed explícito),
-        // e a própria Meta responde vazio quando o anúncio não é dinâmico.
-        $rows = $db->fetchAll("SELECT ad_id FROM ad_creatives
-                               WHERE account_id = ?
-                               ORDER BY is_dynamic DESC, spend DESC
-                               LIMIT 25", [$accId]);
-        j(['success'=>true, 'ads'=>array_column($rows, 'ad_id')]);
-    } catch (Exception $e) {
-        j(['success'=>false, 'message'=>$e->getMessage()]);
-    }
+// Lista os anúncios da conta em que vale buscar as peças
+if ($action === 'list_dynamic') {
+    $accId = (string)($input['account_id'] ?? '');
+    if ($accId === '') j(['success'=>false,'message'=>'account_id não informado']);
+    try { $ads = array_column(anunciosComPecas($db, date('Y-m-d', strtotime('-10 days')), 'a.account_id = ?', [$accId]), 'ad_id'); }
+    catch (Exception $e) { j(['success'=>false,'message'=>$e->getMessage()]); }
+    j(['success'=>true,'ads'=>$ads]);   // fora do try: na tarefa, j() devolve o resultado por exceção
 }
 
 // ── FASES DE SYNC ─────────────────────────────────────────────────────────────
@@ -225,7 +213,7 @@ if ($phase === 'ads') {
 
     $r = metaGet($url);
     if (!$r || isset($r['error'])) {
-        $msg = $r['error']['message'] ?? 'Erro ao buscar anúncios';
+        $msg = str_replace($token, '***', $r['error']['message'] ?? 'Erro ao buscar anúncios');
         j(['success'=>false,'message'=>$msg]);
     }
 
@@ -315,8 +303,8 @@ if ($phase === 'assets') {
     if (!$r || isset($r['error'])) {
         // reporta o motivo em vez de esconder como "sem dados"
         $m = $r['error']['message'] ?? ($errA ?: 'resposta inválida');
-        j(['success'=>true,'phase'=>'assets','saved'=>0,
-           'message'=>'sem assets (' . mb_substr($m, 0, 90) . ')',
+        j(['success'=>false,'phase'=>'assets','saved'=>0,
+           'message'=>'sem assets (' . mb_substr(str_replace($token, '***', $m), 0, 90) . ')',
            'periodo'=>$aIni . ' a ' . $aFim]);
     }
     if (empty($r['data'])) {

@@ -4,12 +4,13 @@
 // transactions.php; aqui só se monta e se desenha.
 require_once __DIR__ . '/event_report.php';
 require_once __DIR__ . '/event_report_html.php';
+require_once __DIR__ . '/cartao.php';
 
-// Legenda própria: aqui nada é "resultado", então não há verde nem vermelho.
+// Legenda própria: aqui nada é "resultado", então não há verde; vermelho é só o aviso de relatório incompleto.
 const BILLING_COLOR_LEGEND = [
-    ['ink',    'Grafite',  'Valores: cobranças, créditos (sinal +) e estornos (sinal -)'],
-    ['accent', 'Azul',     'Valor a cobrar do cliente (fatia do evento) e títulos'],
-    ['gold',   'Dourado',  'Acabamento; não indica resultado'],
+    ['accent', 'Azul',     'Valor a cobrar do cliente, que é a fatia do evento'],
+    ['ink',    'Preto',    'Os outros valores, com sinal + nos créditos e - nos estornos'],
+    ['alert',  'Vermelho', 'Aviso de relatório incompleto'],
 ];
 
 /**
@@ -86,7 +87,7 @@ function billingReportData(array $x) {
         'contas'    => $accounts,
         'sums'      => [$sm, $si, $st],
         'cards4'    => [$total, $count, $funded, $refund],
-        'colorLegend' => BILLING_COLOR_LEGEND,
+        'colorLegend' => array_slice(BILLING_COLOR_LEGEND, 0, $x['truncado'] ? 3 : 2),
         'glossary'  => $glossario,
     ];
 }
@@ -172,35 +173,32 @@ const BILLING_TRUNCADO = 'Relatório possivelmente incompleto: o período atingi
 function renderBillingReportPdf(array $d) {
     require_once __DIR__ . '/event_report_pdf.php';
     $pdf = new ReportPdf($d);
-    $pdf->cover();
-    $pdf->newPage();
-    $pdf->section('Resumo', 'Total cobrado é a soma das cobranças. Créditos e estornos ficam fora dele.', 45);
-    if ($d['truncado']) $pdf->note(BILLING_TRUNCADO, 'gold');
+    $h = $d['headline'];
+    $pdf->cover($h[0][1], [$h[0][0], $h[0][2]], array_slice($h, 1));
+    $pdf->section('Resumo', 'Total cobrado é a soma das cobranças. Créditos e estornos ficam fora dele.');
+    if ($d['truncado']) $pdf->note(BILLING_TRUNCADO, 'alert');
     $pdf->note($d['summary']);
-    $pdf->cards($d['cards4'], 4, 27);
+    if ($d['cards4'] !== $h) $pdf->cards($d['cards4']);       // sem filtro de evento são os mesmos números da faixa azul
     foreach (billingTables($d) as $b) {
-        $pdf->section($b[0], $b[1], max(24, 10 + min(count($b[3]), 8) * 7.8));
-        if (!$b[3]) { $pdf->note('Nenhuma cobrança no período com estes filtros.', 'gold'); continue; }
+        $pdf->section($b[0], $b[1]);
+        if (!$b[3]) { $pdf->note('Nenhuma cobrança no período com estes filtros.'); continue; }
         $pdf->table($b[2], $b[3]);
     }
     if ($d['obs'] !== '') {
-        $pdf->section('Observações gerais', 'Anotações incluídas por quem gerou o relatório.', 20);
-        foreach (preg_split('/\R+/u', $d['obs']) as $p) if (trim($p) !== '') $pdf->note($p, 'gold');
+        $pdf->section('Observações gerais', 'Anotações incluídas por quem gerou o relatório.');
+        foreach (preg_split('/\R+/u', $d['obs']) as $p) if (trim($p) !== '') $pdf->note($p);
     }
-    $pdf->legend($d['glossary']);
+    $pdf->legend($d['glossary'], 'Azul: valor a cobrar do cliente, que é a fatia do evento. Preto: os outros valores, com sinal + nos créditos e - nos estornos.' . ($d['truncado'] ? ' Vermelho: aviso de relatório incompleto.' : ''));
     return $pdf->Output('S');
 }
 
 function renderBillingReportHtml(array $d, $pdfUrl = null, $htmlUrl = null) {
-    $n = 0;
-    $b = rhSection(++$n, 'Resumo', 'Total cobrado é a soma das cobranças. Créditos e estornos ficam fora dele.',
-        ($d['truncado'] ? '<div class="note">' . h(BILLING_TRUNCADO) . '</div>' : '') . '<div class="note">' . h($d['summary']) . '</div>' . rhCards($d['cards4']));
-    foreach (billingTables($d) as $t) {
-        $body = $t[3] ? rhTable(array_column($t[2], 0), $t[3]) : '<div class="note">Nenhuma cobrança no período com estes filtros.</div>';
-        $b .= rhSection(++$n, $t[0], $t[1], $body);
-    }
-    if ($d['obs'] !== '') $b .= rhSection(++$n, 'Observações gerais', 'Anotações incluídas por quem gerou o relatório.', '<div class="panel">' . nl2br(h($d['obs'])) . '</div>');
-    return rhPage($d, $b, $pdfUrl, $htmlUrl);
+    $h = $d['headline'];
+    $b = rhSection('Resumo', 'Total cobrado é a soma das cobranças. Créditos e estornos ficam fora dele.',
+        ($d['truncado'] ? rhNota(BILLING_TRUNCADO, true) : '') . rhNota($d['summary']) . ($d['cards4'] !== $h ? rhCards($d['cards4']) : ''));   // sem filtro de evento são os mesmos números da faixa
+    foreach (billingTables($d) as $t) $b .= rhSection($t[0], $t[1], $t[3] ? rhTable(array_column($t[2], 0), $t[3]) : rhNota('Nenhuma cobrança no período com estes filtros.'));
+    if ($d['obs'] !== '') $b .= rhSection('Observações gerais', 'Anotações incluídas por quem gerou o relatório.', '<div class="note">' . nl2br(h($d['obs'])) . '</div>');
+    return rhPage($d, [$h[0][1], [$h[0][0], $h[0][2]], array_slice($h, 1)], $b, $pdfUrl, $htmlUrl);
 }
 
 /** ?formato=pdf abre o PDF; formato=html baixa o .html; sem formato mostra na tela. */

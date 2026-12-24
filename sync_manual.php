@@ -26,7 +26,7 @@ $hasToken = $api->hasToken();
 .warn-box{background:rgba(245,166,35,.08);border:1px solid rgba(245,166,35,.25);border-radius:10px;padding:13px 16px;font-size:13px;color:var(--yw);margin-bottom:18px}
 
 /* BTN ALL */
-.btn-all{width:100%;padding:14px;background:var(--ac);color:#fff;border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:20px;transition:opacity .15s;display:flex;align-items:center;justify-content:center;gap:10px}
+.btn-all{width:100%;padding:14px;background:var(--acf);color:#fff;border:none;border-radius:10px;font-family:'Inter',sans-serif;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:20px;transition:opacity .15s;display:flex;align-items:center;justify-content:center;gap:10px}
 .btn-all:hover{opacity:.88}
 .btn-all:disabled{opacity:.45;cursor:not-allowed}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -54,7 +54,7 @@ $hasToken = $api->hasToken();
 .btn-sync:hover{border-color:var(--ac);color:var(--tx)}
 .btn-sync.blue{background:rgba(23,128,122,.1);border-color:rgba(23,128,122,.3);color:var(--ac)}
 .btn-sync.green{background:rgba(62,207,142,.1);border-color:rgba(62,207,142,.3);color:var(--gn)}
-.btn-sync.purple{background:rgba(232,114,90,.1);border-color:rgba(232,114,90,.3);color:#e8725a}
+.btn-sync.purple{background:rgba(232,114,90,.1);border-color:rgba(232,114,90,.3);color:var(--cot)}
 .btn-sync:disabled{opacity:.45;cursor:not-allowed}
 
 /* LOG */
@@ -186,7 +186,7 @@ async function syncAll(){
   log(allOk?'=== Sincronização completa finalizada ===':'=== Sincronização finalizada com falhas; confira as etapas acima ===',allOk?'ok':'err');
   setTimeout(function(){icon.textContent='🚀';},3000);
 }
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 </script>
 </body>
 </html>

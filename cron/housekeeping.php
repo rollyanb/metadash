@@ -5,6 +5,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Acesso negado'); }
 ini_set('display_errors', 0);
 date_default_timezone_set('America/Sao_Paulo');
 require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/includes/logger.php';
 $db = Database::getInstance();
 
 $jobs = [
@@ -12,7 +13,7 @@ $jobs = [
     "DELETE FROM cron_log        WHERE ran_at     < NOW() - INTERVAL 30 DAY",
     "DELETE FROM app_errors      WHERE created_at < NOW() - INTERVAL 60 DAY",
     "DELETE FROM login_attempts  WHERE last_try   < NOW() - INTERVAL 1 DAY",
-    "DELETE FROM remember_tokens WHERE expires_at < NOW()",
+    "DELETE FROM remember_tokens WHERE expires_at < '" . date('Y-m-d H:i:s') . "'",   // prazo gravado pelo PHP
     "DELETE FROM notifications   WHERE created_at < NOW() - INTERVAL 90 DAY",
     "DELETE FROM access_log      WHERE created_at < NOW() - INTERVAL 180 DAY",
 ];

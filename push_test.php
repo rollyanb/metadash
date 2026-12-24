@@ -118,29 +118,18 @@ try {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Teste Push — MetaDash</title>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root { --accent:#2f5bea; --accent2:#a78bfa; --green:#34d399; --red:#f87171; --yellow:#fbbf24; }
-body { font-family:'DM Sans',sans-serif; background:var(--bg,#07070f); color:var(--tx,#ededf5); min-height:100vh; display:flex; }
-.sidebar { width:240px; min-height:100vh; background:var(--sf,#0f0f1a); border-right:1px solid var(--bd,rgba(255,255,255,.07)); display:flex; flex-direction:column; padding:24px 16px; position:fixed; top:0; left:0; bottom:0; }
-.logo { display:flex; align-items:center; gap:10px; padding:8px 12px 28px; border-bottom:1px solid var(--bd,rgba(255,255,255,.07)); margin-bottom:20px; }
-.logo-icon { width:36px; height:36px; background:linear-gradient(135deg,var(--accent),var(--accent2)); border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:16px; }
-.logo-text { font-family:'Syne',sans-serif; font-weight:800; font-size:16px; }
-.logo-text span { color:var(--accent); }
-.nav-label { font-size:10px; text-transform:uppercase; letter-spacing:1.5px; color:var(--mt,#5c5c78); padding:0 12px; margin-bottom:8px; margin-top:16px; }
-.nav-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; color:var(--mt2,#8888a0); text-decoration:none; font-size:14px; font-weight:500; transition:all .15s; margin-bottom:2px; }
-.nav-item:hover,.nav-item.active { background:rgba(23,128,122,.12); color:var(--tx,#ededf5); }
-.sidebar-footer { margin-top:auto; padding-top:20px; border-top:1px solid var(--bd,rgba(255,255,255,.07)); }
-.logout-link { display:block; text-align:center; color:var(--mt,#5c5c78); font-size:12px; text-decoration:none; padding:6px; }
+body { font-family:'Inter',sans-serif; background:var(--bg,#07070f); color:var(--tx,#ededf5); min-height:100vh; display:flex; }
 .main { margin-left:240px; flex:1; padding:32px; }
 
-.page-title { font-family:'Syne',sans-serif; font-size:26px; font-weight:800; margin-bottom:6px; }
+.page-title { font-family:'Inter',sans-serif; font-size:26px; font-weight:800; margin-bottom:6px; }
 .page-subtitle { color:var(--mt2,#8888a0); font-size:14px; margin-bottom:28px; }
 
 .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:24px; }
 .card { background:var(--sf,#0f0f1a); border:1px solid var(--bd,rgba(255,255,255,.07)); border-radius:16px; padding:24px; }
-.card-title { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+.card-title { font-family:'Inter',sans-serif; font-size:14px; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
 
 /* Form */
 label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--mt2,#8888a0); margin-bottom:6px; margin-top:14px; }
@@ -149,7 +138,7 @@ input[type="text"], textarea, select {
   width:100%; padding:10px 14px;
   background:var(--s2,#161625); border:1px solid var(--bd,rgba(255,255,255,.07));
   border-radius:8px; color:var(--tx,#ededf5);
-  font-family:'DM Sans',sans-serif; font-size:14px; outline:none;
+  font-family:'Inter',sans-serif; font-size:14px; outline:none;
   transition:border-color .15s;
 }
 input[type="text"]:focus, textarea:focus, select:focus { border-color:var(--accent); }
@@ -157,9 +146,9 @@ textarea { resize:vertical; min-height:80px; }
 
 .btn-send {
   margin-top:20px; width:100%; padding:13px;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  background:var(--acf,var(--accent));
   border:none; border-radius:10px; color:#fff;
-  font-family:'Syne',sans-serif; font-weight:700; font-size:15px;
+  font-family:'Inter',sans-serif; font-weight:700; font-size:15px;
   cursor:pointer; transition:opacity .2s;
 }
 .btn-send:hover { opacity:.88; }
@@ -183,13 +172,12 @@ textarea { resize:vertical; min-height:80px; }
 
 /* History table */
 table { width:100%; border-collapse:collapse; font-size:12px; }
-thead th { padding:8px 12px; text-align:left; color:var(--mt2,#8888a0); font-size:10px; text-transform:uppercase; letter-spacing:.8px; background:rgba(0,0,0,.2); border-bottom:1px solid var(--bd,rgba(255,255,255,.07)); }
+thead th { padding:8px 12px; text-align:left; color:var(--mt2,#8888a0); font-size:10px; text-transform:uppercase; letter-spacing:.8px; background:var(--s2); border-bottom:1px solid var(--bd,rgba(255,255,255,.07)); }
 tbody td { padding:9px 12px; border-bottom:1px solid var(--bd,rgba(255,255,255,.04)); }
 tbody tr:last-child td { border-bottom:none; }
 tbody tr:hover td { background:rgba(255,255,255,.02); }
 
 @media(max-width:768px) {
-  .sidebar { display:none; }
   .main { margin-left:0; padding:16px; }
   .grid { grid-template-columns:1fr; }
 }
@@ -315,7 +303,7 @@ tbody tr:hover td { background:rgba(255,255,255,.02); }
           <?php endfor; ?>
         </select>
       </div>
-      <button type="submit" style="padding:10px 20px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:8px;color:#fff;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap">
+      <button type="submit" style="padding:10px 20px;background:var(--acf,var(--accent));border:none;border-radius:8px;color:#fff;font-family:'Inter',sans-serif;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap">
         💾 Salvar horário
       </button>
     </form>

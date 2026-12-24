@@ -19,13 +19,13 @@ function pwaHead(): void { ?>
   html .mob-topbar { padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top)); }
   html body .main { padding-top: calc(70px + env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 }
-.md-instalar { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 130; max-width: 440px; margin: 0 auto;
+.md-instalar { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 95; max-width: 440px; margin: 0 auto;
   background: var(--sf); color: var(--tx); border: 1px solid var(--bd2); border-radius: 14px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(15,23,42,.18); font-size: 13px; }
 .md-instalar b { display: block; font-size: 14px; margin-bottom: 6px; }
 .md-instalar p { margin: 0 0 4px; }
 .md-instalar div { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .md-instalar button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--bd2); background: transparent; color: var(--tx); font: inherit; cursor: pointer; }
-.md-instalar button.ok { background: var(--ac); border-color: var(--ac); color: #fff; font-weight: 600; }
+.md-instalar button.ok { background: var(--acf, var(--ac)); border-color: var(--acf, var(--ac)); color: #fff; font-weight: 600; }
 </style>
 <script>
 // Cor da barra do aparelho segue o tema escolhido no app

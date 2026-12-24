@@ -10,6 +10,7 @@ class BancoPublico {
         $this->p = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
         $this->p->exec('CREATE TABLE event_audience (event_id INT, tipo TEXT, valor TEXT CHECK (valor <> \'quebra\'), impressions INT, reach INT, clicks INT, spend REAL, purchases INT, leads INT)');
         $this->p->exec("INSERT INTO event_audience (event_id, tipo, valor) VALUES (1,'v:age','anterior'), (2,'age','outro evento')");
+        $this->p->exec("CREATE TRIGGER desfaz BEFORE INSERT ON event_audience WHEN NEW.valor = 'queda' BEGIN SELECT RAISE(ROLLBACK, 'motivo de verdade'); END");   // o próprio banco encerra a transação
     }
     public function getConnection() { return $this->p; }
     public function fetch($s, $a = []) { return $this->execute($s, $a)->fetch() ?: null; }
@@ -48,6 +49,9 @@ $ruim = $a; $ruim['region']['quebra'] = $a['age']['18-24'];
 $erro = false;
 try { publicoGravar($b, 1, $ruim); } catch (RuntimeException $e) { $erro = true; }
 vale('falha ao gravar mantém o anterior', $erro && $b->valores() === ['anterior', 'outro evento']);
+$outro = new BancoPublico; $ruim = $a; $ruim['region']['queda'] = $a['age']['18-24']; $erro = '';
+try { publicoGravar($outro, 1, $ruim); } catch (Throwable $e) { $erro = $e->getMessage(); }
+vale("quando o próprio banco desfaz a gravação, o motivo que aparece é o dele ($erro)", strpos($erro, 'motivo de verdade') !== false && $outro->valores() === ['anterior', 'outro evento']);
 
 $n = publicoGravar($b, 1, $a);
 vale('com tudo certo, substitui só o evento', $n > 0 && !in_array('anterior', $b->valores(), true) && in_array('outro evento', $b->valores(), true));

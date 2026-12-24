@@ -3,6 +3,7 @@
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/logger.php';
 
 class MetaAPI {
     private $token;
@@ -62,13 +63,16 @@ class MetaAPI {
         $longToken = $this->exchangeForLongToken($token);
         $useToken  = $longToken ?: $token;
 
-        $this->db->execute("DELETE FROM meta_token");
-        $this->db->insert(
-            "INSERT INTO meta_token (access_token, expires_at) VALUES (?, ?)",
-            [Crypto::encrypt($useToken), date('Y-m-d H:i:s', strtotime('+60 days'))]
-        );
-        $this->token = $useToken;
+        $this->trocarToken($useToken, date('Y-m-d H:i:s', strtotime('+60 days')));
         return $useToken;
+    }
+
+    /** O token novo entra antes de os antigos saírem: se a gravação falhar, o painel segue com o atual. */
+    private function trocarToken($token, $expiraEm) {
+        $id = $this->db->insert("INSERT INTO meta_token (access_token, expires_at, updated_at) VALUES (?, ?, NOW())",
+            [Crypto::encrypt($token), $expiraEm]);
+        if ($id) $this->db->execute("DELETE FROM meta_token WHERE id < ?", [$id]);
+        $this->token = $token;
     }
 
     private function exchangeForLongToken($shortToken) {
@@ -105,8 +109,13 @@ class MetaAPI {
              . "&access_token=" . META_APP_ID . "|" . META_APP_SECRET);
         $info = $dbg['data'] ?? [];
 
-        if (!empty($info['is_valid']) && $info['is_valid'] === false) {
-            $resultado['msg'] = 'A Meta recusou este token: ' . ($info['error']['message'] ?? 'inválido');
+        // sem resposta da Meta não dá para saber se vale nem até quando: melhor manter o token atual
+        if (!array_key_exists('is_valid', $info)) {
+            $resultado['msg'] = 'A Meta não respondeu à conferência do token. O token anterior continua em uso; tente de novo em alguns minutos.';
+            return $resultado;
+        }
+        if (!$info['is_valid']) {
+            $resultado['msg'] = 'A Meta recusou este token: ' . ($info['error']['message'] ?? 'inválido') . '. O token anterior continua em uso.';
             return $resultado;
         }
 
@@ -114,10 +123,7 @@ class MetaAPI {
         // expires_at = 0 significa token sem expiração (system user)
         $expiraEm = $expira > 0 ? date('Y-m-d H:i:s', $expira) : date('Y-m-d H:i:s', strtotime('+180 days'));
 
-        $this->db->execute("DELETE FROM meta_token");
-        $this->db->execute("INSERT INTO meta_token (access_token, expires_at, created_at, updated_at) VALUES (?,?,NOW(),NOW())",
-            [Crypto::encrypt($longo), $expiraEm]);
-        $this->token = $longo;
+        $this->trocarToken($longo, $expiraEm);
 
         $horas = $expira > 0 ? round(($expira - time()) / 3600) : null;
         $resultado['ok'] = true;
@@ -298,7 +304,7 @@ class MetaAPI {
             }
         }
         $msg = isset($lastErr['error']['message']) ? $lastErr['error']['message'] : 'erro desconhecido';
-        app_log('warning', 'Meta API falhou após ' . $maxTries . ' tentativas: ' . $msg, ['url' => preg_replace('/access_token=[^&]+/', 'access_token=***', $url)]);
+        app_log('warning', 'Meta API falhou após ' . $maxTries . ' tentativas: ' . $msg, ['url' => preg_replace('/\b(access_token|input_token|fb_exchange_token|client_secret|code)=[^&]+/', '$1=***', $url)]);
         // Compat: código antigo espera $r['error'] como string em alguns pontos, array em outros
         return $lastErr;
     }
@@ -319,6 +325,12 @@ class MetaAPI {
              . "&code=" . $code;
         return $this->curlGet($url);
     }
+}
+
+/** A Meta não deixa este acesso ler a conta: códigos 10 e de 200 a 299, ou a conta que deixou de ser visível. O código pode vir só no texto. */
+function metaNegouAcesso(string $mensagem, int $codigo = 0): bool {
+    if (!$codigo && preg_match('/\(#(\d+)\)|\(código (\d+)/u', $mensagem, $m)) $codigo = (int)($m[2] ?? $m[1]);
+    return $codigo === 10 || ($codigo >= 200 && $codigo <= 299) || strpos($mensagem, 'missing permissions') !== false;
 }
 
 /**

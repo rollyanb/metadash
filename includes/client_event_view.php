@@ -54,6 +54,8 @@ function evLinkCorte(array $valores, string $corte, string $metrica): array {
         if ($corte === 'age') $n = $valor === '65+' ? '65 ou mais' : ($valor === 'unknown' || $valor === 'Unknown' ? 'Não informada' : str_replace('-', ' a ', $valor));
         // a Meta repete a rede no posicionamento (instagram · instagram_stories)
         if ($corte === 'platform') $n = ucwords(str_replace('_', ' ', preg_replace('/· (instagram|facebook)_/', '· ', $n)));
+        // a Meta devolve o estado em inglês: "São Paulo (state)", "Federal District"
+        if ($corte === 'region') $n = $n === 'Federal District' ? 'Distrito Federal' : preg_replace('/ \(state\)$/', '', $n);
         if ($n === 'Unknown' || $n === 'unknown') $n = 'Não informado';
         $l[] = [$n, (int)$r[$metrica]];
     }
@@ -84,8 +86,11 @@ function evLinkColunas(string $titulo, array $porDia, bool $dinheiro = false): s
     if (!$porDia || max($porDia) <= 0) return '';
     $fmt = function ($v) use ($dinheiro) { return $dinheiro ? rMoney($v) : rInt($v); };
     $max = max($porDia); $pico = array_search($max, $porDia); $datas = array_keys($porDia);
+    // perto da ponta o texto do maior dia cresce para dentro, senão sai da tela do celular
+    $lugar = array_search($pico, $datas) / max(1, count($datas) - 1);
+    $lado = $lugar < 1/3 ? ' ini' : ($lugar > 2/3 ? ' fim' : '');
     $o = '<div class="box"><h3>' . h($titulo) . '</h3><div class="cols" role="img" aria-label="' . h($titulo . ', maior dia ' . $fmt($max)) . '">';
-    foreach ($porDia as $d => $v) $o .= '<i style="height:' . ($v > 0 ? max(2, round($v / $max * 100)) : 0) . '%"' . ($d === $pico ? ' class="p" data-v="maior dia: ' . h($fmt($v)) . '"' : '') . '></i>';
+    foreach ($porDia as $d => $v) $o .= '<i style="height:' . ($v > 0 ? max(2, round($v / $max * 100)) : 0) . '%"' . ($d === $pico ? ' class="p' . $lado . '" data-v="maior dia: ' . h($fmt($v)) . '"' : '') . '></i>';
     $eixo = count($datas) > 2 ? [$datas[0], $datas[intdiv(count($datas), 2)], end($datas)] : $datas;
     $o .= '</div><div class="eixo">';
     foreach ($eixo as $d) $o .= '<span>' . date('d/m', strtotime($d)) . '</span>';
@@ -130,9 +135,20 @@ function evLinkAnuncios(array $d, array $campanhas, string $fase): string {
     return $o . '</div>';
 }
 
-/** Vermelho só para retorno (ROI) negativo. */
+/** ROI negativo fica em vermelho, na tela e no PDF. */
+function evLinkNegativo(string $rotulo, string $valor): bool { return strpos($rotulo, 'ROI') === 0 && strpos($valor, '-') === 0; }
+
 function evLinkValor(string $rotulo, string $valor): string {
-    return '<b' . (strpos($rotulo, 'ROI') === 0 && strpos($valor, '-') === 0 ? ' class="neg"' : '') . '>' . h($valor) . '</b>';
+    return '<b' . (evLinkNegativo($rotulo, $valor) ? ' class="neg"' : '') . '>' . h($valor) . '</b>';
+}
+
+/** A resposta no alto do link e do PDF: [número, frase, cartão que ele representa]. */
+function evLinkResposta(array $d): array {
+    $tot = $d['totals']; $duas = count($d['tela']['blocos'] ?? []) === 2;
+    if ($tot['purchases'] > 0) return [rInt($tot['purchases']),
+        ($tot['purchases'] == 1 ? 'compra' : 'compras') . ($duas && $tot['leads'] > 0 ? ' e ' . rInt($tot['leads']) . ($tot['leads'] == 1 ? ' cadastro' : ' cadastros') . ' vieram' : ($tot['purchases'] == 1 ? ' veio' : ' vieram')) . ' dos seus anúncios', 'Vendas'];
+    if ($tot['leads'] > 0) return [rInt($tot['leads']), $tot['leads'] == 1 ? 'pessoa se cadastrou pelos seus anúncios' : 'pessoas se cadastraram pelos seus anúncios', 'Leads'];
+    return [rMoney($tot['spend']), 'investidos nos seus anúncios', 'Investimento'];
 }
 
 function evLinkSecao(string $titulo, string $texto, string $corpo): string {
@@ -179,13 +195,7 @@ function renderClientEventHtml(array $d, array $periods, $current, $pdfUrl): str
     if ($d['eventDate'] !== '—') $quando[] = 'evento em ' . $curta($d['eventDate']);
     if ($d['updated'] && $d['updated'] !== '—') $quando[] = 'atualizado ' . $curta($d['updated']);
 
-    if ($tot['purchases'] > 0) {
-        $grande = rInt($tot['purchases']);
-        $frase = ($tot['purchases'] == 1 ? 'compra' : 'compras') . ($duas && $tot['leads'] > 0 ? ' e ' . rInt($tot['leads']) . ' cadastros vieram' : ($tot['purchases'] == 1 ? ' veio' : ' vieram')) . ' dos seus anúncios';
-    } elseif ($tot['leads'] > 0) {
-        $grande = rInt($tot['leads']);
-        $frase = $tot['leads'] == 1 ? 'pessoa se cadastrou pelos seus anúncios' : 'pessoas se cadastraram pelos seus anúncios';
-    } else { $grande = rMoney($tot['spend']); $frase = 'investidos nos seus anúncios'; }
+    [$grande, $frase] = evLinkResposta($d);
 
     $kp = [];
     if ($tot['revenue'] > 0) {

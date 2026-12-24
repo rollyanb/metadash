@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/fx.php';
+require_once __DIR__ . '/../includes/logger.php';
 
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
@@ -13,6 +14,17 @@ $isAdmin = in_array($role, ['admin','chefe']);
 
 $body   = json_decode(file_get_contents('php://input'), true) ?: [];
 $action = $_GET['action'] ?? $body['action'] ?? '';
+
+// Ações que gravam ou apagam só valem por POST.
+$AVISO_SEM_REGISTRO = 'A mudança valeu na Meta, mas não ficou registrada no painel. Não precisa aplicar de novo.';
+$acoesDeEscrita = ['save_pct_dolar', 'save_event_campaigns', 'update_budget', 'save_suggestion', 'delete_suggestion',
+    'save_daily_sales', 'delete_daily_sales', 'create_report_link', 'toggle_report_link', 'set_campaign_budget', 'apply_campaign_actions'];
+if (in_array($action, $acoesDeEscrita, true) && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    http_response_code(405);
+    header('Allow: POST');
+    echo json_encode(['success' => false, 'error' => 'Use POST para esta ação.']);
+    exit;
+}
 
 // Diagnóstico: com ?debug=1 a API devolve o erro real em vez de "Erro interno".
 // Só admin, e só nesta API — nunca expõe detalhe pra usuário comum.
@@ -74,7 +86,7 @@ function eventAccountIds($db, $eventId, $fallback = null) {
     try {
         $ids = array_column($db->fetchAll("SELECT account_id FROM event_accounts WHERE event_id=? ORDER BY id ASC", [$eventId]), 'account_id');
         if ($ids) return $ids;
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, contas do evento: ' . $e->getMessage()); }
     return $fallback ? [$fallback] : [];
 }
 
@@ -105,7 +117,7 @@ if ($action === 'get_performance') {
     $event = $db->fetch("SELECT * FROM events WHERE id=?", [$eventId]);
     if (!$event) { echo json_encode(['error'=>'Evento não encontrado']); exit; }
 
-    $dateStart = $event['date_campaign_start'] ?? $event['created_at'];
+    $dateStart = substr($event['date_campaign_start'] ?: $event['created_at'], 0, 10);
     $dateEnd   = date('Y-m-d');
 
     // Busca campanhas vinculadas
@@ -174,8 +186,8 @@ if ($action === 'get_performance') {
 
     // % do budget
     $budget     = floatval($event['budget'] ?? 0);
-    $budgetPct  = $budget > 0 ? min(100, round(floatval($perf['spend']) / $budget * 100, 1)) : null;
-    $budgetLeft = $budget > 0 ? max(0, $budget - floatval($perf['spend'])) : null;
+    $budgetPct  = $budget > 0 ? round(floatval($perf['spend']) / $budget * 100, 1) : null;
+    $budgetLeft = $budget > 0 ? $budget - floatval($perf['spend']) : null;
 
     // Campanhas por objetivo
     $campStats = $db->fetchAll("
@@ -195,7 +207,7 @@ if ($action === 'get_performance') {
         'daily'       => $daily ?? [],
         'camp_stats'  => $campStats,
         'campaign_count' => count($campaignIds),
-        'period'         => $perC,
+        'period'         => 'tudo',
         'date_start'     => $dateStart,
         'date_end'       => $dateEnd,
     ], JSON_UNESCAPED_UNICODE);
@@ -234,15 +246,18 @@ if ($action === 'list_account_campaigns') {
              . "?fields=id,name,objective,status,created_time"
              . "&effective_status=[\"ACTIVE\",\"PAUSED\",\"ARCHIVED\"]"
              . "&limit=200&access_token={$token}";
-        $r = @json_decode(@file_get_contents($url), true);
-        if (!$r || isset($r['error'])) {
-            $erros[] = ($nomes[$accountId] ?? $accountId) . ': ' . ($r['error']['message'] ?? 'erro na API');
-            continue;
-        }
-        foreach ($r['data'] ?? [] as $c) {
-            $c['account_id']   = $accountId;
-            $c['account_name'] = $nomes[$accountId] ?? $accountId;
-            $todas[] = $c;
+        for ($pag = 0; $url && $pag < 10; $pag++) {
+            $r = @json_decode(@file_get_contents($url), true);
+            if (!$r || isset($r['error'])) {
+                $erros[] = ($nomes[$accountId] ?? $accountId) . ': ' . ($r['error']['message'] ?? 'erro na API');
+                break;
+            }
+            foreach ($r['data'] ?? [] as $c) {
+                $c['account_id']   = $accountId;
+                $c['account_name'] = $nomes[$accountId] ?? $accountId;
+                $todas[] = $c;
+            }
+            $url = $r['paging']['next'] ?? null;
         }
     }
 
@@ -262,15 +277,29 @@ if ($action === 'list_account_campaigns') {
 if ($action === 'save_event_campaigns') {
     if (!$isAdmin) { echo json_encode(['error'=>'Sem permissão']); exit; }
     $eventId   = intval($body['event_id'] ?? $_GET['event_id'] ?? 0);
-    $campaigns = $body['campaigns'] ?? [];
+    $campaigns = $body['campaigns'] ?? null;
+    // lista ausente ou incompleta não apaga nada; lista vazia, enviada de propósito, desvincula todas
+    $ids = is_array($campaigns) ? array_map(function ($c) { return trim((string)($c['id'] ?? '')); }, $campaigns) : [''];
+    if (!$eventId || in_array('', $ids, true)) { echo json_encode(['success'=>false, 'error'=>'Lista de campanhas incompleta. Recarregue a página e tente de novo.'], JSON_UNESCAPED_UNICODE); exit; }
 
-    $db->execute("DELETE FROM event_campaigns WHERE event_id=?", [$eventId]);
-    foreach ($campaigns as $c) {
-        $db->execute(
-            "INSERT INTO event_campaigns (event_id, campaign_id, campaign_name, objective, status) VALUES (?,?,?,?,?)
-             ON DUPLICATE KEY UPDATE campaign_name=VALUES(campaign_name), objective=VALUES(objective), status=VALUES(status)",
-            [$eventId, $c['id'], $c['name'], $c['objective']??'', $c['status']??'']
-        );
+    $pdo = $db->getConnection();
+    $pdo->beginTransaction();
+    try {
+        // só sai o que foi desmarcado: quem fica mantém o status real já sincronizado
+        $db->execute("DELETE FROM event_campaigns WHERE event_id=?" . ($ids ? " AND campaign_id NOT IN (" . implode(',', array_fill(0, count($ids), '?')) . ")" : ''),
+            array_merge([$eventId], $ids));
+        foreach ($campaigns as $c) {
+            $db->execute(
+                "INSERT INTO event_campaigns (event_id, campaign_id, campaign_name, objective, status) VALUES (?,?,?,?,?)
+                 ON DUPLICATE KEY UPDATE campaign_name=VALUES(campaign_name), objective=VALUES(objective), status=VALUES(status)",
+                [$eventId, $c['id'], $c['name'] ?? '', $c['objective']??'', $c['status']??'']
+            );
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (Throwable $outro) {}   // com a conexão caída também falha; o erro que vale é o primeiro
+        app_log('error', 'Vínculo de campanhas não gravado: ' . $e->getMessage(), ['evento' => $eventId]);
+        echo json_encode(['success'=>false, 'error'=>'Não deu para confirmar a gravação: recarregue a página e confira as campanhas do evento.'], JSON_UNESCAPED_UNICODE); exit;
     }
     echo json_encode(['success'=>true, 'saved'=>count($campaigns)], JSON_UNESCAPED_UNICODE);
     exit;
@@ -280,7 +309,9 @@ if ($action === 'save_event_campaigns') {
 if ($action === 'update_budget') {
     if (!$isAdmin) { echo json_encode(['error'=>'Sem permissão']); exit; }
     $eventId = intval($body['event_id'] ?? $_GET['event_id'] ?? 0);
-    $budget  = floatval($body['budget'] ?? 0);
+    require_once __DIR__ . '/../includes/dinheiro.php';
+    $budget  = lerDinheiro($body['budget'] ?? '');
+    if ($budget === null) { echo json_encode(['success'=>false, 'error'=>'Valor inválido. Use, por exemplo, 50.000,00.'], JSON_UNESCAPED_UNICODE); exit; }
     $accountId = $body['account_id'] ?? null;
 
     require_once __DIR__ . '/../includes/event_accounts.php';
@@ -341,7 +372,7 @@ if ($action === 'get_budget_projection') {
                     exit;
                 }
             }
-        } catch (Exception $e) {}
+        } catch (Exception $e) { app_log('warning', 'Painel do evento, projeção guardada: ' . $e->getMessage()); }
     }
 
     require_once __DIR__ . '/../includes/projection.php';
@@ -412,7 +443,7 @@ if ($action === 'get_resumo') {
                 $diag = 'Não houve gasto nas campanhas deste evento neste período.'
                       . ($ativas === 0 ? ' Nenhuma campanha está ativa.' : '');
             }
-        } catch (Exception $e) {}
+        } catch (Exception $e) { app_log('warning', 'Painel do evento, diagnóstico do período: ' . $e->getMessage()); }
     }
 
     // Vendas totais lançadas no mesmo período (para o comparativo no resumo)
@@ -433,7 +464,7 @@ if ($action === 'get_resumo') {
                 'dias'     => (int)$v['dias'],
             ];
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, vendas lançadas: ' . $e->getMessage()); }
 
     echo json_encode([
         'success'        => true,
@@ -776,7 +807,7 @@ if ($action === 'get_perfil') {
                 'purchases'   => (int)$r['purchases'],
             ];
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, perfil de público: ' . $e->getMessage()); }
 
     // ── projeção de vendas ──
     $campaignIds = array_column($db->fetchAll("SELECT campaign_id FROM event_campaigns WHERE event_id=?", [$eventId]), 'campaign_id');
@@ -798,7 +829,7 @@ if ($action === 'get_perfil') {
             $md = $db->fetch("SELECT sale_date, total_sales FROM event_daily_sales
                               WHERE event_id=? ORDER BY total_sales DESC LIMIT 1", [$eventId]);
             if ($md) $melhorDia = ['data' => $md['sale_date'], 'qtd' => (int)$md['total_sales']];
-        } catch (Exception $e) {}
+        } catch (Exception $e) { app_log('warning', 'Painel do evento, vendas lançadas: ' . $e->getMessage()); }
 
         $compras = $vendasTot ?: (int)$tot['compras'];
         $ticket  = (int)$tot['compras'] > 0 ? (float)$tot['receita'] / (int)$tot['compras'] : 0;
@@ -812,7 +843,7 @@ if ($action === 'get_perfil') {
             $v7 = $db->fetch("SELECT COALESCE(SUM(total_sales),0) t, COUNT(*) d FROM event_daily_sales
                               WHERE event_id=? AND sale_date >= ?", [$eventId, date('Y-m-d', strtotime('-6 days'))]);
             if ($v7 && (int)$v7['d'] > 0) $ritmo = (int)$v7['t'] / max(1, (int)$v7['d']);
-        } catch (Exception $e) {}
+        } catch (Exception $e) { app_log('warning', 'Painel do evento, vendas lançadas: ' . $e->getMessage()); }
 
         // dias até o fim da venda (data do evento)
         $fim = $ev['date_event'] ?: $ev['date_campaign_end'];
@@ -883,7 +914,7 @@ if ($action === 'get_simulacao') {
     try {
         $fr = $db->fetch("SELECT COALESCE(SUM(reach),0) reach, COALESCE(SUM(impressions),0) impr
                           FROM ad_creatives WHERE campaign_id IN ($ph)", $campaignIds);
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, alcance dos anúncios: ' . $e->getMessage()); }
 
     $spend   = (float)$h['spend'];
     $compras = (int)$h['compras'];
@@ -902,7 +933,7 @@ if ($action === 'get_simulacao') {
             $vendasTotais = (int)$v['tot'];
             $pctAds = min(100, round($compras / $vendasTotais * 100, 1));
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, vendas lançadas: ' . $e->getMessage()); }
 
     $diasRestantes = $ev['date_event'] ? max(0, (int)floor((strtotime($ev['date_event']) - strtotime(date('Y-m-d'))) / 86400)) : null;
     $gastoDiario   = (int)$h['dias'] > 0 ? $spend / (int)$h['dias'] : 0;
@@ -948,7 +979,7 @@ if ($action === 'list_daily_sales') {
                 WHERE campaign_id IN ($ph) GROUP BY snapshot_date", $campaignIds) as $x) {
                 $ads[$x['snapshot_date']] = ['ads' => (int)$x['p'], 'rev' => (float)$x['r'], 'spend' => (float)$x['s']];
             }
-        } catch (Exception $e) {}
+        } catch (Exception $e) { app_log('warning', 'Painel do evento, compras por campanha: ' . $e->getMessage()); }
     }
 
     $lancados = [];
@@ -957,7 +988,7 @@ if ($action === 'list_daily_sales') {
                                 FROM event_daily_sales WHERE event_id=? ORDER BY sale_date DESC", [$eventId]) as $x) {
             $lancados[$x['sale_date']] = $x;
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, vendas lançadas: ' . $e->getMessage()); }
 
     // une os dois lados: dias lançados + dias com venda no Ads
     $datas = array_unique(array_merge(array_keys($lancados), array_keys($ads)));
@@ -1145,7 +1176,7 @@ if ($action === 'get_event_conversions') {
                 'spend'       => (float)$r['spend'],
             ];
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, engajamento dos anúncios: ' . $e->getMessage()); }
 
     $objetivoPorCamp = [];
     $statusPorCamp = [];
@@ -1203,7 +1234,7 @@ if ($action === 'get_event_conversions') {
                 'horas'  => (int)$a['horas'],
             ];
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, histórico de orçamento: ' . $e->getMessage()); }
 
     $MIN_CONV = 10;   // conversões mínimas para conclusão confiável
     $MIN_DIAS = 3;    // dias mínimos rodando
@@ -1422,7 +1453,7 @@ if ($action === 'get_event_conversions') {
                                   WHERE campaign_id IN ($ph) AND snapshot_date BETWEEN ? AND ?",
                                   array_merge($campaignIds, [$dateStart, $dateEnd]));
                 if ($cs && (int)$cs['p'] > 0) $adsP = (int)$cs['p'];
-            } catch (Exception $e) {}
+            } catch (Exception $e) { app_log('warning', 'Painel do evento, compras por campanha: ' . $e->getMessage()); }
             $vendasTot = [
                 'total'    => $tot,
                 'ads'      => $adsP,
@@ -1432,7 +1463,7 @@ if ($action === 'get_event_conversions') {
                 'parcial'  => $tot < $adsP,   // lançamento incompleto
             ];
         }
-    } catch (Exception $e) {}
+    } catch (Exception $e) { app_log('warning', 'Painel do evento, vendas lançadas: ' . $e->getMessage()); }
 
     echo json_encode([
         'success'=>true, 'daily'=>$daily, 'totals'=>$t, 'by_campaign'=>$byCampaign,
@@ -1584,6 +1615,7 @@ if ($action === 'set_campaign_budget') {
     $resp = $raw !== false ? json_decode($raw, true) : null;
     $sucesso = $resp && empty($resp['error']);
     $msg = $sucesso ? null : ($resp['error']['message'] ?? ($curlErr ?: 'Erro desconhecido'));
+    $semRegistro = null;
 
     try {
         $db->execute("INSERT INTO campaign_actions
@@ -1591,10 +1623,13 @@ if ($action === 'set_campaign_budget') {
             VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             [$eventId, $cid, $ok['campaign_name'], 'budget', $anterior ?: null, $novo, $tipo,
              mb_substr((string)($body['reason'] ?? ''), 0, 500), $sucesso ? 'ok' : 'erro', $msg, $uid]);
-    } catch (Exception $e) {}
+    } catch (Exception $e) { $semRegistro = $e->getMessage(); }
+
+    if ($semRegistro) app_log('error', 'Orçamento de campanha sem registro no histórico: ' . $semRegistro, ['evento' => $eventId, 'campanha' => $cid]);
 
     if (!$sucesso) { echo json_encode(['error'=>$msg]); exit; }
-    echo json_encode(['success'=>true, 'novo'=>$novo, 'tipo'=>$tipo,
+    // a mudança já valeu na Meta: responder erro faria a pessoa aplicar de novo
+    echo json_encode(['success'=>true, 'novo'=>$novo, 'tipo'=>$tipo, 'aviso'=>$semRegistro ? $AVISO_SEM_REGISTRO : null,
         'currency'=>$moedaS, 'enviado_na_moeda'=>round($novoNaMoeda, 2)], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -1621,7 +1656,7 @@ if ($action === 'apply_campaign_actions') {
     $permitidas = array_column(
         $db->fetchAll("SELECT campaign_id FROM event_campaigns WHERE event_id=?", [$eventId]), 'campaign_id');
 
-    $resultados = [];
+    $resultados = []; $semRegistro = [];
     foreach ($itens as $it) {
         $cid = trim((string)($it['campaign_id'] ?? ''));
         $act = ($it['action'] ?? '') === 'activate' ? 'activate' : 'pause';
@@ -1659,14 +1694,14 @@ if ($action === 'apply_campaign_actions') {
                 VALUES (?,?,?,?,?,?,?,?,?)",
                 [$eventId, $cid, $atual['campaign_name'] ?? null, $act, $atual['status'] ?? null,
                  mb_substr((string)($it['reason'] ?? ''), 0, 500), $ok ? 'ok' : 'erro', $msg, $uid]);
-        } catch (Exception $e) {}
+        } catch (Exception $e) { $semRegistro[$cid] = $e->getMessage(); }
 
         if ($ok) {
             $novoStatus = $act === 'activate' ? 'ACTIVE' : 'PAUSED';
             try {
                 $db->execute("UPDATE event_campaigns SET status=?, effective_status=? WHERE event_id=? AND campaign_id=?",
                     [$novoStatus, $novoStatus, $eventId, $cid]);
-            } catch (Exception $e) {}
+            } catch (Exception $e) { $semRegistro[$cid] = $e->getMessage(); }
         }
 
         $resultados[] = [
@@ -1679,8 +1714,9 @@ if ($action === 'apply_campaign_actions') {
         usleep(250000); // respeita o rate limit da Meta
     }
 
+    if ($semRegistro) app_log('error', 'Ação de campanha sem registro no histórico: ' . reset($semRegistro), ['evento' => $eventId, 'campanhas' => array_keys($semRegistro)]);
     $okN = count(array_filter($resultados, function($r){ return $r['ok']; }));
-    echo json_encode(['success'=>true, 'aplicadas'=>$okN, 'total'=>count($resultados),
+    echo json_encode(['success'=>true, 'aplicadas'=>$okN, 'total'=>count($resultados), 'aviso'=>$semRegistro && $okN ? $AVISO_SEM_REGISTRO : null,
                       'resultados'=>$resultados], JSON_UNESCAPED_UNICODE);
     exit;
 }

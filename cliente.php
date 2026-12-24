@@ -89,7 +89,7 @@ $delta = function ($a, $b, $menorMelhor = false) {
     $p = ($a - $b) / $b * 100;
     $bom = $menorMelhor ? $p < -2 : $p > 2;
     $ruim = $menorMelhor ? $p > 2 : $p < -2;
-    $cor = $bom ? 'var(--gn,#34d399)' : ($ruim ? '#f87171' : 'var(--mt)');
+    $cor = $bom ? 'var(--gn,#34d399)' : ($ruim ? 'var(--rd)' : 'var(--mt)');
     return '<span style="font-size:11.5px;font-weight:600;color:' . $cor . '">'
          . ($p >= 0 ? '▲ +' : '▼ ') . number_format(abs($p), 0, ',', '.') . '%</span>';
 };
@@ -124,7 +124,7 @@ foreach ($diario as $d) {
 .pbtn { padding:6px 13px; border-radius:8px; font-size:12.5px; font-weight:600; text-decoration:none; border:1px solid var(--bd); color:var(--mt2) }
 .topo-cli { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap }
 .pbtn { display:inline-block }
-.pbtn.on { background:var(--ac); border-color:var(--ac); color:#fff }
+.pbtn.on { background:var(--acf); border-color:var(--acf); color:#fff }
 </style>
 </head>
 <body>
@@ -174,7 +174,7 @@ foreach ($diario as $d) {
   <?php endif; ?>
 
   <?php if (!$contas): ?>
-  <div style="padding:14px 16px;border-radius:12px;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.3);color:#f87171;font-size:13.5px">
+  <div style="padding:14px 16px;border-radius:12px;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.3);color:var(--rd);font-size:13.5px">
     Este cliente ainda não tem conta de anúncios vinculada. Edite-o na lista de clientes para vincular.
   </div>
   <?php elseif (!$diario): ?>
@@ -219,7 +219,7 @@ foreach ($diario as $d) {
     </div>
     <div class="kpi">
       <div class="l">Frequência</div>
-      <div class="v" style="color:<?= $freq >= 3.5 ? '#f87171' : ($freq >= 2.5 ? 'var(--yw)' : 'inherit') ?>"><?= $freq > 0 ? number_format($freq, 1, ',', '.') . 'x' : '—' ?></div>
+      <div class="v" style="color:<?= $freq >= 3.5 ? 'var(--rd)' : ($freq >= 2.5 ? 'var(--yw)' : 'inherit') ?>"><?= $freq > 0 ? number_format($freq, 1, ',', '.') . 'x' : '—' ?></div>
       <div class="s"><?= !$freq ? 'sem alcance do período' : ($freq >= 3.5 ? 'público saturado' : ($freq >= 2.5 ? 'começando a saturar' : 'saudável')) ?></div>
     </div>
     <div class="kpi">
@@ -271,7 +271,7 @@ foreach ($diario as $d) {
             $cc = $d['conversations'] > 0 ? $d['spend'] / $d['conversations'] : 0; ?>
           <tr>
             <td style="white-space:nowrap;color:var(--mt)"><?= date('d/m', strtotime($d['snapshot_date'])) ?>
-              <span style="font-size:10px;opacity:.7"><?= mb_substr(['Sun'=>'dom','Mon'=>'seg','Tue'=>'ter','Wed'=>'qua','Thu'=>'qui','Fri'=>'sex','Sat'=>'sáb'][date('D', strtotime($d['snapshot_date']))] ?? '', 0, 3) ?></span>
+              <span style="font-size:10px"><?= mb_substr(['Sun'=>'dom','Mon'=>'seg','Tue'=>'ter','Wed'=>'qua','Thu'=>'qui','Fri'=>'sex','Sat'=>'sáb'][date('D', strtotime($d['snapshot_date']))] ?? '', 0, 3) ?></span>
             </td>
             <td class="n"><?= $brl($d['spend']) ?></td>
             <td class="n" style="font-weight:700"><?= $num($d['conversations']) ?></td>

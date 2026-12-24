@@ -6,7 +6,6 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
 
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
 
 // Sessão pode ter expirado no iOS — não redireciona, retorna erro JSON
 if (!Auth::isLoggedIn()) {
@@ -24,7 +23,7 @@ if ($action === 'subscribe') {
     $p256dh   = $body['keys']['p256dh'] ?? '';
     $auth     = $body['keys']['auth']   ?? '';
 
-    if (!$endpoint || !$p256dh || !$auth) {
+    if (!is_string($endpoint) || strncmp($endpoint, 'https://', 8) !== 0 || !$p256dh || !$auth) {   // serviço de push é sempre https
         echo json_encode(['error' => 'Dados incompletos']); exit;
     }
 

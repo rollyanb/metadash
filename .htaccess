@@ -1,12 +1,25 @@
 # MetaDash — URLs sem ".php"
 Options -MultiViews
+ErrorDocument 404 /404.html
+
+<IfModule mod_headers.c>
+# cabeçalhos de segurança em todas as respostas (HTTPS lembrado pelo navegador por 30 dias)
+Header always set Strict-Transport-Security "max-age=2592000"
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Content-Security-Policy "frame-ancestors 'self'"
+</IfModule>
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteBase /
 
 # pastas internas nunca são acessadas pelo navegador
-RewriteRule ^(config|includes|migrations|tests)(/|$) - [F,L]
+RewriteRule ^(config|includes|migrations|tests|cron|tools)(/|$) - [F,L]
+# arquivos de projeto não são páginas
+RewriteRule ^(\.gitignore|\.git|LEIA-ME\.md|LEIA-ME\.txt)$ - [F,L]
+RewriteRule (^|/)error_log(/|$) - [F,L]
+RewriteRule (^|/)\.(?!well-known) - [F,L]
 # bibliotecas: os .js são públicos, os .php só são incluídos pelo sistema
 RewriteRule ^lib/.*\.php(/|$) - [F,L]
 

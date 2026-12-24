@@ -34,6 +34,8 @@ if (!$seco && !$seed) {
     if ($cfg('push_mode', 'conta') !== 'evento') exit;
     $h = (int)date('H');
     if ($h < (int)$cfg('push_hour_start', 10) || $h >= (int)$cfg('push_hour_end', 20)) exit;
+    // duas execuções juntas mandariam o mesmo aviso duas vezes; a trava cai sozinha quando a tarefa termina
+    if ((int)($db->fetch("SELECT GET_LOCK('metadash_push_evento', 0) AS got")['got'] ?? 0) !== 1) exit;
 }
 
 if (!$seco) {
@@ -91,8 +93,8 @@ foreach ($usuarios as $u) {
         $nR = max(0, (float)$e['revenue'] - (float)($ant['revenue'] ?? 0));
         if (!$seed && $nP === 0 && $nL === 0) continue;
 
-        $gravar[] = [$u['id'], $e['id'], $today, $e['purchases'], $e['leads'], $e['revenue'], $e['spend']];
-        if ($seed) continue;
+        $linha = [$u['id'], $e['id'], $today, $e['purchases'], $e['leads'], $e['revenue'], $e['spend']];
+        if ($seed) { $gravar[] = $linha; continue; }
 
         $l = [];
         if ($nP > 0) {
@@ -107,6 +109,7 @@ foreach ($usuarios as $u) {
 
         $avisos[] = [
             'peso'    => $nP * 1000 + $nL,
+            'linha'   => $linha,
             'payload' => json_encode([
                 'title' => $e['name'] . ' — ' . date('d/m H:i'),
                 'body'  => implode("\n", $l),
@@ -124,21 +127,19 @@ foreach ($usuarios as $u) {
         echo "\n>>> {$u['username']} — " . count($avisos) . " aviso(s) x " . count($subs) . " aparelho(s)\n";
         foreach ($avisos as $a) { $p = json_decode($a['payload'], true); echo "  [{$p['title']}]\n    " . str_replace("\n", "\n    ", $p['body']) . "\n"; }
     }
-    foreach ($avisos as $a) foreach ($subs as $s) $fila[] = [$s, $a['payload']];
+    foreach ($avisos as $a) $fila[] = [$subs, $a['payload'], $a['linha']];
 }
 
-if ($seco) { echo "\nSECO: " . count($fila) . " envio(s) seriam feitos. Nada enviado nem gravado.\n"; return; }
+if ($seco) { echo "\nSECO: " . array_sum(array_map(function ($f) { return count($f[0]); }, $fila)) . " envio(s) seriam feitos. Nada enviado nem gravado.\n"; return; }
 
-$salvar = function () use ($db, &$gravar) {
-    foreach ($gravar as $g) {
-        // GREATEST: se a Meta revisar um número para baixo, não reavisa o mesmo
-        $db->execute("INSERT INTO push_event_last_sent (user_id,event_id,sent_date,purchases,leads,revenue,spend)
-            VALUES (?,?,?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE purchases=GREATEST(purchases,VALUES(purchases)), leads=GREATEST(leads,VALUES(leads)),
-              revenue=GREATEST(revenue,VALUES(revenue)), spend=VALUES(spend)", $g);
-    }
+$salvar = function (array $linha) use ($db) {
+    // GREATEST: se a Meta revisar um número para baixo, não reavisa o mesmo
+    $db->execute("INSERT INTO push_event_last_sent (user_id,event_id,sent_date,purchases,leads,revenue,spend)
+        VALUES (?,?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE purchases=GREATEST(purchases,VALUES(purchases)), leads=GREATEST(leads,VALUES(leads)),
+          revenue=GREATEST(revenue,VALUES(revenue)), spend=VALUES(spend)", $linha);
 };
-if ($seed) { $salvar(); echo 'Linha de base gravada: ' . count($gravar) . " registro(s). Nada enviado.\n"; return; }
+if ($seed) { array_map($salvar, $gravar); echo 'Linha de base gravada: ' . count($gravar) . " registro(s). Nada enviado.\n"; return; }
 
 $motivo = null;
 if (!SimpleWebPush::disponivel($motivo)) {
@@ -147,14 +148,17 @@ if (!SimpleWebPush::disponivel($motivo)) {
 }
 $wp = new SimpleWebPush(VAPID_PUBLIC, VAPID_PRIVATE, VAPID_EMAIL);
 $ok = $falha = 0;
-foreach ($fila as $item) {
-    list($s, $payload) = $item;
-    $r = $wp->send($s['endpoint'], $s['p256dh'], $s['auth'], $payload);
-    if ($r['ok']) $ok++;
-    else { $falha++; if ($r['expirado']) $db->execute("DELETE FROM push_subscriptions WHERE endpoint=?", [$s['endpoint']]); }
-    usleep(120000);
+foreach ($fila as list($subs, $payload, $linha)) {
+    $chegou = false;
+    foreach ($subs as $s) {
+        $r = $wp->send($s['endpoint'], $s['p256dh'], $s['auth'], $payload);
+        if ($r['ok']) { $ok++; $chegou = true; }
+        else { $falha++; if ($r['expirado']) $db->execute("DELETE FROM push_subscriptions WHERE endpoint=?", [$s['endpoint']]); }
+        usleep(120000);
+    }
+    // só conta como avisado se chegou em algum aparelho; senão as vendas entram no próximo aviso
+    if ($chegou) $salvar($linha);
 }
-$salvar();
 if ($ok || $falha) {
     $db->execute("INSERT INTO sync_log (sync_type,status,message) VALUES ('push',?,?)",
         [$falha ? 'partial' : 'ok', "por evento: {$ok} enviado(s), {$falha} falha(s)"]);

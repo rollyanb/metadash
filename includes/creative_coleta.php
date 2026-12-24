@@ -13,7 +13,7 @@ function dataValida($d): bool { return (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/',
  * [primeiro dia, último dia] a pedir. Nunca parte do último dia gravado: uma rodada interrompida e o botão do evento também gravam
  * "hoje", e os dias anteriores ficariam de fora para sempre. Por isso volta sempre CRIATIVOS_RELER_DIAS.
  * Tarefa (conta inteira): a partir da última coleta que terminou. Botão do evento (uma campanha): a partir do último dia gravado dela ou do
- * primeiro dia incompleto, o que vier antes. Sem isso, desde o início da campanha.
+ * primeiro dia que não bate com ela, o que vier antes; no caminho, pula os que já estão certos. Sem isso, desde o início da campanha.
  */
 function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanha = ''): array {
     $hoje = date('Y-m-d');
@@ -25,13 +25,8 @@ function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanh
         $ultimo = $db->fetch('SELECT MAX(s.snapshot_date) AS dia FROM ad_creative_snapshots s JOIN ad_creatives a ON a.ad_id = s.ad_id AND a.account_id = s.account_id
                               WHERE a.account_id = ? AND a.campaign_id = ?', [$conta, $campanha])['dia'] ?? null;
         if (!$ultimo) return [$inicio, $fim];
-        // incompleto: os anúncios somam menos que a campanha, porque uma parte falhou ou a vez anterior parou antes de chegar nele
-        $incompleto = $db->fetch('SELECT MIN(c.snapshot_date) AS dia FROM campaign_snapshots c
-                                  LEFT JOIN (SELECT s.snapshot_date, SUM(s.spend) AS gasto FROM ad_creative_snapshots s JOIN ad_creatives a ON a.ad_id = s.ad_id AND a.account_id = s.account_id
-                                             WHERE a.account_id = ? AND a.campaign_id = ? GROUP BY s.snapshot_date) n ON n.snapshot_date = c.snapshot_date
-                                  WHERE c.campaign_id = ? AND c.snapshot_date >= ? AND c.snapshot_date <= ? AND c.spend - COALESCE(n.gasto, 0) > 0.05 + c.spend * 0.01',
-                                 [$conta, $campanha, $campanha, $inicio, $fim])['dia'] ?? $fim;
-        return [max($inicio, min($incompleto, $antes(min($ultimo, $fim), CRIATIVOS_RELER_DIAS))), $fim];
+        $errados = array_column(array_filter(diasDaCampanha($db, $conta, $campanha, $inicio, $fim), function ($d) { return $d['errado']; }), 'dia');
+        return [max($inicio, min($errados[0] ?? $fim, $antes(min($ultimo, $fim), CRIATIVOS_RELER_DIAS))), $fim];
     }
     $ultima = $db->fetch('SELECT last_synced_at FROM creative_sync_accounts WHERE account_id = ?', [$conta])['last_synced_at'] ?? null;
     if ($ultima) return [$antes(min(substr($ultima, 0, 10), $hoje), CRIATIVOS_RELER_DIAS), $hoje];
@@ -40,6 +35,25 @@ function periodoDosAnuncios($db, string $conta, int $evento = 0, string $campanh
     $inicio = $db->fetch('SELECT MIN(e.date_campaign_start) AS dia FROM events e LEFT JOIN event_accounts ea ON ea.event_id = e.id
                           WHERE ' . sqlEventoEmAndamento() . ' AND (ea.account_id = ? OR e.account_id = ?)', [$corte, $corte, $conta, $conta])['dia'] ?? null;
     return [dataValida($inicio) && $inicio <= $hoje ? $inicio : $antes($hoje, 32), $hoje];
+}
+
+// Quando um dia bate: os anúncios (n) somam o mesmo que a campanha (c), com 1% de folga no dinheiro. Vale também para o comando de recuperação.
+const DIA_BATE = 'ABS(c.spend - n.gasto) <= 0.05 + c.spend * 0.01 AND ABS(c.revenue - n.receita) <= 0.05 + c.revenue * 0.01 AND c.purchases = n.compras AND c.leads = n.cadastros';
+
+/**
+ * Dias de uma campanha com número gravado, do mais antigo ao mais novo. errado: não bate com ela, porque uma parte falhou, a vez anterior parou
+ * antes de chegar nele ou foi gravado por uma regra antiga; dia sem gasto, compra nem cadastro não conta, como no comando de recuperação.
+ * certo: bate com ela, e todo anúncio foi lido depois que a Meta parou de mexer no dia. É "mais de" 7 dias, e não 7, porque o banco pode estar em UTC: à noite, a data dele já é a do dia seguinte.
+ */
+function diasDaCampanha($db, string $conta, string $campanha, string $de, string $ate): array {
+    return $db->fetchAll('SELECT c.snapshot_date AS dia, (c.spend > 0 OR c.purchases > 0 OR c.leads > 0) AND (n.snapshot_date IS NULL OR NOT (' . DIA_BATE . ')) AS errado,
+                                 ' . DIA_BATE . ' AND DATEDIFF(n.lido, c.snapshot_date) > ' . CRIATIVOS_RELER_DIAS . ' AS certo
+                          FROM campaign_snapshots c
+                          LEFT JOIN (SELECT s.snapshot_date, SUM(s.spend) AS gasto, SUM(s.revenue) AS receita, SUM(s.purchases) AS compras, SUM(s.leads) AS cadastros, MIN(s.synced_at) AS lido
+                                     FROM ad_creative_snapshots s JOIN ad_creatives a ON a.ad_id = s.ad_id AND a.account_id = s.account_id
+                                     WHERE a.account_id = ? AND a.campaign_id = ? GROUP BY s.snapshot_date) n ON n.snapshot_date = c.snapshot_date
+                          WHERE c.campaign_id = ? AND c.snapshot_date >= ? AND c.snapshot_date <= ? ORDER BY c.snapshot_date',
+                         [$conta, $campanha, $campanha, $de, $ate]);
 }
 
 // Do pedido mais completo ao mais simples; o seguinte só entra se a Meta recusar o anterior. Gasto, compras e valores estão em todos:
@@ -60,8 +74,8 @@ function metaMandaParar(int $codigo): bool {
 /**
  * Pede e grava uma página dos números por dia e por anúncio. Vai da janela mais nova para a mais antiga: se parar no meio, os dias recentes já
  * entraram. O que não veio não impede o resto: a resposta traz success falso, o motivo, o período que faltou (requested_since e _until) e, em
- * next_cursor, de onde seguir. Só não segue depois de três falhas seguidas ou quando metaMandaParar (parar); nesses casos "parou" diz o que nem
- * foi pedido. Quem chama só dá a conta como coletada se nada faltou.
+ * next_cursor, de onde seguir. Só não segue depois de três janelas seguidas em que o pedido dos anúncios falhou (o dos apagados não conta) ou quando
+ * metaMandaParar (parar); nesses casos "parou" diz o que nem foi pedido. Quem chama só dá a conta como coletada se nada faltou.
  * A janela e a forma do pedido viajam no cursor: se mudassem entre uma página e outra, a Meta pularia linhas.
  * JANELA:primeiro dia do período|último dia da janela|forma|falhas seguidas|cursor da Meta, em que a forma é a posição em CRIATIVOS_CAMPOS,
  * com "x" na lista dos apagados.
@@ -80,20 +94,24 @@ function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
     $de = max($ini, date('Y-m-d', strtotime("{$fim} -" . ($o['dias'] - 1) . ' days')));
 
     // de onde seguir quando esta parte acaba, com ou sem falha: os apagados da mesma janela e, depois deles, a janela anterior
-    $seguinte = function (int $forma) use ($ini, $de, $fim, $apagados) {
+    $seguinte = function (int $forma) use ($db, $o, $ini, $de, $fim, $apagados) {
         if (!$apagados) return "{$fim}|{$forma}x";
-        return $de > $ini ? date('Y-m-d', strtotime("{$de} -1 day")) . "|{$forma}" : null;
+        $antes = function (string $dia) { return date('Y-m-d', strtotime("{$dia} -1 day")); };
+        $ate = $antes($de); $certos = [];
+        if (!empty($o['campanha']) && $ate >= $ini) $certos = array_column(diasDaCampanha($db, $o['conta'], $o['campanha'], $ini, $ate), 'certo', 'dia');
+        while (!empty($certos[$ate])) $ate = $antes($ate);   // botão do evento: os dias certos não precisam ser pedidos de novo
+        return $ate >= $ini ? "{$ate}|{$forma}" : null;
     };
-    $responde = function (?string $proximo, int $gravadas, string $faltou = '', bool $parar = false, string $pagina = '') use ($ini, $de, $fim, $apagados, $falhas) {
+    $responde = function (?string $proximo, int $gravadas, string $faltou = '', bool $parar = false, string $pagina = '') use ($o, $ini, $de, $fim, $apagados, $falhas) {
         $r = ['success' => $faltou === '', 'phase' => 'snapshots', 'saved' => $gravadas, 'requested_since' => $de, 'requested_until' => $fim];
         $data = function ($d) { return date('d/m', strtotime($d)); };
-        $seguidas = $faltou !== '' && !$gravadas ? $falhas + 1 : 0;
+        $seguidas = $apagados ? $falhas : ($faltou !== '' && !$gravadas ? $falhas + 1 : 0);
         if ($parar || $seguidas === 3) {
             if ($de > $ini) $r['parou'] = ($parar ? 'parou aqui' : 'três falhas seguidas') . ": nada antes de {$data($de)} foi pedido";
             $r['parar'] = $parar; $proximo = null;
         }
         return $r + ['has_more' => $proximo !== null, 'next_cursor' => $proximo === null ? null : "JANELA:{$ini}|{$proximo}|{$seguidas}|{$pagina}",
-            'message' => $faltou === '' ? "{$gravadas} snapshots ({$data($de)} a {$data($fim)})" : ($apagados ? 'anúncios apagados: ' : '') . $faltou];
+            'message' => $faltou === '' ? "{$gravadas} snapshots ({$data($de)} a {$data($fim)})" : ($apagados ? 'anúncios apagados: ' : '') . str_replace($o['token'], '***', $faltou)];
     };
     $pede = function (int $forma) use ($o, $de, $fim, $depois, $apagados) {
         $url = "https://graph.facebook.com/{$o['versao']}/{$o['no']}/insights?fields=" . CRIATIVOS_CAMPOS[$forma] . "&level=ad&time_increment=1&limit={$o['limite']}"
@@ -126,7 +144,7 @@ function coletarDiasDosAnuncios($db, array $o, ?string $cursor = null): array {
     // Uma linha ruim não leva as outras. Sem o gasto, gravar poria zero por cima do valor certo.
     $gravadas = 0; $faltou = $cadastrados = [];
     foreach ($r['data'] as $l) {
-        if (!isset($l['ad_id'], $l['spend'], $l['date_start'])) { $faltou['a Meta devolveu linha sem gasto ou sem data'] = 1; continue; }
+        if (!isset($l['ad_id'], $l['spend'], $l['date_start'])) { $faltou['a Meta devolveu linha sem anúncio, gasto ou data'] = 1; continue; }
         try {
             if (!isset($cadastrados[$l['ad_id']])) cadastrarAnunciosQueFaltam($db, $o['conta'], [$l]);
             $cadastrados[$l['ad_id']] = 1;
@@ -169,4 +187,16 @@ function cadastrarAnunciosQueFaltam($db, string $conta, array $linhas): void {
         $db->execute("INSERT INTO ad_creatives (account_id,ad_id,campaign_id,ad_name,creative_id,title,body,image_url,thumbnail_url,is_dynamic) VALUES (?,?,?,?,'','','','','',0)
                       ON DUPLICATE KEY UPDATE campaign_id=VALUES(campaign_id)", [$conta, (string)$id, $l['campaign_id'], $l['ad_name'] ?? '']);
     }
+}
+
+/**
+ * Anúncios que valem a busca de peças: os dinâmicos e, depois, os de maior gasto desde $desde. A marca de dinâmico falha em alguns
+ * formatos, e a Meta responde vazio quando o anúncio não é dinâmico. $onde filtra ad_creatives (alias a).
+ */
+function anunciosComPecas($db, string $desde, string $onde, array $args): array {
+    return $db->fetchAll("SELECT a.ad_id, a.account_id, a.campaign_id FROM ad_creatives a
+        JOIN (SELECT ad_id, account_id, SUM(spend) AS gasto FROM ad_creative_snapshots WHERE snapshot_date >= ? GROUP BY ad_id, account_id) s
+          ON s.ad_id = a.ad_id AND s.account_id = a.account_id
+        WHERE s.gasto > 0 AND {$onde} ORDER BY a.is_dynamic DESC, s.gasto DESC LIMIT 25",
+        array_merge([$desde], $args));
 }

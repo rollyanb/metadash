@@ -5,6 +5,7 @@ date_default_timezone_set('America/Sao_Paulo');
 require __DIR__ . '/../includes/local_report_mail.php';
 require __DIR__ . '/../includes/local_report_pdf.php';
 require __DIR__ . '/local_report_ficticio.php';
+require __DIR__ . '/pdf_texto.php';
 $ok = 0; $falhou = 0;
 function vale($nome, $c) { global $ok, $falhou; if ($c) $ok++; else { $falhou++; echo "FALHOU: $nome\n"; } }
 
@@ -80,6 +81,17 @@ vale('outro tipo de local: não mostra lista pela metade', !isset(lrLerExtra($db
 $pdf = renderLocalReportPdf($d);
 preg_match_all('/\/Type \/Page\b/', $pdf, $m);
 vale('PDF com as páginas novas', count($m[0]) === 6);
+vale('nada em cima do rodapé', count(pdfAlturas($pdf)) === 6 && pdfSobreRodape($pdf) === []);
+// tudo preenchido: cinco interações e as três faixas de conversa, como nos clientes reais
+$cheio = $d; $cheio['interacoes'] = null;
+$cheio['extra']['geral'] = ['envios' => 120, 'curtidas_pagina' => 33, 'engajamento' => 9100, 'thruplay' => 2100, 'msg2' => 60, 'msg3' => 41, 'msg5' => 22] + $d['extra']['geral'];
+$pdfCheio = renderLocalReportPdf($cheio);
+vale('tudo preenchido: ainda seis páginas, nada em cima do rodapé', count(pdfAlturas($pdfCheio)) === 6 && pdfSobreRodape($pdfCheio) === []);
+$P5 = lrPaginasExtra($cheio); $bloco = ['tipo' => 'numeros', 'nome' => 'Bloco a mais', 'itens' => [['10', 'rótulo comprido que quebra em duas linhas', 'apoio']]];
+$P5['Do anúncio até a conversa'][1][] = $bloco; $P5['Do anúncio até a conversa'][1][] = $bloco;
+$q5 = new LocalReportPdf(['typeLabel' => '', 'name' => '', 'mes' => '', 'paginas' => 0]); lrDesenharExtra($q5, $P5, '');
+$fora5 = $q5->Output('S');
+vale('bloco que não cabe abre continuação', count(pdfAlturas($fora5)) === 5 && pdfSobreRodape($fora5) === []);
 if (($argv[1] ?? '') === 'gravar') {
     file_put_contents($argv[2] . '/relatorio-completo-exemplo.pdf', $pdf);
     $sem = $d; unset($sem['extra']); $sem['historico'] = [end($d['historico'])];

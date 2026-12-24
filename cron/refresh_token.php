@@ -1,10 +1,13 @@
 <?php
 // cron/refresh_token.php — renova o token de longa duração antes de expirar
 // Sugestão hPanel: 0 4 * * * php /home/u567594569/domains/metadash.space/public_html/cron/refresh_token.php
+require_once dirname(__DIR__) . '/includes/cli_guard.php';
+exigirLinhaDeComando(__FILE__);
 ini_set('display_errors', 0);
 date_default_timezone_set('America/Sao_Paulo');
 $base = dirname(__DIR__);
 require_once $base . '/config/database.php';
+require_once $base . '/includes/logger.php';
 require_once $base . '/includes/meta_api.php';
 
 $db  = Database::getInstance();

@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/receipt_parser.php';
 require_once __DIR__ . '/includes/tx_events.php';
+require_once __DIR__ . '/includes/logger.php';
 
 Auth::requireLogin();
 if (!Auth::isAdmin()) { header('Location: index.php'); exit; } // página só do admin
@@ -74,27 +75,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($canImport && isset($_FILES['receipts_zip']) && $_FILES['receipts_zip']['error'] === UPLOAD_ERR_OK) {
         list($txs, $errs) = ReceiptParser::parseZip($_FILES['receipts_zip']['tmp_name']);
         list($campMap, $tagMap) = loadMaps($db);
-        $novos = 0; $repetidos = 0; $linhas = 0; $vinculadas = 0;
+        $novos = 0; $repetidos = 0; $linhas = 0; $vinculadas = 0; $falhas = [];
         foreach ($txs as $tx) {
             $exists = $db->fetch("SELECT id FROM paid_transactions WHERE transaction_id = ?", [$tx['transaction_id']]);
             if ($exists) { $repetidos++; continue; }
-            $db->execute("INSERT INTO paid_transactions
-                (transaction_id, account_name, billing_account, paid_at, status, payment_method, reference, total, subtotal, taxes)
-                VALUES (?,?,?,?,?,?,?,?,?,?)",
-                [$tx['transaction_id'], (string)$tx['account_name'], $tx['billing_account'], $tx['paid_at'],
-                 $tx['status'], $tx['payment_method'], $tx['reference'], $tx['total'], $tx['subtotal'], $tx['taxes']]);
-            foreach ($tx['campaigns'] as $c) {
-                list($eid, $src) = matchEvent($db, $c['name'], $campMap, $tagMap);
-                $db->execute("INSERT INTO paid_transaction_items
-                    (transaction_id, campaign_name, value, period_start, period_end, event_id, match_source)
-                    VALUES (?,?,?,?,?,?,?)",
-                    [$tx['transaction_id'], $c['name'], $c['value'], $c['period_start'], $c['period_end'], $eid, $src]);
-                $linhas++; if ($eid) $vinculadas++;
+            $pdo = $db->getConnection();   // a de agora: se o banco caiu no recibo anterior, a consulta acima já abriu outra
+            // recibo e campanhas entram juntos: gravado pela metade, o próximo envio diria "já existia" e as linhas nunca viriam
+            try {
+                $pdo->beginTransaction();
+                $db->execute("INSERT INTO paid_transactions
+                    (transaction_id, account_name, billing_account, paid_at, status, payment_method, reference, total, subtotal, taxes)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    [$tx['transaction_id'], (string)$tx['account_name'], $tx['billing_account'], $tx['paid_at'],
+                     $tx['status'], $tx['payment_method'], $tx['reference'], $tx['total'], $tx['subtotal'], $tx['taxes']]);
+                $comEvento = 0;
+                foreach ($tx['campaigns'] as $c) {
+                    list($eid, $src) = matchEvent($db, $c['name'], $campMap, $tagMap);
+                    $db->execute("INSERT INTO paid_transaction_items
+                        (transaction_id, campaign_name, value, period_start, period_end, event_id, match_source)
+                        VALUES (?,?,?,?,?,?,?)",
+                        [$tx['transaction_id'], $c['name'], $c['value'], $c['period_start'], $c['period_end'], $eid, $src]);
+                    if ($eid) $comEvento++;
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (Throwable $outro) {}   // com a conexão caída também falha; o erro que vale é o primeiro
+                $falhas[] = (string)$tx['transaction_id'];
+                app_log('error', 'Recibo não importado: ' . $e->getMessage(), ['transacao' => $tx['transaction_id']]);
+                continue;
             }
-            $novos++;
+            $novos++; $linhas += count($tx['campaigns']); $vinculadas += $comEvento;
         }
         $message = "✅ Importadas {$novos} transações novas ({$repetidos} já existiam). {$vinculadas}/{$linhas} linhas de campanha vinculadas a eventos automaticamente.";
         if ($errs) { $message .= ' ⚠️ Arquivos não reconhecidos: ' . count($errs) . ' (' . htmlspecialchars(implode(', ', array_slice($errs, 0, 3))) . '...)'; }
+        if ($falhas) { $message .= ' ❌ Recibos com erro ao gravar: ' . count($falhas) . ' (' . htmlspecialchars(implode(', ', array_slice($falhas, 0, 3))) . '). Envie o mesmo zip de novo: só entra o que faltou.'; $msgType = 'error'; }
     }
     // ── Criar tag ──
     elseif ($canImport && isset($_POST['add_tag'], $_POST['tag'], $_POST['tag_event_id']) && trim($_POST['tag']) !== '') {
@@ -262,6 +276,14 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
 .tx-item .noev{color:var(--mt)}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
 .filters select,.filters input{width:auto;min-width:150px}
+.tx-camp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx-valor{min-width:90px;text-align:right;font-weight:600}.tx-ev{min-width:220px;text-align:right}
+@media(max-width:768px){
+  /* filtros ocupam a largura; o nome comprido de um evento empurrava o campo para fora da tela */
+  .filters>div{flex:1 1 100%;min-width:0}.filters select,.filters input{width:100%}
+  /* cobrança: campanha e valor em cima, evento embaixo */
+  .tx-item{flex-wrap:wrap}.tx-ev{flex:1 1 100%;min-width:0;text-align:left}.tx-ev select{width:100% !important}
+}
 .sum-table td{padding:5px 10px 5px 0;font-size:13px}
 .tagchip{display:inline-flex;align-items:center;gap:6px;background:var(--s2);border:1px solid var(--bd);border-radius:20px;padding:3px 10px;font-size:12px;margin:3px 4px 0 0}
 </style>
@@ -369,11 +391,11 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
       <?php foreach ($tiktok as $tt): $moeda = $tt['currency'] ?: 'BRL'; ?>
       <div class="tx-item">
         <input type="checkbox" class="tt-check" value="<?= (int)$tt['id'] ?>" data-valor="<?= (float)$tt['amount'] ?>" data-moeda="<?= htmlspecialchars($moeda) ?>" onchange="resumoTiktok()" aria-label="Marcar cobrança TikTok">
-        <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="ID <?= htmlspecialchars($tt['transaction_id']) ?>">
+        <div class="tx-camp" title="ID <?= htmlspecialchars($tt['transaction_id']) ?>">
           <?= $tt['transaction_date'] ? date('d/m/Y H:i', strtotime($tt['transaction_date'])) : '—' ?> · <?= htmlspecialchars($tt['conta'] ?: $tt['account_id']) ?>
         </div>
-        <div style="min-width:90px;text-align:right;font-weight:600"><?= $moeda === 'BRL' ? $fmt($tt['amount']) : htmlspecialchars($moeda) . ' ' . number_format($tt['amount'], 2, ',', '.') ?></div>
-        <div style="min-width:220px;text-align:right">
+        <div class="tx-valor"><?= $moeda === 'BRL' ? $fmt($tt['amount']) : htmlspecialchars($moeda) . ' ' . number_format($tt['amount'], 2, ',', '.') ?></div>
+        <div class="tx-ev">
           <select aria-label="Evento desta cobrança TikTok" data-tx="<?= (int)$tt['id'] ?>" data-atual="<?= (int)$tt['event_id'] ?>" onchange="vincularTiktok(this)" style="width:190px;font-size:11px;padding:3px 6px">
             <option value="0">— sem evento —</option>
             <?php foreach ($eventos as $ev): ?><option value="<?= $ev['id'] ?>" <?= (int)$tt['event_id'] === (int)$ev['id'] ? 'selected' : '' ?>><?= htmlspecialchars($ev['name']) ?></option><?php endforeach; ?>
@@ -454,9 +476,9 @@ $fmt = function($v) { return 'R$' . number_format((float)$v, 2, ',', '.'); };
     <div class="tx-items">
       <?php foreach ($itensVisiveis as $it): ?>
       <div class="tx-item">
-        <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="<?= htmlspecialchars($it['campaign_name']) ?>"><?= htmlspecialchars($it['campaign_name']) ?></div>
-        <div style="min-width:90px;text-align:right;font-weight:600"><?= $fmt($it['value']) ?></div>
-        <div style="min-width:220px;text-align:right">
+        <div class="tx-camp" title="<?= htmlspecialchars($it['campaign_name']) ?>"><?= htmlspecialchars($it['campaign_name']) ?></div>
+        <div class="tx-valor"><?= $fmt($it['value']) ?></div>
+        <div class="tx-ev">
           <?php if ($it['event_id'] && $it['event_name']): ?>
             <span class="ev">→ <?= htmlspecialchars($it['event_name']) ?></span>
             <span style="font-size:10px;color:var(--mt)">(<?= $it['match_source'] ?>)</span>
@@ -601,7 +623,7 @@ async function salvarBloco(btn) {
                       setTimeout(function(){ b.remove(); }, 400); }
     }, 1200);
   } catch (e) {
-    msg.textContent = '❌ erro ao salvar'; msg.style.color = '#f87171';
+    msg.textContent = '❌ erro ao salvar'; msg.style.color = 'var(--rd)';
   }
   btn.disabled = false;
 }

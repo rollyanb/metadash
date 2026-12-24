@@ -99,8 +99,9 @@ function somarAcoes(array $day) {
 $convSynced = $convErrors = 0;
 $fatiadas   = 0;
 $campSynced = $campErrors = 0;
-$falhas     = [];
+$falhas     = $semAcesso = [];
 $estourou   = false;
+$emEvento   = contasDeEventosEmAndamento($db);
 
 foreach ($accounts as $account) {
     if ((time() - $startTime) >= MAX_RUNTIME) { $estourou = true; break; }
@@ -117,6 +118,11 @@ foreach ($accounts as $account) {
                  . "&time_range=" . urlencode('{"since":"' . $a . '","until":"' . $b . '"}')
                  . "&time_increment=1&level=account&limit=500&access_token={$token}";
         }, $dateStart, $dateEnd, $erro, $fatiado);
+        // conta fechada para este acesso só é falha se um evento em andamento depende dela
+        if ($erro !== null && !in_array($accountId, $emEvento, true) && metaNegouAcesso($erro)) {
+            $semAcesso[] = $account['account_name'] ?: $accountId;
+            continue;
+        }
         if ($erro !== null) {
             $convErrors++;
             $falhas[] = $account['account_name'] . ' [conta: ' . mb_substr($erro, 0, 70) . ']';
@@ -213,6 +219,7 @@ foreach ($accounts as $account) {
             if ($temFunil) funilGravar($db, true, (string)$day['campaign_id'], $day);
             $campSynced++;
         }
+        if ($erro === null) anotarContaEmDia($db, $accountId);
     } catch (Throwable $e) {
         $campErrors++;
         $falhas[] = $account['account_name'] . ' [campanha: ' . mb_substr($e->getMessage(), 0, 70) . ']';
@@ -224,13 +231,14 @@ foreach ($accounts as $account) {
 log_msg("Conversoes por conta: {$convSynced} | Erros: {$convErrors}");
 log_msg("Conversoes por campanha: {$campSynced} | Erros: {$campErrors} | Contas fatiadas: {$fatiadas}");
 if ($falhas)   log_msg('Contas com erro: ' . implode(' | ', array_slice($falhas, 0, 12)));
+if ($semAcesso) log_msg('Sem permissão na Meta e fora dos eventos em andamento: ' . implode(' | ', $semAcesso));
 if ($estourou) log_msg('ATENCAO: limite de ' . MAX_RUNTIME . 's atingido, contas restantes ficam para a proxima execucao');
 
 $duration = time() - $startTime;
 log_msg("Concluido em {$duration}s");
 
 $totalErros = $convErrors + $campErrors;
-$status     = $estourou ? 'partial' : ($totalErros > 0 ? 'partial' : 'ok');
+$status     = $estourou || $totalErros > 0 || ($semAcesso && count($semAcesso) === count($accounts)) ? 'partial' : 'ok';
 
 $db->execute(
     "INSERT INTO cron_log (duration_sec, accounts_synced, conv_records, status, notes) VALUES (?,?,?,?,?)",

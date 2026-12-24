@@ -42,7 +42,8 @@ return function ($metodo, $caminho, $q) {
     $periodo = json_decode($q['time_range'] ?? '{}', true);
     if (preg_match('#/(c\d)/insights$#', $caminho, $m)) {
         $apagados = strpos($q['filtering'] ?? '', 'DELETED') !== false;
-        if (in_array($m[1], $c['cai'] ?? [], true) && ($apagados || empty($c['so_apagados']))) return [400, ['error' => ['code' => $c['codigo'], 'message' => 'queda simulada']]];
+        if (($c['vazio'] ?? '') === $periodo['since']) return [200, ['data' => []]];
+        if (in_array($m[1], $c['cai'] ?? [], true) && empty($c[$apagados ? 'so_normais' : 'so_apagados'])) return [400, ['error' => ['code' => $c['codigo'], 'message' => 'queda simulada']]];
         $linhas = [];
         if (!$apagados) for ($t = strtotime($periodo['since']); $t <= strtotime($periodo['until']); $t = strtotime('+1 day', $t)) foreach (['a', 'b'] as $x)
             $linhas[] = ['ad_id' => $m[1] . $x, 'ad_name' => 'Anúncio', 'campaign_id' => $m[1], 'date_start' => date('Y-m-d', $t), 'spend' => '10', 'impressions' => '100', 'reach' => '80', 'clicks' => '5', 'ctr' => '5',
@@ -51,6 +52,7 @@ return function ($metodo, $caminho, $q) {
         if (count($linhas) > $de + 5) $r['paging'] = ['cursors' => ['after' => 'p' . ($de + 5)], 'next' => 'https://exemplo'];
         return [200, $r];
     }
+    if (preg_match('#/act_1/insights$#', $caminho) && !empty($c['eco'])) return [400, ['error' => ['code' => 190, 'message' => 'pedido recusado: ' . $q['access_token']]]];
     if (preg_match('#/act_1/insights$#', $caminho)) return [200, ['data' => ($q['breakdowns'] ?? '') === 'age' && isset($c['publico']) ? [['age' => '25-34', 'spend' => '420', 'impressions' => '100', 'reach' => '80', 'clicks' => '5',
         'actions' => [['action_type' => 'purchase', 'value' => $c['publico']], ['action_type' => 'offsite_conversion.fb_pixel_purchase', 'value' => $c['publico']]]]] : []]];
     return null;
@@ -97,10 +99,16 @@ foreach (['a', 'b'] as $x) { $db->execute("INSERT INTO ad_creatives (account_id,
 $estragar(); $combinar(['cai' => ['c1', 'c2'], 'codigo' => 1]); $dois = $foto(); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
 vale('Meta fora do ar: diz o motivo, para na terceira semana sem resposta e não muda nada', $tem($s, 'FALHOU a campanha c1') && $tem($s, 'queda simulada') && $tem($s, 'Parei a conta act_1 depois de três semanas seguidas')
     && $tem($s, 'Falhas: 3') && count($p->pedidosExternos()) === 12 && $foto() === $dois);   // em cada semana, os normais e os apagados, com uma nova tentativa
+$combinar(['cai' => ['c1', 'c2'], 'so_normais' => 1, 'codigo' => 1]); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
+vale('os apagados respondem sem linha nenhuma: a semana não veio, e ele para na terceira', substr_count($s, 'FALHOU a campanha') === 3 && !$tem($s, 'FALTOU PARTE') && $tem($s, 'Parei a conta act_1 depois de três semanas seguidas')
+    && count($p->pedidosExternos()) === 9 && $foto() === $dois);
+$combinar(['cai' => ['c1', 'c2'], 'vazio' => $dia(40), 'codigo' => 1]); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
+vale('semana sem falha e sem linha não conta como falha', substr_count($s, 'FALHOU a campanha') === 4 && !$tem($s, 'Parei') && $tem($s, 'Falhas: 4') && $foto() === $dois);
 foreach ([17 => 2, 190 => 1] as $codigo => $n) {
     $combinar(['cai' => ['c1', 'c2'], 'codigo' => $codigo]); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
     vale("limite de uso ou acesso vencido (erro $codigo): para na hora", $tem($s, "Graph API erro $codigo") && $tem($s, 'Parei a conta act_1. Rode de novo mais tarde') && $tem($s, 'Falhas: 1') && count($p->pedidosExternos()) === $n && $foto() === $dois);
 }
+vale('... e ele diz o que não foi pedido', $tem($s, '  gravado: 0 linha(s) de anúncio por dia e 1 semana(s) não pedida(s). Ainda não batem 2 dia(s)') && $tem($s, '  não foi pedido: a conta já tinha parado. Ainda não batem 3 dia(s)') && substr_count($s, 'gravado:') === 1);
 $s = $rodar('anuncios', '--eventos=1,4', '--gravar');
 vale('uma conta parada não impede a outra', $tem($s, 'Parei a conta act_1') && $errados('c1') === 2 && $errados('c4') === 0);
 $combinar(['cai' => ['c1', 'c2'], 'so_apagados' => 1, 'codigo' => 1]); $s = $rodar('anuncios', '--eventos=1,2', '--gravar');
@@ -121,6 +129,14 @@ $combinar(); $s = $rodar('publico', '--eventos=2', '--gravar');
 vale('Meta sem resposta: o perfil gravado continua', $tem($s, 'o perfil gravado continua') && $tem($s, 'Falhas: 1') && $foto() === $um);
 $combinar(['publico' => 42]); $rodar('publico', '--eventos=2', '--gravar');
 vale('público, gravação: só o evento pedido', array_map('intval', array_column($db->fetchAll("SELECT event_id, purchases FROM event_audience WHERE tipo='age' ORDER BY event_id"), 'purchases', 'event_id')) === [1 => 80, 2 => 42, 3 => 84]);
+
+// ── público: o erro da Meta repete dados do pedido ──
+$combinar(['eco' => true]); $p->pessoa('dona', 'admin'); $p->entrar('dona');
+$limpo = function ($texto) use ($tem) { return $tem($texto, 'pedido recusado: ***') && !$tem($texto, 'token-ficticio'); };
+vale('o comando não repete', $limpo($rodar('publico', '--eventos=2')));
+vale('a rotina também não', $limpo($p->tarefa('cron/sync_audience.php')));
+vale('... nem o registro dela', $limpo($db->fetch("SELECT message FROM sync_log WHERE sync_type = 'audience' ORDER BY id DESC LIMIT 1")['message'] ?? ''));
+vale('... nem a tela Configurações', $limpo($p->ver('dona', 'settings.php')['corpo']));
 
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";

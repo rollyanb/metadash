@@ -6,13 +6,14 @@ Auth::requireLogin();
 if (!in_array(Auth::getRole(), ['admin', 'financeiro', 'chefe'])) { http_response_code(403); exit('Sem permissão'); }
 
 $db = Database::getInstance();
-$r = $db->fetch("SELECT receipt_file, event_id FROM refunds WHERE id=?", [(int)($_GET['id'] ?? 0)]);
+$r = $db->fetch("SELECT receipt_file, event_id, created_by FROM refunds WHERE id=?", [(int)($_GET['id'] ?? 0)]);
 if (!$r || !$r['receipt_file']) { http_response_code(404); exit('Comprovante não encontrado'); }
 
-// Não-admin só abre comprovante de evento liberado pra ele
-if (!Auth::isAdmin() && $r['event_id']) {
-    $ok = $db->fetch("SELECT 1 FROM event_user_access WHERE event_id=? AND user_id=?",
-        [$r['event_id'], Auth::getUserId()]);
+// Não-admin só abre comprovante de evento liberado pra ele; sem evento, só quem lançou
+if (!Auth::isAdmin()) {
+    $ok = $r['event_id']
+        ? $db->fetch("SELECT 1 FROM event_user_access WHERE event_id=? AND user_id=?", [$r['event_id'], Auth::getUserId()])
+        : (int)$r['created_by'] === (int)Auth::getUserId();
     if (!$ok) { http_response_code(403); exit('Sem permissão para este comprovante'); }
 }
 

@@ -5,7 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 function j($d){ echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; }
 
 require_once __DIR__ . '/../includes/auth.php';
-if (!Auth::isAdmin()) j(['error' => 'Acesso negado']);
+if (!Auth::isLoggedIn() || !Auth::isAdmin()) j(['error' => 'Acesso negado']);
 
 require_once __DIR__ . '/../config/database.php';
 $db = Database::getInstance();

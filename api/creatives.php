@@ -99,10 +99,10 @@ if ($action === 'assets') {
             ROUND(SUM(spend) / NULLIF(SUM(leads), 0), 2)     as cpl,
             ROUND(SUM(revenue) / NULLIF(SUM(spend), 0), 2)   as roas
         FROM ad_creative_assets p
-        WHERE ad_id = ? AND " . PECA_MAIS_RECENTE . "
+        WHERE ad_id = ? AND account_id = ? AND " . PECA_MAIS_RECENTE . "
         GROUP BY asset_id, asset_type, asset_name, thumbnail_url
         ORDER BY purchases DESC, leads DESC, impressions DESC
-    ", [$adId]);
+    ", [$adId, $accountId]);
 
     echo json_encode(['success' => true, 'assets' => $assets], JSON_UNESCAPED_UNICODE);
     exit;

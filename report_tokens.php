@@ -39,41 +39,28 @@ if ($isAdmin) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Links de Relatório — Meta Ads</title>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{max-width:100%;overflow-x:hidden}
-:root{--ac:#2f5bea;--ac2:#a78bfa;--gn:#34d399;--rd:#f87171;--yw:#fbbf24;}
-body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
 
-/* sidebar desktop */
-.sidebar{width:240px;min-height:100vh;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:24px 16px;position:fixed;top:0;left:0;bottom:0}
-.logo{display:flex;align-items:center;gap:10px;padding:8px 12px 28px;border-bottom:1px solid var(--bd);margin-bottom:20px}
-.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--ac),var(--ac2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px}
-.logo-text{font-family:'Syne',sans-serif;font-weight:800;font-size:16px}.logo-text span{color:var(--ac)}
-.nav-label{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--mt);padding:0 12px;margin-bottom:8px;margin-top:16px}
-.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--mt2);text-decoration:none;font-size:14px;font-weight:500;transition:all .15s;margin-bottom:2px}
-.nav-item:hover,.nav-item.active{background:rgba(23,128,122,.12);color:var(--tx)}.nav-item.active{color:var(--ac)}
-.sidebar-footer{margin-top:auto;padding-top:20px;border-top:1px solid var(--bd)}
-.logout-link{display:block;text-align:center;color:var(--mt);font-size:12px;text-decoration:none;padding:6px}
-.logout-link:hover{color:var(--rd)}
 
 .main{margin-left:240px;flex:1;padding:32px}
-h1{font-family:'Syne',sans-serif;font-size:24px;font-weight:800;margin-bottom:4px}
+h1{font-family:'Inter',sans-serif;font-size:24px;font-weight:800;margin-bottom:4px}
 .sub{color:var(--mt2);font-size:14px;margin-bottom:24px}
 .card{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:24px;margin-bottom:20px}
-.ct{font-family:'Syne',sans-serif;font-size:15px;font-weight:700;margin-bottom:18px}
+.ct{font-family:'Inter',sans-serif;font-size:15px;font-weight:700;margin-bottom:18px}
 label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--mt);margin-bottom:6px}
-select,input[type=text]{width:100%;padding:11px 14px;background:var(--s2);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-family:'DM Sans',sans-serif;font-size:14px;outline:none;margin-bottom:14px}
+select,input[type=text]{width:100%;padding:11px 14px;background:var(--s2);border:1px solid var(--bd);border-radius:10px;color:var(--tx);font-family:'Inter',sans-serif;font-size:14px;outline:none;margin-bottom:14px}
 select:focus,input:focus{border-color:var(--ac)}
-.btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:8px;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;cursor:pointer;border:none;transition:all .15s}
-.btn-p{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}.btn-p:hover{opacity:.85}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:8px;font-family:'Inter',sans-serif;font-weight:700;font-size:13px;cursor:pointer;border:none;transition:all .15s}
+.btn-p{background:var(--acf);color:#fff}.btn-p:hover{opacity:.85}
 .btn-sm{padding:6px 12px;font-size:12px}
 .btn-o{background:rgba(255,255,255,.05);border:1px solid var(--bd);color:var(--mt2)}.btn-o:hover{border-color:var(--ac);color:var(--ac)}
 .btn-d{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.2);color:var(--rd)}
 .table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;min-width:560px}
-thead th{padding:12px 16px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mt);background:rgba(0,0,0,.2);border-bottom:1px solid var(--bd)}
+thead th{padding:12px 16px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mt2);background:var(--s2);border-bottom:1px solid var(--bd)}
 tbody tr{border-bottom:1px solid var(--bd);transition:background .15s}
 tbody tr:last-child{border-bottom:none}
 tbody tr:hover{background:rgba(255,255,255,.02)}
@@ -81,7 +68,7 @@ td{padding:14px 16px;font-size:13px;vertical-align:middle}
 .status-on{color:var(--gn);font-size:11px;font-weight:600}
 .status-off{color:var(--mt2);font-size:11px;font-weight:600}
 .url-cell{font-family:monospace;font-size:11px;color:var(--mt2);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.copy-btn{background:rgba(23,128,122,.1);border:1px solid rgba(23,128,122,.2);color:var(--ac);padding:4px 10px;border-radius:6px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.copy-btn{background:rgba(23,128,122,.1);border:1px solid rgba(23,128,122,.2);color:var(--ac);padding:4px 10px;border-radius:6px;font-size:11px;cursor:pointer;font-family:'Inter',sans-serif}
 .copy-btn:hover{background:rgba(23,128,122,.2)}
 .alert{padding:10px 16px;border-radius:8px;margin-bottom:16px;font-size:13px;display:none}
 .alert.show{display:block}
@@ -149,7 +136,7 @@ require __DIR__ . '/includes/sidebar.php';
           <?php else: ?>
           <?php foreach ($tokens as $t): ?>
           <tr id="row_<?= $t['id'] ?>">
-            <td><?= htmlspecialchars($t['account_name'] ?? $t['account_id']) ?></td>
+            <td><?= htmlspecialchars($t['account_name'] ?: ($t['account_id'] ?: (!empty($t['event_id']) ? 'Link de evento' : '—'))) ?></td>
             <td style="color:var(--mt2)"><?= htmlspecialchars($t['label'] ?: '—') ?></td>
             <td>
               <div class="url-cell" id="url_<?= $t['id'] ?>"><?= htmlspecialchars($_SERVER['HTTP_HOST'].'/'.ltrim(dirname($_SERVER['SCRIPT_NAME']),'/').'/report.php?token='.$t['token']) ?></div>
@@ -180,7 +167,7 @@ require __DIR__ . '/includes/sidebar.php';
 </main>
 
 <script>
-var BASE = '<?= (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http').'://'.$_SERVER['HTTP_HOST'].rtrim(dirname($_SERVER['SCRIPT_NAME']),'/') ?>';
+var BASE = <?= json_encode((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . (preg_match('/^[A-Za-z0-9.\-]+(:\d+)?$/', $_SERVER['HTTP_HOST'] ?? '') ? $_SERVER['HTTP_HOST'] : 'localhost') . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 async function callApi(body) {
   var r = await fetch('api/tokens.php', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

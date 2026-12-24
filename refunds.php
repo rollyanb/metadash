@@ -4,6 +4,10 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/link.php';
+require_once __DIR__ . '/includes/dinheiro.php';
+require_once __DIR__ . '/includes/reembolso.php';
+require_once __DIR__ . '/includes/logger.php';
 
 Auth::requireLogin();
 $role = Auth::getRole();
@@ -25,17 +29,7 @@ function canSeeEvent($eventId, $allowedEventIds) {
     return $allowedEventIds === null || in_array((int)$eventId, $allowedEventIds, true);
 }
 $message = ''; $msgType = 'success';
-
-/**
- * Valor bruto de uma linha de cobrança: a parte da mídia + o imposto proporcional.
- * É o que efetivamente saiu do cartão por conta daquele evento.
- */
-function itemGross($item) {
-    $sub = (float)$item['subtotal'];
-    $tx  = (float)$item['taxes'];
-    if ($sub <= 0) return (float)$item['value'];
-    return round((float)$item['value'] * (1 + $tx / $sub), 2);
-}
+$brl = function($v) { return 'R$ ' . number_format((float)$v, 2, ',', '.'); };
 
 // ── AÇÕES ────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -43,69 +37,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Registrar reembolso recebido
     if (isset($_POST['add_refund'])) {
         $eventId = (int)($_POST['event_id'] ?? 0) ?: null;
-        $amount  = (float)str_replace(',', '.', str_replace('.', '', $_POST['amount'] ?? '0'));
-        $date    = $_POST['refund_date'] ?? date('Y-m-d');
+        $amount  = lerDinheiro($_POST['amount'] ?? '');
+        $date    = (string)($_POST['refund_date'] ?? date('Y-m-d'));
+        $dia     = DateTime::createFromFormat('!Y-m-d', $date);
+        $link    = linkWeb($_POST['receipt_url'] ?? '');
+        $chave   = $_POST['envio'] ?? '';
+        $usado   = envioUsado($chave);
+        $dados   = ['event_id' => $eventId, 'amount' => $amount, 'refund_date' => $date, 'created_by' => $uid,
+                    'method' => $_POST['method'] ?? null, 'notes' => trim((string)($_POST['notes'] ?? '')) ?: null, 'receipt_url' => $link ?: null];
+        // o que este envio tem de diferente do que o formulário já registrou
+        $mudou   = !$usado ? [] : array_intersect_key(['event_id' => 'outro evento', 'refund_date' => 'outra data', 'method' => 'outra forma', 'notes' => 'outra observação',
+                    'receipt_url' => 'outro link', 'amount' => "valor de {$brl($amount)}"], array_diff_assoc($dados, $usado));
+        $semArquivo = ($_FILES['receipt']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE;
+        $erro    = null; $arquivo = null;
 
-        if ($amount <= 0) {
-            $message = '❌ Informe o valor reembolsado.'; $msgType = 'error';
-        } elseif ($eventId && !canSeeEvent($eventId, $allowedEventIds)) {
-            $message = '❌ Você não tem acesso a este evento.'; $msgType = 'error';
-        } else {
-            // Comprovante (opcional): arquivo em pasta protegida ou link
-            $file = null;
-            if (!empty($_FILES['receipt']['name']) && $_FILES['receipt']['error'] === UPLOAD_ERR_OK) {
-                $ext = strtolower(pathinfo($_FILES['receipt']['name'], PATHINFO_EXTENSION));
-                if (!in_array($ext, ['pdf','jpg','jpeg','png','webp'])) {
-                    $message = '❌ Comprovante deve ser PDF, JPG, PNG ou WEBP.'; $msgType = 'error';
-                } elseif ($_FILES['receipt']['size'] > 8 * 1024 * 1024) {
-                    $message = '❌ Comprovante acima de 8MB.'; $msgType = 'error';
-                } else {
-                    if (!is_dir($UPLOAD_DIR)) @mkdir($UPLOAD_DIR, 0750, true);
-                    $file = 'rcp_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-                    if (!move_uploaded_file($_FILES['receipt']['tmp_name'], $UPLOAD_DIR . '/' . $file)) {
-                        $file = null;
-                        $message = '⚠️ Reembolso salvo, mas o comprovante não pôde ser gravado.'; $msgType = 'error';
-                    }
-                }
-            }
+        if (!$amount) $erro = 'Informe o valor reembolsado, por exemplo 2.000,00.';
+        elseif (!$dia || $dia->format('Y-m-d') !== $date) $erro = 'Informe uma data válida.';
+        elseif ($link === null) $erro = 'O link do comprovante precisa ser um endereço da web.';
+        elseif ($eventId && !canSeeEvent($eventId, $allowedEventIds)) $erro = 'Você não tem acesso a este evento.';
+        elseif ($mudou) $erro = "Este formulário já tinha sido usado para registrar {$brl($usado['amount'])}. O envio com " . implode(' e ', $mudou) . ' não entrou: se for outro reembolso, preencha de novo.';
+        elseif ($usado || (isset($_POST['ultimo']) && $semArquivo && reembolsoRepetido($db, $dados, (int)$_POST['ultimo']))) $erro = 'Este reembolso já tinha sido registrado. Nada foi gravado de novo. Se for outro com os mesmos dados, preencha de novo.';
+        else {
+            list($arquivo, $erro) = guardarComprovante($_FILES['receipt'] ?? null, $UPLOAD_DIR);
+            if ($erro) $erro .= ' Nada foi registrado.';
+        }
 
-            if ($msgType !== 'error' || $file !== null || empty($_FILES['receipt']['name'])) {
-                $refundId = $db->insert(
-                    "INSERT INTO refunds (event_id, amount, refund_date, method, receipt_url, receipt_file, notes, created_by)
-                     VALUES (?,?,?,?,?,?,?,?)",
-                    [$eventId, $amount, $date, $_POST['method'] ?? null,
-                     trim($_POST['receipt_url'] ?? '') ?: null, $file,
-                     trim($_POST['notes'] ?? '') ?: null, $uid]);
-
-                // Quita automaticamente as cobranças em aberto do evento, da mais antiga
-                // para a mais recente (FIFO), até o valor recebido acabar.
-                $restante = $amount; $quitadas = 0;
-                if ($eventId) {
-                    $rows = $db->fetchAll("
-                        SELECT i.id, i.value, t.subtotal, t.taxes, t.paid_at,
-                               COALESCE((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id), 0) AS pago
-                        FROM paid_transaction_items i
-                        JOIN paid_transactions t ON t.transaction_id = i.transaction_id AND t.status = 'Pago'
-                        WHERE i.event_id = ? AND i.refund_exempt = 0
-                        ORDER BY t.paid_at ASC, i.id ASC", [$eventId]);
-                    foreach ($rows as $r) {
-                        if ($restante <= 0.001) break;
-                        $aberto = round(itemGross($r) - (float)$r['pago'], 2);
-                        if ($aberto <= 0.001) continue;
-                        $usar = min($aberto, $restante);
-                        $db->execute("INSERT INTO refund_allocations (refund_id, item_id, amount) VALUES (?,?,?)",
-                            [$refundId, $r['id'], $usar]);
-                        $restante = round($restante - $usar, 2);
-                        if ($usar >= $aberto - 0.001) $quitadas++;
-                    }
-                }
+        if (!$erro) {
+            try {
+                list(, $quitadas, $restante) = registrarReembolso($db, $dados + ['receipt_file' => $arquivo]);
+                anotarEnvio($chave, $dados);
                 $det = $quitadas ? " {$quitadas} cobrança" . ($quitadas > 1 ? 's' : '') . ' quitada' . ($quitadas > 1 ? 's' : '') . '.' : '';
                 if (!$eventId) $det = ' Sem evento selecionado — lançado como crédito avulso.';
-                $sobra = $restante > 0.009 ? ' Sobrou R$ ' . number_format($restante, 2, ',', '.') . ' como crédito para as próximas cobranças.' : '';
-                $message = '✅ Reembolso de R$ ' . number_format($amount, 2, ',', '.') . ' registrado.' . $det . $sobra;
-                $msgType = 'success';
+                $sobra = $restante > 0.009 ? " Sobrou {$brl($restante)} como crédito para as próximas cobranças." : '';
+                $message = "✅ Reembolso de {$brl($amount)} registrado." . $det . $sobra;
+            } catch (Throwable $e) {
+                // se a conexão caiu no meio, ele pode ter ficado gravado: o comprovante fica, e a tela manda conferir
+                app_log('error', 'Reembolso sem confirmação: ' . $e->getMessage(), ['evento' => $eventId, 'comprovante' => $arquivo]);
+                $erro = 'Não deu para confirmar a gravação: confira a lista de reembolsos registrados antes de tentar de novo.';
             }
         }
+        if ($erro) { $message = '❌ ' . $erro; $msgType = 'error'; }
     }
 
     // Remover reembolso
@@ -113,8 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rid = (int)$_POST['del_refund'];
         $r = $db->fetch("SELECT * FROM refunds WHERE id=?", [$rid]);
         if ($r && ($isAdmin || ((int)$r['created_by'] === $uid && canSeeEvent($r['event_id'], $allowedEventIds)))) {
-            if ($r['receipt_file']) @unlink($UPLOAD_DIR . '/' . $r['receipt_file']);
             $db->execute("DELETE FROM refunds WHERE id=?", [$rid]);
+            if ($r['receipt_file']) @unlink($UPLOAD_DIR . '/' . basename($r['receipt_file']));   // só depois: se o banco falhar, o arquivo fica
             $message = '✅ Reembolso removido.';
         } else {
             $message = '❌ Sem permissão para remover este reembolso.'; $msgType = 'error';
@@ -123,10 +94,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Marcar/desmarcar cobrança como "não reembolsável"
     elseif (isset($_POST['toggle_exempt'])) {
-        $db->execute("UPDATE paid_transaction_items SET refund_exempt = IF(refund_exempt=1,0,1) WHERE id=?",
-            [(int)$_POST['toggle_exempt']]);
-        $message = '✅ Cobrança atualizada.';
+        $itemId = (int)$_POST['toggle_exempt'];
+        $item   = $db->fetch("SELECT event_id FROM paid_transaction_items WHERE id=?", [$itemId]);
+        if (!$item || !canSeeEvent($item['event_id'], $allowedEventIds)) {
+            $message = '❌ Você não tem acesso a esta cobrança.'; $msgType = 'error';
+        } else {
+            $db->execute("UPDATE paid_transaction_items SET refund_exempt = CASE WHEN refund_exempt=1 THEN 0 ELSE 1 END WHERE id=?", [$itemId]);
+            $message = '✅ Cobrança atualizada.';
+        }
     }
+
+    // volta à tela por outro pedido: atualizar a página não repete o envio
+    $_SESSION['_aviso_reembolsos'] = [$message, $msgType];
+    header('Location: refunds.php' . (empty($_SERVER['QUERY_STRING']) ? '' : '?' . $_SERVER['QUERY_STRING']), true, 303);
+    exit;
+}
+if (isset($_SESSION['_aviso_reembolsos'])) {
+    list($message, $msgType) = $_SESSION['_aviso_reembolsos'];
+    unset($_SESSION['_aviso_reembolsos']);
 }
 
 // ── DADOS ────────────────────────────────────────────────────
@@ -150,7 +135,7 @@ $escopoSql = $escopo ? ' AND ' . implode(' AND ', $escopo) : '';
 $agg = $db->fetchAll("
     SELECT i.event_id,
            e.name AS event_name,
-           SUM(i.value * (1 + IFNULL(t.taxes,0) / NULLIF(t.subtotal,0))) AS bruto,
+           SUM(" . REEMBOLSO_BRUTO . ") AS bruto,
            COALESCE(SUM((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id)), 0) AS pago,
            COUNT(*) AS cobrancas,
            MAX(t.paid_at) AS ultima_cobranca,
@@ -211,7 +196,7 @@ $sqlBase = "
 $totLinhas = (int)($db->fetch("
     SELECT COUNT(*) c FROM (
       SELECT i.id,
-             ROUND(i.value * (1 + IFNULL(t.taxes,0)/NULLIF(t.subtotal,0))
+             ROUND(" . REEMBOLSO_BRUTO . "
                    - COALESCE((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id),0), 2) AS aberto
       {$sqlBase} GROUP BY i.id {$havingSql}
     ) x", $params)['c'] ?? 0);
@@ -221,8 +206,8 @@ $linhas = $db->fetchAll("
     SELECT i.id, i.event_id, i.campaign_name, i.value,
            t.paid_at, t.subtotal, t.taxes, e.name AS event_name,
            COALESCE((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id), 0) AS pago,
-           ROUND(i.value * (1 + IFNULL(t.taxes,0)/NULLIF(t.subtotal,0)), 2) AS bruto,
-           ROUND(i.value * (1 + IFNULL(t.taxes,0)/NULLIF(t.subtotal,0))
+           " . REEMBOLSO_BRUTO . " AS bruto,
+           ROUND(" . REEMBOLSO_BRUTO . "
                  - COALESCE((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id),0), 2) AS aberto
     {$sqlBase}
     GROUP BY i.id {$havingSql}
@@ -264,14 +249,18 @@ $eventos = $allowedEventIds === null
     : ($allowedEventIds
         ? $db->fetchAll("SELECT id, name FROM events WHERE id IN (" . implode(',', $allowedEventIds) . ") ORDER BY name")
         : []);
+$linkComprovante = function($texto) {   // o que foi digitado e não é endereço aparece como texto
+    $l = linkWeb($texto);
+    if ($l) return '<a href="' . htmlspecialchars($l) . '" target="_blank" style="color:var(--ac);text-decoration:none">🔗 link</a>';
+    return trim((string)$texto) === '' ? '' : '<span style="color:var(--mt);overflow-wrap:anywhere">🔗 ' . htmlspecialchars(trim($texto)) . '</span>';
+};
 function qsr($over = []) { return http_build_query(array_merge($_GET, $over)); }
-$brl = function($v) { return 'R$ ' . number_format((float)$v, 2, ',', '.'); };
 
 // Em aberto por evento (para o resumo do formulário), independente dos filtros da tela
 $abertoPorEvento = [];
 foreach ($db->fetchAll("
     SELECT i.event_id,
-           SUM(i.value * (1 + IFNULL(t.taxes,0) / NULLIF(t.subtotal,0))) AS bruto,
+           SUM(" . REEMBOLSO_BRUTO . ") AS bruto,
            COALESCE(SUM((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id)), 0) AS pago,
            COUNT(*) AS n
     FROM paid_transaction_items i
@@ -285,6 +274,14 @@ foreach ($db->fetchAll("
     ];
 }
 $totAberto = $totCobrado - $totPago;
+// mesmo escopo dos totais acima: todas as cobranças, não só as da página mostrada
+$nAbertas = (int)($db->fetch("
+    SELECT COUNT(*) c FROM (
+      SELECT ROUND(" . REEMBOLSO_BRUTO . " - COALESCE((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id), 0), 2) AS aberto
+      FROM paid_transaction_items i
+      JOIN paid_transactions t ON t.transaction_id = i.transaction_id AND t.status = 'Pago'
+      WHERE i.event_id IS NOT NULL AND i.refund_exempt = 0 {$escopoSql}
+    ) x WHERE aberto > 0.009")['c'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR" class="<?= getThemeClass() ?>">
@@ -305,10 +302,23 @@ $totAberto = $totCobrado - $totPago;
      padding:9px 0;border-bottom:1px solid var(--bd);font-size:12px}
 .chg .mut{color:var(--mt);font-size:11px}
 .pill{font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}
-.p-open{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);color:#f87171}
-.p-part{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);color:#fbbf24}
-.p-done{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);color:#34d399}
-@media(max-width:860px){.chg{grid-template-columns:1fr 1fr;row-gap:3px}.chg .hide-m{display:none}}
+.p-open{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);color:var(--rd)}
+.p-part{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);color:var(--yw)}
+.p-done{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);color:var(--gn)}
+.ev-nome{flex:0 0 210px;color:var(--tx);text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-pct{width:46px;text-align:right;color:var(--mt);font-size:11px}
+.ev-pago{width:150px;text-align:right}.ev-aberto{width:130px;text-align:right;font-weight:700;color:var(--rd)}
+.form-ref :is(input,select){width:100%}   /* nome comprido de evento e o campo de arquivo passavam por cima do campo ao lado */
+@media(max-width:860px){
+  /* evento: nome, depois a barra, depois os valores; em uma linha só o valor saía da tela */
+  .ev-row{flex-wrap:wrap;gap:6px 12px}.ev-nome{flex:1 1 100%}.ev-row .bar{flex:1 1 calc(100% - 60px)}
+  .ev-pago{flex:1;width:auto;text-align:left}.ev-aberto{width:auto}
+  /* cobrança: vira ficha, com o nome de cada valor */
+  .chg{grid-template-columns:1fr 1fr;row-gap:3px}.chg .hide-m{display:none}.chg-cab{display:none}
+  .chg [data-r]{grid-column:1/-1;text-align:left !important;display:flex;justify-content:space-between;gap:10px}
+  .chg [data-r]::before{content:attr(data-r);color:var(--mt);font-weight:400}
+  .chg .chg-acao{grid-column:1/-1;justify-content:flex-start !important;margin-top:3px}
+}
 </style>
 </head>
 <body>
@@ -332,7 +342,7 @@ $totAberto = $totCobrado - $totPago;
   <div class="alert alert-<?= $msgType ?>" style="padding:12px 16px;border-radius:12px;margin-bottom:18px;
        background:<?= $msgType==='error'?'rgba(248,113,113,.08)':'rgba(52,211,153,.08)' ?>;
        border:1px solid <?= $msgType==='error'?'rgba(248,113,113,.3)':'rgba(52,211,153,.3)' ?>;
-       color:<?= $msgType==='error'?'#f87171':'#34d399' ?>"><?= $message ?></div>
+       color:<?= $msgType==='error'?'var(--rd)':'var(--gn)' ?>"><?= $message ?></div>
   <?php endif; ?>
 
   <div class="kpis">
@@ -340,18 +350,18 @@ $totAberto = $totCobrado - $totPago;
       <div class="mut" style="font-size:11px;color:var(--mt)">valor cheio da cobrança</div></div>
     <div class="kpi"><div class="lb">Já reembolsado</div><div class="vl" style="color:var(--gn,#34d399)"><?= $brl($totPago) ?></div>
       <div style="font-size:11px;color:var(--mt)"><?= $totCobrado>0 ? number_format($totPago/$totCobrado*100,1,',','.') : 0 ?>% do total</div></div>
-    <div class="kpi"><div class="lb">Pendente de reembolso</div><div class="vl" style="color:<?= $totAberto>0.01?'#f87171':'var(--gn,#34d399)' ?>"><?= $brl($totAberto) ?></div>
-      <div style="font-size:11px;color:var(--mt)"><?= count(array_filter($linhas, fn($l)=>!$l['_quitado'])) ?> cobrança(s) em aberto</div></div>
+    <div class="kpi"><div class="lb">Pendente de reembolso</div><div class="vl" style="color:<?= $totAberto>0.01?'var(--rd)':'var(--gn)' ?>"><?= $brl($totAberto) ?></div>
+      <div style="font-size:11px;color:var(--mt)"><?= number_format($nAbertas, 0, ',', '.') ?> cobrança(s) em aberto</div></div>
   </div>
 
   <!-- ABAS -->
   <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
     <a href="?tab=aberto" style="padding:7px 15px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;
        border:1px solid <?= $tab==='aberto'?'var(--ac)':'var(--bd)' ?>;background:<?= $tab==='aberto'?'var(--ac)':'transparent' ?>;color:<?= $tab==='aberto'?'#fff':'var(--mt2)' ?>">
-       🔴 Em aberto <span style="opacity:.75"><?= count($evAberto) ?></span></a>
+       🔴 Em aberto <span style="font-weight:400"><?= count($evAberto) ?></span></a>
     <a href="?tab=quitado" style="padding:7px 15px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;
        border:1px solid <?= $tab==='quitado'?'var(--ac)':'var(--bd)' ?>;background:<?= $tab==='quitado'?'var(--ac)':'transparent' ?>;color:<?= $tab==='quitado'?'#fff':'var(--mt2)' ?>">
-       ✅ Quitados <span style="opacity:.75"><?= count($evQuitado) ?></span></a>
+       ✅ Quitados <span style="font-weight:400"><?= count($evQuitado) ?></span></a>
   </div>
 
   <?php if ($tab === 'aberto'): ?>
@@ -359,11 +369,11 @@ $totAberto = $totCobrado - $totPago;
     <div class="card-title">📊 Eventos com valor a receber</div>
     <?php foreach ($evAberto as $pe): ?>
     <div class="ev-row">
-      <a href="?tab=aberto&event=<?= $pe['id'] ?>&s=pendente" style="flex:0 0 210px;color:var(--tx);text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎪 <?= htmlspecialchars($pe['name']) ?></a>
+      <a href="?tab=aberto&event=<?= $pe['id'] ?>&s=pendente" class="ev-nome">🎪 <?= htmlspecialchars($pe['name']) ?></a>
       <span class="bar"><span style="width:<?= $pe['pct'] ?>%"></span></span>
-      <span style="width:46px;text-align:right;color:var(--mt);font-size:11px"><?= $pe['pct'] ?>%</span>
-      <span style="width:150px;text-align:right"><?= $brl($pe['pago']) ?> <span style="color:var(--mt)">/ <?= $brl($pe['bruto']) ?></span></span>
-      <span style="width:130px;text-align:right;font-weight:700;color:#f87171"><?= $brl($pe['aberto']) ?> aberto</span>
+      <span class="ev-pct"><?= $pe['pct'] ?>%</span>
+      <span class="ev-pago"><?= $brl($pe['pago']) ?> <span style="color:var(--mt)">/ <?= $brl($pe['bruto']) ?></span></span>
+      <span class="ev-aberto"><?= $brl($pe['aberto']) ?> aberto</span>
     </div>
     <?php endforeach; ?>
     <?php if (!$evAberto): ?><div style="color:var(--gn,#34d399);font-size:14px;padding:24px 0;text-align:center">🎉 Tudo reembolsado! Nenhum evento com valor a receber.</div><?php endif; ?>
@@ -400,7 +410,7 @@ $totAberto = $totCobrado - $totPago;
           <b style="color:var(--gn,#34d399)"><?= $brl($r['amount']) ?></b>
           <span><?= htmlspecialchars((string)$r['method']) ?></span>
           <?php if ($r['receipt_file']): ?><a href="refund_receipt.php?id=<?= $r['id'] ?>" target="_blank" style="color:var(--ac);text-decoration:none">📎 comprovante</a><?php endif; ?>
-          <?php if ($r['receipt_url']): ?><a href="<?= htmlspecialchars($r['receipt_url']) ?>" target="_blank" style="color:var(--ac);text-decoration:none">🔗 link</a><?php endif; ?>
+          <?= $linkComprovante($r['receipt_url']) ?>
           <span>por <?= htmlspecialchars((string)$r['username']) ?></span>
         </div>
         <?php endforeach; ?>
@@ -428,8 +438,10 @@ $totAberto = $totCobrado - $totPago;
   <?php if ($tab === 'aberto'): ?>
   <div class="card" style="margin-bottom:20px">
     <div class="card-title">➕ Registrar reembolso recebido</div>
-    <form method="POST" enctype="multipart/form-data">
+    <form method="POST" enctype="multipart/form-data" class="form-ref" autocomplete="off"><?php /* sem isso, o Voltar do Chrome devolve os campos preenchidos num formulário novo */ ?>
       <?= Auth::csrfField() ?>
+      <input type="hidden" name="envio" value="<?= bin2hex(random_bytes(8)) ?>">
+      <input type="hidden" name="ultimo" value="<?= (int)($db->fetch("SELECT MAX(id) AS id FROM refunds")['id'] ?? 0) ?>">
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px">
         <div><label style="font-size:11px;color:var(--mt);display:block;margin-bottom:3px">Evento</label>
           <select name="event_id" id="refEvent" onchange="atualizarResumo()">
@@ -476,7 +488,7 @@ $totAberto = $totCobrado - $totPago;
         <?php if ($fEvent): ?><a href="?<?= qsr(['event'=>0,'pg'=>1]) ?>" class="btn btn-o btn-sm" style="font-size:11.5px;padding:4px 10px">Limpar evento</a><?php endif; ?>
       </div>
     </div>
-    <div class="chg" style="font-weight:700;color:var(--mt);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em">
+    <div class="chg chg-cab" style="font-weight:700;color:var(--mt);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em">
       <span>Data</span><span>Evento / campanha</span><span style="text-align:right">Cobrado</span>
       <span style="text-align:right">Reembolsado</span><span style="text-align:right">Em aberto</span><span style="text-align:right">Status</span>
     </div>
@@ -486,10 +498,10 @@ $totAberto = $totCobrado - $totPago;
       <span class="mut"><?= date('d/m/Y', strtotime($l['paid_at'])) ?></span>
       <span style="min-width:0"><b><?= htmlspecialchars($l['event_name']) ?></b>
         <span class="mut hide-m"> · <?= htmlspecialchars(mb_substr($l['campaign_name'], 0, 40)) ?></span></span>
-      <span style="text-align:right"><?= $brl($l['_bruto']) ?></span>
-      <span style="text-align:right;color:var(--gn,#34d399)"><?= $l['_pago']>0 ? $brl($l['_pago']) : '—' ?></span>
-      <span style="text-align:right;font-weight:700;color:<?= $l['_aberto']>0.01?'#f87171':'var(--mt)' ?>"><?= $l['_aberto']>0.01 ? $brl($l['_aberto']) : '—' ?></span>
-      <span style="text-align:right;display:flex;gap:5px;justify-content:flex-end;align-items:center">
+      <span data-r="Cobrado" style="text-align:right"><?= $brl($l['_bruto']) ?></span>
+      <span data-r="Reembolsado" style="text-align:right;color:var(--gn,#34d399)"><?= $l['_pago']>0 ? $brl($l['_pago']) : '—' ?></span>
+      <span data-r="Em aberto" style="text-align:right;font-weight:700;color:<?= $l['_aberto']>0.01?'var(--rd)':'var(--mt)' ?>"><?= $l['_aberto']>0.01 ? $brl($l['_aberto']) : '—' ?></span>
+      <span class="chg-acao" style="text-align:right;display:flex;gap:5px;justify-content:flex-end;align-items:center">
         <span class="pill <?= $l['_quitado']?'p-done':($parcial?'p-part':'p-open') ?>"><?= $l['_quitado']?'reembolsado':($parcial?'parcial':'pendente') ?></span>
         <?php if ($isAdmin): ?>
         <form method="POST" style="display:inline"><?= Auth::csrfField() ?>
@@ -522,7 +534,7 @@ $totAberto = $totCobrado - $totPago;
         <span style="color:var(--mt)"> · <?= htmlspecialchars((string)$r['method']) ?></span>
         <?php if ($r['notes']): ?><span style="color:var(--mt)"> · <?= htmlspecialchars($r['notes']) ?></span><?php endif; ?></span>
       <?php if ($r['receipt_file']): ?><a href="refund_receipt.php?id=<?= $r['id'] ?>" target="_blank" style="color:var(--ac);text-decoration:none">📎 comprovante</a><?php endif; ?>
-      <?php if ($r['receipt_url']): ?><a href="<?= htmlspecialchars($r['receipt_url']) ?>" target="_blank" style="color:var(--ac);text-decoration:none">🔗 link</a><?php endif; ?>
+      <?= $linkComprovante($r['receipt_url']) ?>
       <span style="color:var(--mt);font-size:11px">por <?= htmlspecialchars((string)$r['username']) ?></span>
       <?php if ($isAdmin || (int)$r['created_by'] === $uid): ?>
       <form method="POST" style="display:inline" onsubmit="return confirm('Remover este reembolso?')"><?= Auth::csrfField() ?>
@@ -543,6 +555,7 @@ var ABERTO = <?= json_encode($abertoPorEvento) ?>;
 function brl(v) { return 'R$ ' + Number(v).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 
 function atualizarResumo() {
+  if (!document.getElementById('refEvent')) return;   // a aba Quitados não tem o formulário
   var ev  = document.getElementById('refEvent').value;
   var box = document.getElementById('refResumo');
   var txt = document.getElementById('refResumoTxt');
@@ -556,7 +569,7 @@ function atualizarResumo() {
     txt.innerHTML = '<span style="color:var(--gn,#34d399);font-weight:600">✅ Este evento já está quitado.</span> Um novo lançamento entra como crédito.';
     btn.style.display = 'none';
   } else {
-    txt.innerHTML = 'Em aberto neste evento: <b style="color:#f87171;font-size:15px">' + brl(d.aberto) + '</b>'
+    txt.innerHTML = 'Em aberto neste evento: <b style="color:var(--rd);font-size:15px">' + brl(d.aberto) + '</b>'
       + ' <span style="color:var(--mt)">· ' + d.n + ' cobrança' + (d.n != 1 ? 's' : '') + ' da Meta</span>';
     btn.style.display = '';
     btn.onclick = function() {

@@ -42,7 +42,7 @@ function salvarContasDoEvento($db, $eventId, $contas) {
         $db->execute("UPDATE events SET account_id=? WHERE id=?", [$contas[0], $eventId]);
         $pdo->commit();
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (Throwable $outro) {}   // com a conexão caída também falha; o erro que vale é o primeiro
         throw $e;
     }
     return true;

@@ -32,7 +32,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 .dz-title{font-size:15px;font-weight:700;color:var(--tx);margin-bottom:4px}
 .dz-sub{font-size:13px;color:var(--mt2);margin-bottom:14px}
 
-.btn-sel{display:inline-flex;align-items:center;gap:6px;background:var(--ac);color:#fff;font-family:'Inter',sans-serif;font-weight:600;font-size:13px;padding:9px 20px;border-radius:9px;cursor:pointer;border:none;transition:opacity .15s}
+.btn-sel{display:inline-flex;align-items:center;gap:6px;background:var(--acf);color:#fff;font-family:'Inter',sans-serif;font-weight:600;font-size:13px;padding:9px 20px;border-radius:9px;cursor:pointer;border:none;transition:opacity .15s}
 .btn-sel:hover{opacity:.85}
 
 /* QUEUE */
@@ -61,7 +61,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 .rc{background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:14px;text-align:center}
 .rl{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--mt2);margin-bottom:6px;font-weight:600}
 .rv{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--tx)}
-.rv.gn{color:var(--gn)}.rv.yw{color:var(--yw)}.rv.rd{color:var(--rd)}.rv.pu{color:#e8725a}
+.rv.gn{color:var(--gn)}.rv.yw{color:var(--yw)}.rv.rd{color:var(--rd)}.rv.pu{color:var(--cot)}
 
 /* LOG */
 .log{background:var(--s2);border:1px solid var(--bd);border-radius:8px;padding:12px 16px;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--mt2);max-height:180px;overflow-y:auto;margin-top:12px;display:none}
@@ -74,7 +74,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:1px 6px;border-radi
 
 <main class="main">
   <h1 class="page-title">📄 Importar Faturas PDF</h1>
-  <div class="tip"><strong>Contingência:</strong> as cobranças da Meta entram sozinhas todo dia. Use o PDF só se faltar alguma ou para corrigir o cartão.</div>
+  <div class="tip" style="margin-top:14px"><strong>Contingência:</strong> as cobranças da Meta entram sozinhas todo dia. Use o PDF só se faltar alguma ou para corrigir o cartão.</div>
   <p class="page-sub">PDF lido direto no browser — sem servidor, sem timeout</p>
 
   <div class="tip">
@@ -394,7 +394,7 @@ function clearAll() {
   document.getElementById('qc').textContent='';
 }
 
-function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
 </script>
 </body>

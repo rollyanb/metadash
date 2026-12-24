@@ -4,6 +4,8 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tax_helper.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/tx_events.php';
+require_once __DIR__ . '/../includes/logger.php';
+require_once __DIR__ . '/../includes/reembolso.php';
 
 Auth::requireLogin();
 
@@ -20,15 +22,17 @@ if (!$isAdmin) {
 
 $body   = json_decode(file_get_contents('php://input'), true) ?? [];
 $action = $body['action'] ?? $_GET['action'] ?? '';
+$TODOS_EVENTOS = ['admin', 'chefe'];   // mesma regra de event.php, a tela que chama esta API
 
 // ── GET RESUMO FINANCEIRO DO EVENTO ───────────────────────────
 if ($action === 'get_refund_summary') {
     $eventId = intval($body['event_id'] ?? $_GET['event_id'] ?? 0);
     if (!$eventId) { echo json_encode(['error'=>'Evento inválido']); exit; }
+    Auth::assertEventAccess($eventId, true, $db, $TODOS_EVENTOS);
     try {
         $r = $db->fetch("
             SELECT
-              COALESCE(SUM(i.value * (1 + IFNULL(t.taxes,0) / NULLIF(t.subtotal,0))), 0) AS bruto,
+              COALESCE(SUM(" . REEMBOLSO_BRUTO . "), 0) AS bruto,
               COALESCE(SUM((SELECT SUM(a.amount) FROM refund_allocations a WHERE a.item_id = i.id)), 0) AS pago,
               COUNT(*) AS cobrancas
             FROM paid_transaction_items i
@@ -40,7 +44,8 @@ if ($action === 'get_refund_summary') {
             'aberto'=>round($bruto - $pago, 2), 'cobrancas'=>(int)$r['cobrancas'],
             'pct'=>$bruto > 0 ? round($pago / $bruto * 100) : 0], JSON_UNESCAPED_UNICODE);
     } catch (Exception $e) {
-        echo json_encode(['success'=>true, 'bruto'=>0, 'pago'=>0, 'aberto'=>0, 'cobrancas'=>0, 'pct'=>0]);
+        app_log('error', 'Resumo de reembolso: ' . $e->getMessage(), ['evento' => $eventId]);
+        echo json_encode(['success'=>false, 'error'=>'Não foi possível ler os reembolsos.'], JSON_UNESCAPED_UNICODE);
     }
     exit;
 }
@@ -48,6 +53,7 @@ if ($action === 'get_refund_summary') {
 if ($action === 'get_financial_summary') {
     $eventId = intval($body['event_id'] ?? 0);
     if (!$eventId) { echo json_encode(['error'=>'event_id obrigatório']); exit; }
+    Auth::assertEventAccess($eventId, true, $db, $TODOS_EVENTOS);
 
     $event = $db->fetch("SELECT * FROM events WHERE id=?", [$eventId]);
     if (!$event) { echo json_encode(['error'=>'Evento não encontrado']); exit; }
@@ -148,6 +154,7 @@ if ($action === 'save_entry') {
     if (!$eventId || !in_array($type, ['entrada','despesa']) || $amount <= 0) {
         echo json_encode(['error'=>'Dados inválidos']); exit;
     }
+    Auth::assertEventAccess($eventId, true, $db, $TODOS_EVENTOS);
 
     $db->execute(
         "INSERT INTO event_financial_entries (event_id, type, category_id, description, amount, entry_date, created_by)
@@ -166,6 +173,7 @@ if ($action === 'delete_entry') {
 
     $row = $db->fetch("SELECT event_id FROM event_financial_entries WHERE id=?", [$id]);
     if (!$row) { echo json_encode(['error'=>'Não encontrado']); exit; }
+    Auth::assertEventAccess($row['event_id'], true, $db, $TODOS_EVENTOS);
 
     $db->execute("DELETE FROM event_financial_entries WHERE id=?", [$id]);
     echo json_encode(['success'=>true], JSON_UNESCAPED_UNICODE);

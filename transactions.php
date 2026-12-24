@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/cartao.php';
 
 Auth::requireLogin();
 if (!in_array(Auth::getRole(), ['admin','chefe','financeiro'])) { header('Location: index.php'); exit; }
@@ -58,7 +59,9 @@ if ($allowedAccountIds !== null) {
         $params = array_merge($params, $allowedAccountIds);
     }
 }
-if ($cardFilter)     { $where .= " AND t.card_last4 = ?";        $params[] = $cardFilter; }
+if ($cardFilter) {   // cobrança que veio da API não traz cartão: vale o da conta, o mesmo que a lista mostra
+    $where .= " AND (t.card_last4 = ? OR (t.card_display IS NULL AND t.card_last4 IS NULL AND a.card_last4 = ?))"; array_push($params, $cardFilter, $cardFilter);
+}
 if ($accountFilter)  { $where .= " AND t.account_id = ?";        $params[] = $accountFilter; }
 if ($statusFilter === 'DEPOSITO') {
     // Depósitos de crédito na conta (PIX/boleto)
@@ -85,7 +88,7 @@ if ($searchAmount) {
     $params[] = $amountSearch.'%';
 }
 
-$transactions = $db->fetchAll("
+$transactions = nomearCartoes($db->fetchAll("
     SELECT t.*, a.account_name,
            COALESCE(t.card_display, a.card_display) AS card_display,
            COALESCE(t.card_last4,  a.card_last4)    AS card_last4,
@@ -96,7 +99,7 @@ $transactions = $db->fetchAll("
     {$where}
     ORDER BY t.transaction_date DESC
     LIMIT 500
-", $params);
+", $params));
 $linhasCarregadas = count($transactions);   // antes do filtro de evento, para detectar corte do LIMIT
 
 // ── Vínculo com os recibos importados (paid_transactions) → eventos ──
@@ -286,24 +289,25 @@ if ($allowedAccountIds === null) {
                                   ORDER BY a.account_name", array_merge($allowedAccountIds, $per));
 } else { $allCards = []; $allAccounts = []; }
 // Usabilidade: item já selecionado permanece na lista mesmo sem movimento no período
-if ($cardFilter && !in_array($cardFilter, array_column($allCards, 'card_last4'))) {
-    $sel = $db->fetch("SELECT DISTINCT card_display, card_last4 FROM transactions WHERE card_last4 = ? LIMIT 1", [$cardFilter]);
+if ($cardFilter && !in_array($cardFilter, array_column($allCards, 'card_last4')) && ($allowedAccountIds === null || $allowedAccountIds)) {
+    $dasContas = $allowedAccountIds === null ? '' : " AND account_id IN ({$ph})";
+    $sel = $db->fetch("SELECT DISTINCT card_display, card_last4 FROM transactions WHERE card_last4 = ?{$dasContas} LIMIT 1", array_merge([$cardFilter], $allowedAccountIds ?? []));
     if ($sel) $allCards[] = $sel;
 }
-if ($accountFilter && !in_array($accountFilter, array_column($allAccounts, 'account_id'))) {
+$allCards = array_column(array_filter(nomearCartoes($allCards), function ($c) { return !empty($c['card_last4']); }), null, 'card_last4');   // o filtro é pelo final
+if ($accountFilter && !in_array($accountFilter, array_column($allAccounts, 'account_id')) && ($allowedAccountIds === null || in_array($accountFilter, $allowedAccountIds))) {
     $sel = $db->fetch("SELECT account_id, account_name FROM ad_accounts WHERE account_id = ?", [$accountFilter]);
     if ($sel) $allAccounts[] = $sel;
 }
-
-/** "N/D", "-", "ND" e vazio significam que não houve cartão. */
-function temCartao($v) {
-    $v = strtoupper(trim((string)$v));
-    return $v !== '' && !in_array($v, ['N/D', 'ND', 'N/A', '-', '—', 'NULL']);
-}
+$nomeConta = array_column($allAccounts, 'account_name', 'account_id')[$accountFilter] ?? $accountFilter;
 
 function statusLabel($s) {
     $m = ['SETTLED'=>'Pago','REFUNDED'=>'Reembolso','FUNDED'=>'Depósito','PENDING'=>'Pendente','FAILED'=>'Falhou','CANCELLED'=>'Cancelado'];
     return $m[$s] ?? $s;
+}
+/** Nome do filtro como a tela mostra, para a capa do relatório e o texto copiado. */
+function nomeFiltro($v) {
+    return ['DEPOSITO' => 'Depósitos', 'SALDO' => 'Pago com crédito', 'CARTAO' => 'Pago no cartão', 'meta' => 'Meta', 'tiktok' => 'TikTok'][$v] ?? statusLabel($v);
 }
 function statusClass($s) {
     $m = ['SETTLED'=>'st-settled','REFUNDED'=>'st-refunded','FUNDED'=>'st-funded','PENDING'=>'st-pending'];
@@ -359,9 +363,9 @@ if ($hasSearch) {
 }
 $cab[] = 'Transações: ' . count($transactions);
 if ($cardFilter)     $cab[] = 'Cartão: final ' . $cardFilter;
-if ($accountFilter)  $cab[] = 'Conta: ' . $accountFilter;
-if ($platformFilter) $cab[] = 'Plataforma: ' . $platformFilter;
-if ($statusFilter)   $cab[] = 'Status: ' . $statusFilter;
+if ($accountFilter)  $cab[] = 'Conta: ' . $nomeConta;
+if ($platformFilter) $cab[] = 'Plataforma: ' . nomeFiltro($platformFilter);
+if ($statusFilter)   $cab[] = 'Status: ' . nomeFiltro($statusFilter);
 $cab[] = 'Emitido em: ' . date('d/m/Y H:i');
 if ($linhasCarregadas >= 500) {
     $cab[] = '';
@@ -416,7 +420,7 @@ $i = 0;
 foreach ($transactions as $idx => $txn) {
     $i++;
     if ($i > 1) $det[] = '';
-    $det[] = $i . ') ' . ($txn['transaction_date'] ? date('d/m/Y H:i', strtotime($txn['transaction_date'])) : 'sem data');
+    $det[] = $i . ') ' . ($txn['transaction_date'] ? str_replace(' 00:00', '', date('d/m/Y H:i', strtotime($txn['transaction_date']))) : 'sem data');
     $det[] = 'Conta: ' . ($txn['account_name'] ?? $txn['account_id']);
     if (temCartao($txn['card_display']))             $pg = $txn['card_display'];
     elseif (strtoupper($txn['status']) === 'FUNDED') $pg = 'Depósito de crédito';
@@ -462,9 +466,9 @@ if (($_GET['view'] ?? '') === 'relatorio') {
     require_once __DIR__ . '/includes/billing_report.php';
     $filtros = [];
     if ($cardFilter)     $filtros[] = ['Cartão', 'final ' . $cardFilter];
-    if ($accountFilter)  $filtros[] = ['Conta', $accountFilter];
-    if ($statusFilter)   $filtros[] = ['Status', $statusFilter];
-    if ($platformFilter) $filtros[] = ['Plataforma', $platformFilter];
+    if ($accountFilter)  $filtros[] = ['Conta', $nomeConta];
+    if ($statusFilter)   $filtros[] = ['Status', nomeFiltro($statusFilter)];
+    if ($platformFilter) $filtros[] = ['Plataforma', nomeFiltro($platformFilter)];
     if ($searchId)       $filtros[] = ['Busca por ID', $searchId];
     if ($searchAmount)   $filtros[] = ['Busca por valor', 'R$ ' . $searchAmount];
     sendBillingReport(billingReportData([
@@ -555,8 +559,8 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
 
 /* PLATAFORMA */
 .plat-badge{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-bottom:3px}
-.plat-meta{background:rgba(24,119,242,.12);color:#1877f2}
-.plat-tiktok{background:rgba(0,196,204,.12);color:#00c4cc}
+.plat-meta{background:rgba(24,119,242,.12);color:var(--pmeta)}
+.plat-tiktok{background:rgba(0,196,204,.12);color:var(--ptt)}
 
 .amount{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;color:var(--tx)}
 
@@ -611,7 +615,7 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
         <div class="fg">
           <label>Cartão</label>
           <select name="card">
-            <option value="">Crédito para anúncio</option>
+            <option value="">Todos</option>
             <?php foreach ($allCards as $c): ?>
             <option value="<?= htmlspecialchars($c['card_last4'] ?? '') ?>" <?= $cardFilter===($c['card_last4']??'')?'selected':'' ?>>
               <?= htmlspecialchars($c['card_display'] ?? '') ?>
@@ -808,10 +812,7 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
     <div class="bd-list">
       <?php foreach ($totalByCard as $cardName => $cardVal): ?>
       <div class="bd-item">
-        <span class="bd-name"><?php
-          $ico = ($cardName === 'Crédito da conta') ? '💰' : '💳';
-          echo $ico.' '.htmlspecialchars($cardName);
-        ?></span>
+        <span class="bd-name"><?= htmlspecialchars(formaPagamento($cardName)) ?></span>
         <span class="bd-val">R$ <?= number_format($cardVal,2,',','.') ?></span>
         <span class="bd-pct"><?= $totalAmount>0?number_format($cardVal/$totalAmount*100,1):0 ?>%</span>
       </div>
@@ -866,7 +867,7 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
           ?>
           <tr>
             <td style="color:var(--mt2);white-space:nowrap">
-              <?= $txn['transaction_date'] ? date('d/m/Y H:i',strtotime($txn['transaction_date'])) : '—' ?>
+              <?= $txn['transaction_date'] ? str_replace(' 00:00','',date('d/m/Y H:i',strtotime($txn['transaction_date']))) : '—' ?>
             </td>
             <td>
               <div><span class="plat-badge <?= $platClass ?>"><?= $platLabel ?></span></div>
@@ -879,7 +880,7 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
                 <span style="display:inline-block;background:var(--s2);border:1px solid var(--bd);color:var(--ac);border-radius:20px;padding:1px 9px;font-size:11px;font-weight:600"
                       title="<?= $temImp ? 'Mídia R$ ' . number_format($evChip['value'],2,',','.') . ' + impostos R$ ' . number_format($evChip['imposto'],2,',','.') . ' = R$ ' . number_format($valorCobrar,2,',','.') . ' (valor a cobrar do cliente)' : '' ?>">
                   🎪 <?= htmlspecialchars($evChip['name']) ?> · R$ <?= number_format($valorCobrar,2,',','.') ?>
-                  <?php if ($temImp): ?><span style="font-weight:400;opacity:.7">(mídia <?= number_format($evChip['value'],2,',','.') ?> + imp. <?= number_format($evChip['imposto'],2,',','.') ?>)</span><?php endif; ?>
+                  <?php if ($temImp): ?><span style="font-weight:400">(mídia <?= number_format($evChip['value'],2,',','.') ?> + imp. <?= number_format($evChip['imposto'],2,',','.') ?>)</span><?php endif; ?>
                 </span>
               </div>
               <?php endforeach; ?>
@@ -900,19 +901,19 @@ td{padding:12px 16px;font-size:13px;vertical-align:middle}
                 <div style="margin-top:3px"><span style="display:inline-block;background:var(--s2);border:1px solid var(--bd);color:var(--mt);border-radius:20px;padding:1px 9px;font-size:11px" title="Campanhas sem evento vinculado<?= $oImp > 0.005 ? ' · mídia R$ ' . number_format($oval,2,',','.') . ' + imp. R$ ' . number_format($oImp,2,',','.') : '' ?>">◽ <?= htmlspecialchars($olabel) ?> · R$ <?= number_format($oTot,2,',','.') ?></span></div>
                 <?php endforeach; ?>
                 <?php if ($txMeta[$idx]['taxes'] > 0.011): ?>
-                <div style="margin-top:3px"><span style="display:inline-block;background:rgba(248,113,113,.10);border:1px solid rgba(248,113,113,.35);color:#f87171;border-radius:20px;padding:1px 9px;font-size:11px;font-weight:600">🧾 Impostos · R$ <?= number_format($txMeta[$idx]['taxes'],2,',','.') ?> <span style="font-weight:400;opacity:.75">(já distribuídos acima)</span></span></div>
+                <div style="margin-top:3px"><span style="display:inline-block;background:rgba(248,113,113,.10);border:1px solid rgba(248,113,113,.35);color:var(--rd);border-radius:20px;padding:1px 9px;font-size:11px;font-weight:600">🧾 Impostos · R$ <?= number_format($txMeta[$idx]['taxes'],2,',','.') ?> <span style="font-weight:400">(já distribuídos acima)</span></span></div>
                 <?php endif; ?>
               <?php endif; ?>
             </td>
             <td>
               <?php if (temCartao($txn['card_display'])): ?>
-              <span>💳 <?= htmlspecialchars($txn['card_display']) ?></span>
+              <span><?= htmlspecialchars(formaPagamento($txn['card_display'])) ?></span>
               <?php elseif (strtoupper($txn['status']) === 'FUNDED'): ?>
-              <span style="font-size:12px;color:#34d399" title="Depósito de crédito na conta (PIX/boleto)">🏦 Depósito</span>
+              <span style="font-size:12px;color:var(--gn)" title="Depósito de crédito na conta (PIX/boleto)">🏦 Depósito</span>
               <?php elseif (strtoupper($txn['status']) === 'REFUNDED'): ?>
               <span style="font-size:12px;color:var(--mt)" title="Estorno">↩️ Estorno</span>
               <?php else: ?>
-              <span style="font-size:12px;color:#a78bfa" title="Cobrança sem cartão — debitada do crédito da conta">💰 Pago com crédito</span>
+              <span style="font-size:12px;color:color-mix(in srgb,#a78bfa 55%,var(--tx))" title="Cobrança sem cartão — debitada do crédito da conta">💰 Pago com crédito</span>
               <?php endif; ?>
             </td>
             <td><span class="amount">R$ <?= number_format($txn['amount'],2,',','.') ?></span></td>
@@ -1070,6 +1071,7 @@ document.getElementById('btnMatchSearch').addEventListener('click', async functi
         if (!r.found) { contaHtml='<span style="color:var(--mt);font-size:12px">❓ Não encontrado</span>'; }
         else if (r.ambiguous) { contaHtml='<span style="color:var(--yw);font-size:12px">⚠️ '+r.matches.map(function(m){return esc(m.account_name);}).join(', ')+'</span>'; }
         else { var m=r.matches[0]; contaHtml='<div style="font-weight:500">'+esc(m.account_name)+'</div><div style="font-size:10px;color:var(--mt);font-family:\'JetBrains Mono\',monospace">'+esc(m.account_id)+'</div>'; }
+        if (r.one_cent_off) contaHtml+='<div style="font-size:11px;color:var(--yw)">1 centavo de diferença</div>';
         tr.innerHTML='<td style="font-size:12px;color:var(--mt2)">'+esc(r.raw)+'</td>'+
           '<td style="font-family:\'JetBrains Mono\',monospace;font-size:12px">'+esc(r.code)+'</td>'+
           '<td class="amount">'+(r.amount!==null?'R$ '+fmtBRL(r.amount):'—')+'</td>'+

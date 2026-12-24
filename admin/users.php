@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/theme.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/cartao.php';
 
 Auth::requireAdmin();
 
@@ -14,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($_POST['action'] === 'create') {
         $username = trim($_POST['username'] ?? '');
         $password = trim($_POST['password'] ?? '');
-        $role     = $_POST['role'] ?? 'user';
+        $role     = in_array($_POST['role'] ?? 'user', array('admin','chefe','financeiro','marketing','user'), true) ? $_POST['role'] : 'user';
         if ($username && $password) {
             $exists = $db->fetch("SELECT id FROM users WHERE username = ?", [$username]);
             if ($exists) {
@@ -32,7 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($_POST['action'] === 'delete') {
         $uid = intval($_POST['user_id']);
         if ($uid !== Auth::getUserId()) {
-            $db->execute("DELETE FROM users WHERE id = ?", [$uid]);
+            Auth::revokeRememberTokens($db, $uid);
+            $db->execute("DELETE FROM users WHERE id = ?", [$uid]);   // sessões abertas dele deixam de valer na próxima conferência
             $message = 'Usuário removido.'; $msgType = 'success';
         } else {
             $message = 'Você não pode remover seu próprio usuário.'; $msgType = 'error';
@@ -65,6 +67,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if ($password) {
             $hash = password_hash($password, PASSWORD_DEFAULT);
             $db->execute("UPDATE users SET password = ? WHERE id = ?", [$hash, $uid]);
+            Auth::revokeRememberTokens($db, $uid);                   // "manter logado" de 90 dias também cai
+            if ($uid === Auth::getUserId()) Auth::refreshOwnFingerprint($hash);
             $message = 'Senha alterada!'; $msgType = 'success';
         }
     }
@@ -86,7 +90,7 @@ foreach ($users as $u) {
 
 $allAccountsCombined = [];
 foreach ($allMetaAccounts as $a) {
-    $allAccountsCombined[] = ['id'=>$a['account_id'], 'name'=>$a['account_name'], 'card'=>$a['card_display']??'', 'platform'=>'meta'];
+    $allAccountsCombined[] = ['id'=>$a['account_id'], 'name'=>$a['account_name'], 'card'=>temCartao($a['card_display']) ? formaPagamento($a['card_display']) : '', 'platform'=>'meta'];
 }
 foreach ($allTiktokAccounts as $a) {
     $allAccountsCombined[] = ['id'=>$a['account_id'], 'name'=>$a['name'], 'card'=>'', 'platform'=>'tiktok'];
@@ -130,12 +134,12 @@ tbody tr:hover{background:rgba(255,255,255,.02)}
 td{padding:13px 18px;font-size:13px;vertical-align:middle}
 .role-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:11px;font-weight:600}
 .role-admin{background:rgba(245,166,35,.1);color:var(--yw)}
-.role-chefe{background:rgba(251,146,60,.1);color:#fb923c}
+.role-chefe{background:rgba(251,146,60,.1);color:var(--or)}
 .role-financeiro{background:rgba(62,207,142,.1);color:var(--gn)}
-.role-marketing{background:rgba(232,114,90,.1);color:#e8725a}
+.role-marketing{background:rgba(232,114,90,.1);color:var(--cot)}
 .role-user{background:rgba(23,128,122,.1);color:var(--ac)}
 /* MODAL */
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1000;align-items:center;justify-content:center}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1000;align-items:center;justify-content:center;padding:16px}
 .modal-overlay.open{display:flex}
 .modal{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:26px;width:100%;max-width:560px;max-height:85vh;display:flex;flex-direction:column;position:relative}
 .modal-title{font-size:16px;font-weight:700;margin-bottom:3px}
@@ -257,7 +261,7 @@ require __DIR__ . '/../includes/sidebar.php';
               <button type="button" class="btn btn-sm" style="background:var(--s2);color:var(--mt2);border:1px solid var(--bd)"
                 onclick="openPassword(<?= $u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>')">🔑 Senha</button>
               <?php if (!$isMe): ?>
-              <button type="button" class="btn btn-sm" style="background:rgba(232,114,90,.08);color:#e8725a;border:1px solid rgba(232,114,90,.2)"
+              <button type="button" class="btn btn-sm" style="background:rgba(232,114,90,.08);color:var(--cot);border:1px solid rgba(232,114,90,.2)"
                 onclick="openRole(<?= $u['id'] ?>, '<?= htmlspecialchars($u['username'], ENT_QUOTES) ?>', '<?= $u['role'] ?>')">🏷️ Cargo</button>
               <form method="POST" action="" onsubmit="return confirm('Remover <?= htmlspecialchars($u['username'], ENT_QUOTES) ?>?')" style="display:inline">
                 <?= Auth::csrfField() ?>
@@ -397,7 +401,7 @@ function renderAccounts(filter) {
           '<span style="font-size:10px;background:' + platBg + ';color:' + platColor + ';padding:1px 5px;border-radius:4px;margin-right:5px;font-weight:700">' + platIcon + ' ' + platLabel + '</span>' +
           esc(acc.name) +
         '</div>' +
-        (acc.card ? '<div class="acc-item-card">💳 ' + esc(acc.card) + '</div>' : '') +
+        (acc.card ? '<div class="acc-item-card">' + esc(acc.card) + '</div>' : '') +
         '<div style="font-size:10px;color:var(--mt);font-family:\'JetBrains Mono\',monospace">' + esc(acc.id) + '</div>' +
       '</div>';
 

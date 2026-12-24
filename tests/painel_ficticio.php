@@ -5,67 +5,68 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // tabela: colunas. Sufixo # = inteiro, $ = valor com casas, sem sufixo = texto; "=x" é o valor padrão. (a,b) = chave única.
+// Colunas e chaves únicas são as do banco de verdade (24/12/2026): o que não existe lá não entra aqui, senão o teste passa e a página falha.
 const PF_TABELAS = "
 users: username password role=user theme=dark created_at (username)
-user_account_permissions: user_id# account_id (user_id,account_id)
-remember_tokens: user_id# token expires_at (token)
+user_account_permissions: user_id# account_id created_at=agora (user_id,account_id)
+remember_tokens: user_id# token expires_at created_at=agora (token)
 login_attempts: ip username tries#=0 locked_until last_try (ip,username)
 access_log: user_id# username event page ip user_agent created_at=agora
 app_errors: level message context script user_id# created_at=agora
-system_settings: key value (key)
+system_settings: key value updated_at=agora (key)
 sync_log: sync_type status message accounts_synced# created_at=agora
 cron_log: ran_at duration_sec$ accounts_synced# conv_records# status notes
-meta_token: access_token expires_at created_at updated_at
+meta_token: access_token expires_at updated_at
 notifications: user_id# title message link read_at created_at=agora
-notify_last_sent: account_id sent_date purchases# revenue$ leads# spend$ sent_at (account_id,sent_date)
+notify_last_sent: account_id sent_date purchases# revenue$ leads# spend$ sent_at user_id# (account_id,sent_date,user_id)
 push_subscriptions: user_id# endpoint p256dh auth created_at=agora updated_at (endpoint)
 push_event_last_sent: user_id# event_id# sent_date purchases#=0 leads#=0 revenue$=0 spend$=0 sent_at=agora (user_id,event_id,sent_date)
 push_event_mute: user_id# event_id# (user_id,event_id)
-ad_accounts: account_id account_name currency=BRL status platform=meta card_last4 card_brand card_display last_sync sem_imposto_meta#=0 balance$ (account_id)
-companies: name icon created_by#
-company_accounts: company_id# account_id platform
-company_user_access: company_id# user_id#
-events: name description date_event date_campaign_start date_campaign_end budget$ account_id status=active created_by# created_at=agora updated_at image_url
+ad_accounts: account_id account_name currency=BRL status card_last4 card_brand card_display last_sync sem_imposto_meta#=0 created_at=agora (account_id)
+companies: name icon created_by# created_at=agora
+company_accounts: company_id# account_id platform created_at=agora
+company_user_access: company_id# user_id# created_at=agora
+events: name description date_event date_campaign_start date_campaign_end budget$ account_id status=active created_by# created_at=agora updated_at budget_currency
 event_accounts: event_id# account_id created_at=agora (event_id,account_id)
 event_user_access: event_id# user_id# (event_id,user_id)
-event_campaigns: event_id# campaign_id campaign_name objective status effective_status stop_time created_at=agora (event_id,campaign_id)
-event_lots: event_id# name lot_date price$ type material_link material_name status=pending created_at=agora
+event_campaigns: event_id# campaign_id campaign_name objective status effective_status stop_time created_time (event_id,campaign_id)
+event_lots: event_id# name lot_date price$ type material_link material_name created_at=agora
 event_materials: event_id# name link due_date status created_by# created_at=agora
-event_tasks: event_id# title category status=pendente priority=normal due_date notes link created_by# assigned_to# done_at lot_price$ created_at=agora
+event_tasks: event_id# title category status=pendente priority=normal due_date notes link created_by# assigned_to# done_at lot_price$ created_at=agora updated_at=agora
 event_suggestions: event_id# content created_by# created_at=agora
 event_daily_sales: event_id# sale_date total_sales# revenue$ notes created_by# created_at=agora updated_at (event_id,sale_date)
-event_audience: event_id# tipo valor impressions# reach# clicks# spend$ purchases# leads# updated_at (event_id,tipo,valor)
+event_audience: event_id# tipo valor impressions# reach# clicks# spend$ purchases# leads# synced_at=agora (event_id,tipo,valor)
 event_tags: tag event_id# (tag)
 event_financial_entries: event_id# type category_id# description amount$ entry_date created_by# created_at=agora
-financial_categories: name type icon is_default# created_by#
+financial_categories: name type icon is_default# created_by# created_at=agora
 event_sync_runs: event_id# requested_by# status date_start date_end message details current_campaign progress_total#=0 progress_done#=0 attempts#=0 created_at=agora started_at updated_at finished_at
-event_campaign_sync_stage: run_id# event_id# campaign_id account_id snapshot_date impressions# clicks# spend$ purchases# leads# revenue$ roas$ spend_original$ revenue_original$ currency fx_rate$ (run_id,campaign_id,snapshot_date)
+event_campaign_sync_stage: run_id# event_id# campaign_id account_id snapshot_date impressions# clicks# spend$ purchases# leads# revenue$ roas$ spend_original$ revenue_original$ currency fx_rate$ created_at=agora (run_id,campaign_id,snapshot_date)
 campaign_snapshots: campaign_id account_id snapshot_date impressions# clicks# spend$ purchases# leads# revenue$ roas$ spend_original$ revenue_original$ currency fx_rate$ synced_at (campaign_id,snapshot_date)
 campaign_conversion_snapshots: campaign_id account_id snapshot_date campaign_name views# add_to_cart# checkout# purchases# leads# revenue$ revenue_original$ spend$ spend_original$ currency fx_rate$ synced_at=agora link_clicks# landing_views# (campaign_id,snapshot_date)
 conversion_snapshots: account_id snapshot_date views# add_to_cart# checkout# purchases# leads# revenue$ spend$ cpv$ cpa_cart$ cpa_checkout$ cpa$ cpl$ roas$ spend_original$ revenue_original$ currency fx_rate$ link_clicks# landing_views# synced_at=agora (account_id,snapshot_date)
-spend_snapshots: account_id snapshot_date spend$ impressions# clicks# reach# (account_id,snapshot_date)
+spend_snapshots: account_id snapshot_date spend$ impressions# clicks# reach# currency created_at=agora (account_id,snapshot_date)
 campaign_actions: event_id# campaign_id campaign_name action previous_status previous_budget$ new_budget$ budget_type reason result error_message created_by# undone_at created_at=agora
-ad_creatives: account_id ad_id campaign_id ad_name creative_id title body image_url thumbnail_url is_dynamic#=0 impressions# reach# clicks# ctr$ spend$ leads# purchases# revenue$ roas$ video_views# engagement# score# date_start date_end updated_at (ad_id,account_id)
-ad_creative_snapshots: ad_id account_id snapshot_date impressions# reach# clicks# ctr$ spend$ spend_original$ currency engagement# video_views# leads# purchases# revenue$ roas$ checkout# synced_at (ad_id,account_id,snapshot_date)
+ad_creatives: account_id ad_id campaign_id ad_name creative_id title body image_url thumbnail_url is_dynamic#=0 impressions# reach# clicks# ctr$ spend$ leads# purchases# revenue$ roas$ video_views# engagement# score# date_start date_end spend_original$ checkout# messages# synced_at=agora currency (ad_id,account_id)
+ad_creative_snapshots: ad_id account_id snapshot_date impressions# reach# clicks# ctr$ spend$ spend_original$ currency engagement# video_views# leads# purchases# revenue$ roas$ checkout# synced_at (ad_id,snapshot_date)
 ad_creative_assets: ad_id account_id asset_id asset_type asset_name thumbnail_url date_start date_end impressions# reach# clicks# spend$ spend_original$ currency leads# purchases# revenue$ cpl$ cpa$ roas$ synced_at (ad_id,asset_id,date_start,date_end)
-creative_sync_accounts: account_id last_synced_at last_sync_status is_active#=1 (account_id)
-transactions: account_id platform=meta transaction_id amount$ currency=BRL transaction_date status description fund_type card_display card_last4 created_at=agora (transaction_id)
+creative_sync_accounts: account_id last_synced_at last_sync_status created_at=agora (account_id)
+transactions: account_id platform=meta transaction_id amount$ currency=BRL transaction_date status description fund_type card_display card_last4 created_at=agora (account_id,transaction_id)
 transaction_events: transaction_id# event_id# created_by# created_at=agora (transaction_id)
-tiktok_accounts: account_id name (account_id)
+tiktok_accounts: account_id name created_at=agora (account_id)
 paid_transactions: transaction_id account_name billing_account paid_at status payment_method reference total$ subtotal$ taxes$ imported_at=agora (transaction_id)
 paid_transaction_items: transaction_id campaign_name value$ period_start period_end event_id# match_source refund_exempt#=0
 refunds: event_id# amount$ refund_date method receipt_url receipt_file notes created_by# created_at=agora
 refund_allocations: refund_id# item_id# amount$ created_at=agora
 projection_cache: event_id# payload updated_at=agora (event_id)
-fx_rates: currency rate_date rate$ source (currency,rate_date)
-report_tokens: account_id event_id# token label active#=1 created_by# created_at=agora last_viewed_at views#=0 (token)
+fx_rates: currency rate_date rate$ source created_at=agora (currency,rate_date)
+report_tokens: account_id event_id# token label active#=1 created_by# created_at=agora (token)
 studio_media: user_id# title original_name stored_path mime_type file_size# category is_default# created_at=agora
 meta_proxy_log: method path http_status# created_at=agora
-local_clients: name segment icon monthly_budget$ monthly_fee$ whatsapp status=active created_by# created_at=agora
-local_client_accounts: client_id# account_id (client_id,account_id)
+local_clients: name segment icon monthly_budget$ monthly_fee$ whatsapp status=active created_by# created_at=agora notes
+local_client_accounts: client_id# account_id created_at=agora (client_id,account_id)
 local_client_social: client_id# page_id
 local_client_access: client_id# user_id# (client_id,user_id)
-local_snapshots: account_id snapshot_date spend$ impressions# reach# frequency$ clicks# conversations# first_replies# post_engagement# page_engagement# reactions# saves# link_clicks# video_views# page_likes# follows# profile_visits# actions_raw spend_original$ currency (account_id,snapshot_date)
+local_snapshots: account_id snapshot_date spend$ impressions# reach# frequency$ clicks# conversations# first_replies# post_engagement# page_engagement# reactions# saves# link_clicks# video_views# page_likes# follows# profile_visits# actions_raw spend_original$ currency synced_at=agora (account_id,snapshot_date)
 ";
 
 /** Troca o que é próprio do MySQL pelo equivalente do SQLite. */
@@ -102,15 +103,17 @@ class PfConsulta extends PDOStatement {
 }
 
 class PfBanco extends PDO {
-    private $ultimoUso, $caiu = false, $travas = [];
-    public $espera;   // segundos que esta conexão aguenta parada; null = o limite de bancoDerrubaApos()
-    /** Conexão parada além do limite cai e não volta, como no servidor. As travas (GET_LOCK) dela caem junto. */
-    private function usar(): void {
+    private $ultimoUso, $caiu = false, $tinhaTransacao = false, $travas = [];
+    public $espera;   // segundos que esta conexão aguenta parada; null = o limite de bancoDerrubaApos(); INF = a do próprio teste, que não cai
+    /** Conexão parada além do limite cai e não volta, como no servidor. As travas (GET_LOCK) dela caem junto, e o banco desfaz o que ela tinha aberto. */
+    private function usar(string $sql = ''): void {
         $limite = $this->espera ?? (is_file(PF_PASTA . '/banco_derruba') ? (float)file_get_contents(PF_PASTA . '/banco_derruba') : INF);
-        if ($this->caiu || ($this->ultimoUso !== null && microtime(true) - $this->ultimoUso > $limite)) {
+        $cai = $this->espera !== INF && is_file($m = PF_PASTA . '/banco_cai_em') && preg_match(file_get_contents($m), $sql) && unlink($m);
+        if (!$this->caiu && ($cai || ($this->ultimoUso !== null && microtime(true) - $this->ultimoUso > $limite))) {
             $this->caiu = true; $this->travas = [];
-            throw new PDOException('SQLSTATE[HY000]: General error: 2006 MySQL server has gone away');
+            if ($this->tinhaTransacao = parent::inTransaction()) parent::rollBack();
         }
+        if ($this->caiu) throw new PDOException('SQLSTATE[HY000]: General error: 2006 MySQL server has gone away');
         $this->ultimoUso = microtime(true);
     }
     public function __construct(string $arquivo) {
@@ -147,10 +150,14 @@ class PfBanco extends PDO {
     }
     #[\ReturnTypeWillChange]
     public function prepare($sql, $o = []) {
-        $this->usar();
+        $this->usar($sql);
         return parent::prepare(pfTraduzir($sql), $o);
     }
-    public function beginTransaction(): bool { $this->usar(); return parent::beginTransaction(); }
+    public function beginTransaction(): bool { $this->usar('BEGIN'); return parent::beginTransaction(); }
+    public function commit(): bool { $this->usar('COMMIT'); return parent::commit(); }
+    public function rollBack(): bool { $this->usar('ROLLBACK'); return parent::rollBack(); }
+    /** Depois da queda responde o último estado que conhecia, como o PDO do MySQL. */
+    public function inTransaction(): bool { return $this->caiu ? $this->tinhaTransacao : parent::inTransaction(); }
     #[\ReturnTypeWillChange]
     public function exec($sql) { return parent::exec(pfTraduzir($sql)); }
     #[\ReturnTypeWillChange]
@@ -206,7 +213,7 @@ class PainelFicticio {
         mkdir($web . '/config', 0700, true); mkdir($this->pasta . '/sessoes');
         $porta = self::portaLivre(); $portaExterna = self::portaLivre();
         $this->url = "http://127.0.0.1:$porta"; $this->urlExterna = "http://127.0.0.1:$portaExterna";
-        foreach (array_merge(glob($arvore . '/*.php'), glob($arvore . '/{api,admin,includes,cron,tools}/*.php', GLOB_BRACE), glob($arvore . '/*.{js,json}', GLOB_BRACE)) as $f) {
+        foreach (array_merge(glob($arvore . '/*.php'), glob($arvore . '/{api,admin,includes,cron,tools}/*.php', GLOB_BRACE), glob($arvore . '/*.{js,json,html}', GLOB_BRACE)) as $f) {
             $para = $web . substr($f, strlen($arvore));
             if (!is_dir(dirname($para))) mkdir(dirname($para), 0700, true);
             file_put_contents($para, preg_replace('#https://(graph\.facebook\.com|api\.telegram\.org|api\.frankfurter\.app|open\.er-api\.com|economia\.awesomeapi\.com\.br)#', $this->urlExterna . '/$1', file_get_contents($f)));
@@ -217,7 +224,7 @@ class PainelFicticio {
         if (!defined('PF_PASTA')) define('PF_PASTA', $this->pasta);
         $chaves = ''; $vapid = self::chaveEc();
         foreach (['APP_NAME' => 'Painel fictício', 'APP_URL' => 'http://127.0.0.1', 'APP_ENV' => 'teste', 'DEBUG' => false, 'APP_TIMEZONE' => 'America/Sao_Paulo', 'SESSION_KEY' => 'chave-ficticia',
-            'VAPID_PUBLIC' => $vapid[1], 'VAPID_PRIVATE' => $vapid[0], 'VAPID_EMAIL' => 'mailto:ninguem@example.com', 'TG_BOT_TOKEN' => 'ficticio', 'META_APP_ID' => '1', 'META_APP_SECRET' => 'ficticio',
+            'VAPID_PUBLIC' => $vapid[1], 'VAPID_PRIVATE' => $vapid[0], 'VAPID_EMAIL' => 'mailto:ninguem@example.com', 'TG_BOT_TOKEN' => 'ficticio', 'META_APP_ID' => '1', 'META_APP_SECRET' => 'segredo-ficticio-do-app',
             'META_PROXY_KEY' => 'chave-de-repasse-ficticia'] as $k => $v) $chaves .= "define('$k', " . var_export($v, true) . ");\n";
         file_put_contents($web . '/config/config.php', "<?php\ndate_default_timezone_set('America/Sao_Paulo');\n" . $chaves . "function metaApiVersion() { return 'v0.0'; }\nrequire_once dirname(__DIR__) . '/includes/crypto.php';\n");
         file_put_contents($web . '/config/database.php', "<?php\nrequire_once __DIR__ . '/config.php';\nif (!defined('PF_PASTA')) define('PF_PASTA', " . var_export($this->pasta, true) . ");\n"
@@ -303,6 +310,9 @@ EXT);
     public function bancoEmUtc(): void { touch($this->pasta . '/banco_em_utc'); }
     /** O banco passa a derrubar a conexão que ficar parada mais que isso (segundos). Não vale para a conexão do próprio teste. */
     public function bancoDerrubaApos(float $segundos): void { file_put_contents($this->pasta . '/banco_derruba', (string)$segundos); $this->db->getConnection()->espera = INF; }
+
+    /** A conexão cai uma vez, no primeiro comando que casar com a regra (BEGIN, COMMIT e ROLLBACK também contam). Não vale para a conexão do próprio teste. */
+    public function bancoCaiEm(string $regra): void { file_put_contents($this->pasta . '/banco_cai_em', $regra); $this->db->getConnection()->espera = INF; }
 
     /** Tira, só da cópia, as pausas entre um pedido e outro: elas existem por causa do limite de uso da Meta de verdade. */
     public function semPausas(): void {

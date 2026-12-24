@@ -14,16 +14,29 @@ $msgType = '';
 
 // OAuth callback
 if (isset($_GET['code'])) {
+    // só vale o retorno do login que esta sessão pediu
+    $pedido = (string)($_SESSION['_meta_state'] ?? '');
+    unset($_SESSION['_meta_state']);
+    $confere = $pedido !== '' && hash_equals($pedido, is_string($_GET['state'] ?? null) ? $_GET['state'] : '');
     $redirectUri = (isset($_SERVER['HTTPS'])?'https':'http').'://'.$_SERVER['HTTP_HOST'].$_SERVER['PHP_SELF'];
-    $result = $api->exchangeCodeForToken($_GET['code'], $redirectUri);
+    $result = $confere ? $api->exchangeCodeForToken($_GET['code'], $redirectUri)
+        : ['error' => ['message' => 'a conexão não começou nesta tela. Clique em conectar de novo.']];
     if (!empty($result['access_token'])) {
         $api->saveToken($result['access_token']);
         $message = '✅ Token salvo com sucesso! Token de longa duração (~60 dias) ativado.';
         $msgType = 'success';
     } else {
-        $message = '❌ Erro ao obter token: '.($result['error']['message'] ?? 'desconhecido');
+        $message = '❌ Erro ao obter token: ' . htmlspecialchars((string)($result['error']['message'] ?? 'desconhecido'), ENT_QUOTES, 'UTF-8');
         $msgType = 'error';
     }
+    // o retorno do login só vale uma vez: sair deste endereço deixa atualizar a página sem repetir
+    $_SESSION['_aviso_config'] = [$message, $msgType];
+    header('Location: settings.php', true, 303);
+    exit;
+}
+if (isset($_SESSION['_aviso_config'])) {
+    list($message, $msgType) = $_SESSION['_aviso_config'];
+    unset($_SESSION['_aviso_config']);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -79,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($token) {
             // converte para longa duração e checa a validade real na Meta
             $res = $api->saveTokenVerificado($token);
-            $message = ($res['ok'] ? '✅ ' : '❌ ') . $res['msg'];
+            $message = ($res['ok'] ? '✅ ' : '❌ ') . htmlspecialchars((string)$res['msg'], ENT_QUOTES, 'UTF-8');
             $msgType = $res['ok'] ? (strpos($res['msg'], '⚠️') !== false ? 'warning' : 'success') : 'error';
         }
     }
@@ -96,11 +109,22 @@ $tokenStatus = null;
 if ($hasToken) {
     try { $tokenStatus = $api->validadeReal(); } catch (Exception $e) {}
 }
-$syncLogs = $db->fetchAll("SELECT * FROM sync_log ORDER BY created_at DESC LIMIT 20");
-try { $appErrors = $db->fetchAll("SELECT * FROM app_errors ORDER BY created_at DESC LIMIT 15"); } catch (Exception $e) { $appErrors = []; }
+// de cada rotina, a última rodada e a última falha da semana: a lista corrida só mostrava as campanhas, que rodam a cada 15 minutos
+$syncLogs = $db->fetchAll("SELECT s.* FROM sync_log s JOIN (
+        SELECT sync_type, MAX(created_at) AS quando FROM sync_log GROUP BY sync_type
+        UNION SELECT sync_type, MAX(created_at) FROM sync_log WHERE status NOT IN ('success','ok') AND created_at >= ? GROUP BY sync_type
+    ) u ON u.sync_type = s.sync_type AND u.quando = s.created_at ORDER BY s.created_at DESC LIMIT 40", [date('Y-m-d H:i:s', strtotime('-7 days'))]);
+$appErrors = [];
+try {   // 'info' é registro de rotina e enchia a lista; os avisos vão à parte para não esconder os erros
+    foreach (['error' => 12, 'warning' => 5] as $nivel => $quantos)
+        $appErrors = array_merge($appErrors, $db->fetchAll("SELECT * FROM app_errors WHERE level = ? ORDER BY created_at DESC LIMIT {$quantos}", [$nivel]));
+    usort($appErrors, function ($a, $b) { return strcmp($b['created_at'], $a['created_at']); });
+} catch (Exception $e) {}
 $apiVersionNow = metaApiVersion();
 $tokenEncrypted = $tokenRow ? Crypto::isEncrypted($tokenRow['access_token']) : false;
-$loginUrl = $api->getLoginUrl((isset($_SERVER['HTTPS'])?'https':'http').'://'.$_SERVER['HTTP_HOST'].$_SERVER['PHP_SELF']);
+$_SESSION['_meta_state'] = $_SESSION['_meta_state'] ?? bin2hex(random_bytes(16));
+$loginUrl = $api->getLoginUrl((isset($_SERVER['HTTPS'])?'https':'http').'://'.$_SERVER['HTTP_HOST'].$_SERVER['PHP_SELF'])
+          . '&state=' . $_SESSION['_meta_state'];
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR" class="<?= getThemeClass() ?>">
@@ -130,12 +154,12 @@ $loginUrl = $api->getLoginUrl((isset($_SERVER['HTTPS'])?'https':'http').'://'.$_
 .token-dot.inactive{background:var(--rd)}
 .token-info{flex:1;min-width:0}
 .token-label{font-size:13px;font-weight:600;color:var(--tx)}
-.token-sub{font-size:11px;color:var(--mt2);margin-top:2px;word-break:break-all}
+.token-sub{font-size:11px;color:var(--mt2);margin-top:2px;overflow-wrap:anywhere}
 
 /* STEPS */
 .step{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--bd)}
 .step:last-child{border-bottom:none}
-.step-num{width:27px;height:27px;border-radius:50%;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;margin-top:1px}
+.step-num{width:27px;height:27px;border-radius:50%;background:var(--acf);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;margin-top:1px}
 .step-num.alpha{background:rgba(23,128,122,.15);color:var(--ac);border:1px solid rgba(23,128,122,.3)}
 .step-title{font-size:14px;font-weight:600;color:var(--tx);margin-bottom:4px}
 .step-desc{font-size:13px;color:var(--mt2);line-height:1.65}
@@ -148,7 +172,7 @@ code{background:var(--s2);border:1px solid var(--bd);padding:2px 7px;border-radi
 .op{display:flex;align-items:center;gap:10px;min-height:36px;font-size:13px;color:var(--tx);cursor:pointer}.op input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--ac)}
 .op-geral{margin:8px 0 14px;padding-top:12px;border-top:1px solid var(--bd)}
 .btn-p{background:var(--ac);color:#fff}.btn-p:hover{opacity:.85}
-.btn-d{background:rgba(240,100,90,.1);border:1px solid rgba(240,100,90,.2);color:var(--rd)}.btn-d:hover{background:rgba(240,100,90,.2)}
+.btn-d{background:rgba(240,100,90,.05);border:1px solid rgba(240,100,90,.2);color:var(--rd)}.btn-d:hover{background:rgba(240,100,90,.2)}
 .btn-o{background:var(--s2);border:1px solid var(--bd);color:var(--mt2)}.btn-o:hover{border-color:var(--ac);color:var(--ac)}
 
 /* FORM */
@@ -213,14 +237,14 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
               // validade real consultada na Meta (a data guardada podia estar otimista)
               if ($tokenStatus) {
                   if (empty($tokenStatus['valido'])) {
-                      echo ' · <span style="color:#f87171;font-weight:700">❌ EXPIRADO'
+                      echo ' · <span style="color:var(--rd);font-weight:700">❌ EXPIRADO'
                          . ($tokenStatus['erro'] ? ': ' . htmlspecialchars(mb_substr($tokenStatus['erro'], 0, 90)) : '')
                          . '</span>';
                   } elseif ((int)$tokenStatus['expires_at'] === 0) {
                       echo ' · <span style="color:var(--gn)">sem expiração (usuário do sistema)</span>';
                   } else {
                       $h = ((int)$tokenStatus['expires_at'] - time()) / 3600;
-                      $cor = $h < 48 ? '#f87171' : ($h < 24 * 10 ? 'var(--yw)' : 'var(--gn)');
+                      $cor = $h < 48 ? 'var(--rd)' : ($h < 24 * 10 ? 'var(--yw)' : 'var(--gn)');
                       echo ' · <span style="color:' . $cor . ';font-weight:600">expira em '
                          . ($h >= 48 ? round($h / 24) . ' dia(s)' : round($h) . ' hora(s)')
                          . '</span> (' . date('d/m/Y H:i', (int)$tokenStatus['expires_at']) . ')';
@@ -427,7 +451,7 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
       <span style="font-size:12px;color:var(--mt2)">A Meta descontinua cada versão ~2 anos após o lançamento. Confira em developers.facebook.com/docs/graph-api/changelog</span>
     </form>
     <div style="margin-top:14px;font-size:12px;color:var(--mt2);display:flex;gap:18px;flex-wrap:wrap">
-      <span>Token em repouso: <?= $tokenRow ? ($tokenEncrypted ? '<span class="badge badge-success">cifrado</span>' : '<span class="badge badge-error">texto puro</span> — rode <code>tools/migrate_encrypt_token.php</code>') : '—' ?></span>
+      <span>Token em repouso: <?= $tokenRow ? ($tokenEncrypted ? '<span class="badge badge-success">cifrado</span>' : '<span class="badge badge-error">texto puro</span> — no servidor, rode <code>php tools/migrate_encrypt_token.php</code>') : '—' ?></span>
       <span>Chave de cifragem: <?= Crypto::enabled() ? '<span class="badge badge-success">ok</span>' : '<span class="badge badge-error">ausente (config/.enc_key)</span>' ?></span>
       <span>CSRF: <span class="badge badge-success">ativo</span></span>
     </div>
@@ -444,7 +468,7 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
           <?php foreach ($appErrors as $er): ?>
           <tr>
             <td style="color:var(--mt2);white-space:nowrap"><?= date('d/m H:i', strtotime($er['created_at'])) ?></td>
-            <td><span class="badge badge-<?= $er['level']==='error'?'error':'success' ?>"><?= htmlspecialchars($er['level']) ?></span></td>
+            <td><?= $er['level'] === 'error' ? '<span class="badge badge-error">erro</span>' : '<span class="badge" style="color:var(--yw)">aviso</span>' ?></td>
             <td style="color:var(--mt2);font-size:11px"><?= htmlspecialchars(basename((string)$er['script'])) ?></td>
             <td style="color:var(--mt2);font-size:12px"><?= htmlspecialchars(mb_substr($er['message'],0,180)) ?></td>
           </tr>
@@ -469,7 +493,7 @@ tbody tr:hover td{background:rgba(255,255,255,.02)}
           <tr>
             <td style="color:var(--mt2);white-space:nowrap"><?= date('d/m H:i', strtotime($log['created_at'])) ?></td>
             <td><?= htmlspecialchars($log['sync_type']) ?></td>
-            <td><span class="badge badge-<?= $log['status']==='success'?'success':'error' ?>"><?= $log['status'] ?></span></td>
+            <td><span class="badge badge-<?= in_array($log['status'], ['success', 'ok'], true) ? 'success' : 'error' ?>"><?= htmlspecialchars(['success' => 'ok', 'partial' => 'parcial', 'error' => 'erro'][$log['status']] ?? $log['status']) ?></span></td>
             <td style="font-family:'JetBrains Mono',monospace"><?= $log['accounts_synced'] ?></td>
             <td style="color:var(--mt2)"><?= htmlspecialchars($log['message'] ?? '') ?></td>
           </tr>

@@ -39,17 +39,19 @@ html.theme-dark {
   --bg:#0d1514; --sf:#152120; --s2:#1c2c2a; --s3:#243835;
   --bd:rgba(214,240,235,.09); --bd2:rgba(214,240,235,.17);
   --tx:#eaf3f1; --mt:#7f9794; --mt2:#a9bfbc;
-  --ac:#5b82f5; --gn:#63d3a0; --rd:#ff8f7d; --yw:#edbb62; --co:#f28b74;
+  --ac:#6b90ff; --gn:#63d3a0; --rd:#ff8f7d; --yw:#edbb62; --co:#f28b74; --cot:#f28b74; --or:#f0a35e; --pmeta:#7db1ff; --ptt:#00c4cc; --gr:var(--gn);
+  --acf:#3f68ee; /* azul de FUNDO com texto branco em cima (contraste 4,5:1+); --ac fica para texto e linhas */
   --surface:#152120; --surface2:#1c2c2a; --border:rgba(214,240,235,.09);
   --text:#eaf3f1; --muted:#7f9794; --muted2:#a9bfbc;
-  --accent:#5b82f5; --green:#63d3a0; --red:#ff8f7d;
+  --accent:#6b90ff; --green:#63d3a0; --red:#ff8f7d;
   --sh:none;
 }
 html.theme-light {
   --bg:#f7f8fa; --sf:#ffffff; --s2:#f0f2f5; --s3:#e6e9ee;
   --bd:#e4e7ec; --bd2:#cdd3dc;
   --tx:#0f172a; --mt:#5b6677; --mt2:#3f4a5c;
-  --ac:#2f5bea; --gn:#17754f; --rd:#b4442e; --yw:#a86a10; --co:#e8725a;
+  --ac:#2f5bea; --gn:#17754f; --rd:#b4442e; --yw:#9a600d; --co:#e8725a; --cot:#b8452c; --or:#a8500f; --pmeta:#0f5fc7; --ptt:#00757a; --gr:var(--gn);
+  --acf:#2f5bea; /* --cot e --or: coral e laranja para TEXTO; --co é só para detalhe e contorno */
   --surface:#ffffff; --surface2:#f0f2f5; --border:#e4e7ec;
   --text:#0f172a; --muted:#5b6677; --muted2:#3f4a5c;
   --accent:#2f5bea; --green:#17754f; --red:#b4442e;
@@ -106,9 +108,9 @@ body {
 .sidebar-logo-text span { color: var(--ac); }
 
 .nav-section {
-  font-size: 11px; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--mt);
-  padding: 14px 8px 5px; font-weight: 600;
+  font-size: 11.5px;
+  color: var(--mt);
+  padding: 16px 8px 8px; font-weight: 600;
 }
 .nav-item {
   display: flex; align-items: center; gap: 10px;
@@ -309,7 +311,8 @@ tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: var(--s2); }
 
 /* ── FORMS ───────────────────────────────────────────── */
-input[type="text"], input[type="date"], input[type="number"],
+input[type="text"], input[type="date"], input[type="number"], input[type="month"], input[type="time"],
+input[type="search"], input[type="url"], input[type="tel"],
 input[type="password"], input[type="email"], select, textarea {
   background: var(--s2); color: var(--tx);
   border: 1px solid var(--bd); border-radius: 8px;
@@ -361,13 +364,14 @@ select option { background: var(--sf); color: var(--tx); }
 .card,.panel,.stat-bar,.summary-item,.breakdown-card,.table-card,.ev-card,.ev-header,.tx-card,.exp-card,.match-card{border-radius:20px !important;box-shadow:var(--sh)}
 .btn{border-radius:12px}
 .btn-p,.btn-primary,.btn-filter{background:var(--ac) !important;border-color:var(--ac) !important;color:#fff !important}
-.nav-item.active,.nav-item.active:hover{background:var(--ac);color:#fff}
+.nav-item.active,.nav-item.active:hover{background:var(--s2);color:var(--tx);box-shadow:inset 3px 0 0 var(--ac);font-weight:600}
 .progress-fill{background:var(--ac)}
 .md-spark{display:block;width:100%;max-width:140px;height:28px}
 .md-spark-box{margin-top:6px}.md-spark-box span{display:block;font-size:10.5px;color:var(--mt)}
 /* escuro: fundos com texto branco usam azul mais fechado (contraste 4,5:1+); o --ac claro fica para texto e linhas */
+/* o mesmo para o azul escrito direto na tag (abas, filtros e botões montados pela página) */
+html.theme-dark [style*="background:var(--ac)"],html.theme-dark [style*="background: var(--ac)"]{background:var(--acf) !important}
 html.theme-dark .btn-p,html.theme-dark .btn-primary,html.theme-dark .btn-filter{background:#3f68ee !important;border-color:#3f68ee !important}
-html.theme-dark .nav-item.active,html.theme-dark .nav-item.active:hover,html.theme-dark .sidebar > .nav-item.active{background:#3f68ee;color:#fff}
 button:focus-visible,a:focus-visible,[role=button]:focus-visible,summary:focus-visible{outline:3px solid var(--co);outline-offset:2px}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--co);outline-offset:1px}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}}
@@ -380,7 +384,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   .stat-bar { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .stat-value { font-size: 17px; }
   .cards-grid { grid-template-columns: 1fr; }
-  input[type="text"], input[type="date"], input[type="number"], input[type="password"], input[type="email"], select, textarea { font-size:16px; min-height:44px; }
+  /* 16px: abaixo disso o iPhone dá zoom sozinho ao tocar no campo. Vale também contra tamanho escrito na tag. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select, textarea { font-size:16px !important; min-height:44px; }
   .mob-topbar {
     position: fixed; top: 0; left: 0; right: 0; height: 56px;
     background: var(--bg); border-bottom: 1px solid var(--bd);
@@ -407,7 +412,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   .nav-section { grid-column:1/-1; padding:6px 2px 0; }
   .sidebar > .nav-item { flex-direction:column; justify-content:center; gap:8px; text-align:center; min-height:82px; margin:0;
     background:var(--sf); box-shadow:var(--sh); border-radius:16px; font-size:12px; padding:12px 6px; line-height:1.25; }
-  .sidebar > .nav-item.active { background:var(--ac); color:#fff; }
+  .sidebar > .nav-item.active { background:var(--s2); color:var(--tx); box-shadow:inset 0 0 0 2px var(--ac); }
   .sidebar > .nav-item span { flex:none !important; }
   .sidebar > .nav-item svg { width:24px; height:24px; }
   .sidebar-footer { grid-column:1/-1; margin-top:6px; padding-top:12px; }
@@ -480,7 +485,7 @@ html.theme-light { --accent2:#2449c4 }
     return _send.apply(this, arguments);
   };
   function inject(form){
-    if (!form || (form.method||'get').toLowerCase() !== 'post') return;
+    if (!form || (form.getAttribute('method')||'get').toLowerCase() !== 'post') return;
     if (form.querySelector('input[name="_csrf"]')) return;
     var i = document.createElement('input'); i.type='hidden'; i.name='_csrf'; i.value=token; form.appendChild(i);
   }
@@ -509,7 +514,7 @@ function mdToggleTheme(){
   localStorage.setItem('md_theme', next);
   document.querySelectorAll('.theme-toggle-btn').forEach(function(btn){
     btn.querySelector('.toggle-label').textContent = next === 'dark' ? 'Modo Claro' : 'Modo Escuro';
-    btn.querySelector('.toggle-icon').textContent  = next === 'dark' ? '☀️' : '🌙';
+    btn.querySelector('.toggle-icon').innerHTML    = next === 'dark' ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
   });
   fetch(_mdApiBase + 'api/set_theme.php', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -621,14 +626,13 @@ function mdUpdateNotifBadge() {
         body: JSON.stringify({action:'get_notifications'})
     }).then(function(r){return r.json();}).then(function(d){
         var count = parseInt(d.unread || 0);
-        var badge = document.getElementById('notif-badge');
-        if (!badge) return;
-        if (count > 0) {
+        // sino do computador e sino do topo no celular
+        ['notif-badge', 'notif-badge-mobile'].forEach(function(id){
+            var badge = document.getElementById(id);
+            if (!badge) return;
             badge.textContent = count > 99 ? '99+' : count;
-            badge.style.display = 'flex';
-        } else {
-            badge.style.display = 'none';
-        }
+            badge.style.display = count > 0 ? 'flex' : 'none';
+        });
     }).catch(function(){});
 }
 // Polling a cada 60s (só se elemento existir)
@@ -670,6 +674,11 @@ document.addEventListener('DOMContentLoaded', function(){
     if (!window.matchMedia('(max-width:768px)').matches) return;
     document.querySelectorAll('.main table').forEach(prep);
   }
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Escape') return;
+    var j = document.querySelectorAll('.modal-bg.open,.modal-overlay.open'), b = j.length && j[j.length - 1].querySelector('[onclick^="closeModal("]');
+    if (b) b.click();
+  });
   document.addEventListener('DOMContentLoaded', function(){
     run();
     var m = document.querySelector('.main'); if (!m) return;

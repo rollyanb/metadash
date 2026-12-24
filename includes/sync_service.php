@@ -5,6 +5,8 @@
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/meta_api.php';
 require_once __DIR__ . '/fx.php';
+require_once __DIR__ . '/sync_alvos.php';
+require_once __DIR__ . '/cartao.php';
 
 class SyncService {
     private $db;
@@ -109,8 +111,8 @@ class SyncService {
         preg_match('/\d{4}/', $display, $matches);
         $last4 = $matches[0] ?? null;
 
-        if ($last4) return trim($type . ' •••• ' . $last4);
-        return trim($type . ' ' . $display) ?: null;
+        if ($last4) return nomeCartao($type . ' •••• ' . $last4);
+        return nomeCartao($type . ' ' . $display) ?: null;
     }
 
     // Sincroniza gastos diários dos últimos N dias para todas as contas
@@ -119,7 +121,7 @@ class SyncService {
             return ['success' => false, 'message' => 'Token Meta não configurado'];
         }
 
-        $accounts = $this->db->fetchAll("SELECT account_id FROM ad_accounts WHERE status IN ('ACTIVE','PAYMENT_REQUIRED')");
+        $accounts = $this->db->fetchAll("SELECT account_id, account_name FROM ad_accounts WHERE status IN ('ACTIVE','PAYMENT_REQUIRED')");
 
         if (empty($accounts)) {
             return ['success' => false, 'message' => 'Nenhuma conta ativa. Sincronize as contas primeiro.'];
@@ -128,7 +130,8 @@ class SyncService {
         $dateEnd   = date('Y-m-d');
         $dateStart = date('Y-m-d', strtotime("-{$days} days"));
         $count     = 0;
-        $errors = [];
+        $errors = $semAcesso = [];
+        $emEvento = contasDeEventosEmAndamento($this->db);
 
         foreach ($accounts as $account) {
             $accountId = $account['account_id'];
@@ -136,6 +139,11 @@ class SyncService {
 
             if (!$response || isset($response['error']) || !isset($response['data']) || !is_array($response['data'])) {
                 $message = $response['error']['message'] ?? 'Resposta inválida da Meta';
+                // conta fechada para este acesso só é falha se um evento em andamento depende dela: senão toda rodada termina "parcial" e a falha de verdade some
+                if (!in_array($accountId, $emEvento, true) && metaNegouAcesso($message, (int)($response['error']['code'] ?? 0))) {
+                    $semAcesso[] = $account['account_name'] ?: $accountId;
+                    continue;
+                }
                 $errors[] = $accountId . ': ' . mb_substr($message, 0, 180);
                 continue;
             }
@@ -169,12 +177,14 @@ class SyncService {
             $count++;
         }
 
-        $status = $errors ? ($count ? 'partial' : 'error') : 'success';
-        $message = $errors
-            ? "Sincronização {$status}: gastos para {$count}/" . count($accounts) . " contas ({$days} dias); falhas: " . implode(' | ', array_slice($errors, 0, 8))
-            : "Gastos sincronizados para {$count} contas ({$days} dias)";
+        $status = $count ? ($errors ? 'partial' : 'success') : 'error';
+        $message = $status === 'success'
+            ? "Gastos sincronizados para {$count} contas ({$days} dias)"
+            : 'Sincronização ' . ($count ? 'parcial' : 'com erro') . ": gastos para {$count}/" . count($accounts) . " contas ({$days} dias)"
+              . ($errors ? '; falhas: ' . implode(' | ', array_slice($errors, 0, 8)) : '');
+        if ($semAcesso) $message .= '; sem permissão na Meta e fora dos eventos em andamento: ' . implode(', ', $semAcesso);
         $this->logSync('spend', $status, $message, $count);
-        return ['success' => !$errors, 'partial' => (bool)($errors && $count), 'message' => $message, 'count' => $count, 'failed' => count($errors)];
+        return ['success' => $status === 'success', 'partial' => $status === 'partial', 'message' => $message, 'count' => $count, 'failed' => count($errors)];
     }
 
     private function logSync($type, $status, $message, $count = 0) {

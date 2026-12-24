@@ -3,6 +3,7 @@
 require __DIR__ . '/../includes/event_report.php';
 require __DIR__ . '/../includes/event_report_html.php';
 require __DIR__ . '/../includes/event_report_perf_pdf.php';
+require __DIR__ . '/pdf_texto.php';
 $ok = 0; $falhou = 0;
 function vale($n, $c) { global $ok, $falhou; if ($c) $ok++; else { $falhou++; echo "FALHOU: $n\n"; } }
 
@@ -34,10 +35,14 @@ $casos = [
     'sem campanhas' => dados(0, 0, 0, ['phases' => []]), 'sem coleta' => dados(62, 0, 10, ['funil' => []]),
     'com diagnóstico' => dados(62, 0, 10, ['diagnostico' => $diag]), 'final' => dados(62, 0, 10, ['typeLabel' => 'Relatório final']),
     'quedas parecidas' => dados(62, 0, 10, ['diagnostico' => $duas]),
+    // conta em dólar: quatro investimentos, aviso, ROAS e leads na mesma página
+    'dólar cheio' => dados(62, 40, 10, ['textoDolar' => str_repeat('Aviso fictício sobre a conta em dólar deste evento. ', 4), 'dolarFrase' => str_repeat('Cotação fictícia usada na conversão. ', 4),
+        'retorno' => ['nota' => str_repeat('Nota fictícia do retorno. ', 8), 'cartoes' => array_fill(0, 6, ['ROAS', '1,24x', 'faturamento ÷ gasto'])]]),
 ];
 foreach ($casos as $nome => $d) {
     $pdf = renderEventPerfPdf($d);
     vale("$nome: gera PDF", strncmp($pdf, '%PDF', 4) === 0 && $paginas($pdf) >= 3);
+    vale("$nome: nada em cima do rodapé", count(pdfAlturas($pdf)) === $paginas($pdf) && pdfSobreRodape($pdf) === []);
     if (($argv[1] ?? '') === 'gravar') file_put_contents($argv[2] . '/' . str_replace([' ', ','], ['-', ''], $nome) . '.pdf', $pdf);
 }
 vale('sem campanhas não sai dia a dia nem fases', $paginas(renderEventPerfPdf($casos['sem campanhas'])) === 4);

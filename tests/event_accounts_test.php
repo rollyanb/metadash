@@ -61,6 +61,11 @@ vale('não vinculada em outro status não aparece', $lista($db) === ['act_1', 'a
 $db = banco(['act_2'], 'act_2'); $db->falharEm = 'INSERT';
 try { salvarContasDoEvento($db, 1, ['act_1']); $erro = false; } catch (Exception $e) { $erro = true; }
 vale('falha ao gravar desfaz tudo', $erro && $contas($db) === ['act_2'] && $principal($db) === 'act_2');
+// com a conexão caída, desfazer também falha: o erro que sai é o primeiro
+$db = new class extends Banco { function getConnection() { return new class { function beginTransaction() {} function inTransaction() { return true; } function commit() {} function rollBack() { throw new Exception('conexão caída'); } }; } };
+$db->falharEm = 'DELETE'; $erro = '';
+try { salvarContasDoEvento($db, 1, ['act_1']); } catch (Exception $e) { $erro = $e->getMessage(); }
+vale("conexão caída: o erro que sai é o primeiro (saiu \"$erro\")", $erro === 'falha simulada');
 
 // budget
 $db = banco(['act_2'], 'act_2');

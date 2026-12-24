@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config/database.php';
 
-$token = trim($_GET['token'] ?? '');
+$token = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
 if (!$token) showError('Link inválido', 'Este link não contém um token de acesso.');
 
 $db = Database::getInstance();

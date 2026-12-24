@@ -1,6 +1,6 @@
 <?php
-// O banco derruba a conexão que fica parada enquanto o painel espera a Meta. A tarefa não pode perder o que ia gravar.
-// Aqui ele derruba depois de 1 segundo, e a Meta simulada demora mais que isso. Nada sai para a internet.
+// O banco derruba a conexão que fica parada enquanto o painel espera um serviço de fora. A tarefa não pode perder o que ia gravar.
+// Aqui ele derruba depois de 1 segundo, e os serviços simulados demoram mais que isso. Nada sai para a internet.
 $ok = 0; $falhou = 0;
 function vale($n, $c) { global $ok, $falhou; if ($c) $ok++; else { $falhou++; echo "FALHOU: $n\n"; } }
 require __DIR__ . '/painel_ficticio.php';
@@ -13,6 +13,7 @@ $db->execute("INSERT INTO event_campaigns (event_id, campaign_id, campaign_name,
 $db->execute("INSERT INTO event_audience (event_id, tipo, valor, purchases) VALUES (1,'age','perfil anterior',1)");
 $p->externoCodigo(<<<'EXT'
 return function ($metodo, $caminho, $q) {
+    if (preg_match('#telegram|/push/#', $caminho)) { usleep(1300000); return [strpos($caminho, 'push') ? 201 : 200, ['ok' => true]]; }
     if (isset($q['ids'])) return [200, ['9001' => ['id' => '9001', 'name' => 'Vendas', 'objective' => 'OUTCOME_SALES', 'status' => 'ACTIVE', 'effective_status' => 'ACTIVE', 'account_id' => '1']]];
     if (!empty($q['breakdowns']) || ($q['level'] ?? '') === 'account') return [200, ['data' => [['age' => '18-24', 'gender' => 'female', 'region' => 'Bahia', 'publisher_platform' => 'instagram',
         'platform_position' => 'feed', 'impressions' => '100', 'reach' => '80', 'clicks' => '5', 'spend' => '10', 'actions' => [['action_type' => 'offsite_conversion.fb_pixel_purchase', 'value' => '7', '7d_click' => '6']]]]]];
@@ -43,6 +44,17 @@ $fila(); $saida = $p->tarefa('cron/process_event_sync_queue.php');
 vale('fila: falha ao gravar mantém o gasto anterior', (float)($db->fetch("SELECT spend s FROM campaign_snapshots WHERE campaign_id='9001' AND snapshot_date=?", [$ontem])['s'] ?? 0) === 50.0);
 vale('fila: e a falha fica registrada', ($db->fetch('SELECT status FROM event_sync_runs ORDER BY id DESC LIMIT 1')['status'] ?? '') === 'failed');
 $db->getConnection()->exec('DROP TRIGGER falha');
+
+// ── avisos: o que já foi enviado tem de ficar anotado, senão vai de novo ──
+$db->execute('INSERT INTO conversion_snapshots (account_id, snapshot_date, purchases, revenue, leads, spend) VALUES (?,?,3,300,0,10) ON DUPLICATE KEY UPDATE purchases=3', ['act_1', $hoje]);
+$n = count($p->pedidosExternos('telegram')); $p->tarefa('cron/notify.php'); $p->tarefa('cron/notify.php');
+vale('Telegram lento: a mesma venda é avisada uma vez só (foram ' . (count($p->pedidosExternos('telegram')) - $n) . ')', count($p->pedidosExternos('telegram')) - $n === 1);
+$id = $p->pessoa('dona', 'admin'); $b64 = function ($x) { return rtrim(strtr(base64_encode($x), '+/', '-_'), '='); };
+$db->execute('INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?,?,?,?)', [$id, $p->urlExterna . '/push/1', PainelFicticio::chaveEc()[1], $b64(random_bytes(16))]);
+foreach (['push_mode' => 'evento', 'push_hour_start' => '0', 'push_hour_end' => '24'] as $k => $v) $db->execute('INSERT INTO system_settings (`key`, value) VALUES (?,?)', [$k, $v]);
+$db->execute('INSERT INTO campaign_conversion_snapshots (campaign_id, snapshot_date, purchases, revenue, leads, spend) VALUES (?,?,2,200,0,10) ON DUPLICATE KEY UPDATE purchases=2', ['9001', $hoje]);
+$p->tarefa('cron/push_notify_event.php'); $p->tarefa('cron/push_notify_event.php');
+vale('celular lento: a mesma venda é avisada uma vez só (foram ' . count($p->pedidosExternos('/push/')) . ')', count($p->pedidosExternos('/push/')) === 1);
 
 vale('nenhum erro do PHP: ' . implode(' | ', array_slice($e = $p->erros(), 0, 3)), !$e);
 echo "$ok passou, $falhou falhou\n";

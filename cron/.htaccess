@@ -1,0 +1,8 @@
+# Tarefas agendadas só rodam por linha de comando (cron); pelo navegador, nunca.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order deny,allow
+    Deny from all
+</IfModule>

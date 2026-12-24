@@ -4,7 +4,7 @@
 require_once __DIR__ . '/local_report_pdf.php';
 require_once __DIR__ . '/event_diagnostico.php';
 
-const EV_VERMELHO = '#B4442E', EV_VERMELHO_F = '#FBEDEA';
+const EV_VERMELHO = ReportPdf::VERMELHO, EV_VERMELHO_F = ReportPdf::VERMELHO_F;
 
 class EventPerfPdf extends LocalReportPdf
 {
@@ -251,6 +251,8 @@ function renderEventPerfPdf(array $d, array $opc = []): string {
     $tax = $d['tax'];
     $y = $pdf->topo('Dinheiro e alcance', 'Quanto saiu em anúncios, o que voltou e como os anúncios foram vistos.');
     $secao = function ($titulo, array $it, $cols) use ($pdf, &$y, $T) {
+        // bloco que não cabe vai inteiro para a continuação; na conta em dólar os números saíam em cima do rodapé
+        if ($y + ceil(count($it) / $cols) * 24 + 3 > 284) $y = $pdf->topo('Dinheiro e alcance (continuação)');
         $pdf->at(13, $y + 3, $titulo, 'bold', 13, $T);
         $y = $pdf->numeros($y + 8, $it, $cols) + 3;
     };

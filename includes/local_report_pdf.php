@@ -21,7 +21,6 @@ function lrBaixarImagem(?string $url): ?string {
 
 class LocalReportPdf extends ReportPdf
 {
-    const AZUL = '#2F5BEA', TINTA = '#0F172A', CINZA = '#5B6677', FUNDO = '#F7F8FA', LINHA = '#E4E7EC', VERDE = '#17754F';
     public $rodape = '';
 
     function Header() {}
@@ -30,12 +29,6 @@ class LocalReportPdf extends ReportPdf
         $this->at(147, 290, 'Página ' . $this->PageNo() . ' de ' . $this->meta['paginas'], '', 8, self::CINZA, 'R', 50);
     }
 
-    public function marca($x, $y, $fundo, $letra, $nome) {
-        $this->box($x, $y, 7, 7, 2, $fundo);
-        $this->at($x, $y + 5, 'M', 'bold', 11, $letra, 'C', 7);
-        $this->at($x + 9.5, $y + 5, 'Meta', 'bold', 11.5, $nome);
-        $this->at($x + 9.5 + $this->GetStringWidth('Meta'), $y + 5, 'Dash', 'bold', 11.5, $nome === '#FFFFFF' ? $nome : self::AZUL);
-    }
     public function triangulo($x, $y, $cor, $paraCima) {
         $this->fill($cor); $k = $this->k; $h = $this->h;
         $p = $paraCima ? [[$x, $y], [$x + 3, $y], [$x + 1.5, $y - 2.6]] : [[$x, $y - 2.6], [$x + 3, $y - 2.6], [$x + 1.5, $y]];

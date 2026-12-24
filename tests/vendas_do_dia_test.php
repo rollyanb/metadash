@@ -82,6 +82,10 @@ $d3 = new BancoVendas;
 $d3->exec("DELETE FROM campaign_conversion_snapshots WHERE account_id='act_22222' AND snapshot_date='2026-12-19'");
 $pa = vddDados($d3, $hoje, $adm); $hp = strip_tags(renderVendasDoDia($pa, $hoje));
 vale('coleta parcial é avisada com o nome da conta', $pa['faltando'] === ['Conta Dólar'] && strpos($hp, 'Coleta incompleta') !== false && strpos($hp, 'Conta Dólar') !== false);
+$d3->exec('CREATE TABLE system_settings (`key` TEXT PRIMARY KEY, `value` TEXT)');
+$falta = function ($quando) use ($d3, $hoje, $adm) { $d3->exec("REPLACE INTO system_settings VALUES ('conv_ok_act_22222','$quando')"); return vddDados($d3, $hoje, $adm)['faltando']; };
+vale('conta lida por inteiro na mesma rodada: não teve veiculação, sem aviso', $falta('2026-12-19 15:41:00') === [] && $falta('2026-12-19 15:55:00') === []);
+vale('conta que falhou nas últimas rodadas continua avisada', $falta('2026-12-19 10:00:00') === ['Conta Dólar'] && $falta('2026-12-18 23:59:00') === ['Conta Dólar']);
 vale('coleta completa não avisa', $v['faltando'] === [] && strpos($t, 'Coleta incompleta') === false);
 vale('dia sem nenhuma coleta não vira aviso de parcial', $s['faltando'] === []);
 

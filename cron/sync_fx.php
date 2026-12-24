@@ -5,6 +5,8 @@
 // (erro 504), trabalha em blocos: se sobrar coisa, avisa — basta rodar de novo.
 //
 // Sugestão de agendamento: 0 5 * * *
+require_once dirname(__DIR__) . '/includes/cli_guard.php';
+exigirLinhaDeComando(__FILE__);
 ini_set('display_errors', 0);
 set_time_limit(0);
 date_default_timezone_set('America/Sao_Paulo');

@@ -250,7 +250,7 @@ function runEventCampaignSpendSync($db, array $run) {
 
     $db->execute(
         'INSERT INTO sync_log (sync_type,status,message,accounts_synced) VALUES (?,?,?,?)',
-        ['campaigns', $status === 'succeeded' ? 'success' : ($status === 'partial' ? 'partial' : 'error'), $message, count($accounts)]
+        ['campaigns', $status === 'succeeded' ? 'success' : ($status === 'partial' ? 'partial' : 'error'), mb_substr((string)$event['name'], 0, 80) . ': ' . $message, count($accounts)]
     );
     return ['status' => $status, 'message' => $message, 'details' => $results];
 }

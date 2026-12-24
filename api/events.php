@@ -2,8 +2,12 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/notify.php';
+require_once __DIR__ . '/../includes/link.php';
+require_once __DIR__ . '/../includes/logger.php';
 
-Auth::requireLogin();
+$body = json_decode(file_get_contents('php://input'), true) ?: [];
+$action = $_GET['action'] ?? $body['action'] ?? '';
+Auth::requireLogin($action !== 'get_notifications');   // o sino consulta sozinho a cada minuto: não conta como uso
 header('Content-Type: application/json; charset=utf-8');
 
 $db   = Database::getInstance();
@@ -11,10 +15,6 @@ $role = Auth::getRole();
 $uid  = Auth::getUserId();
 $isAdmin      = in_array($role, ['admin','chefe']);
 $canViewEvents = in_array($role, ['admin','chefe','financeiro','marketing','user']);
-
-
-$body = json_decode(file_get_contents('php://input'), true) ?: [];
-$action = $_GET['action'] ?? $body['action'] ?? '';
 
 // Recebe erros de JavaScript do painel para ficarem em app_errors.
 if ($action === 'client_error') {
@@ -43,6 +43,19 @@ function eventUsers($db, $eventId) {
          WHERE ea.event_id = ?", [$eventId]
     );
     return array_column($rows, 'id');
+}
+
+// ── HELPER: link enviado pela tela ───────────────────────────
+/**
+ * Link que vai para o banco. Só confere o que mudou: um link antigo gravado sem http continua valendo
+ * enquanto a pessoa edita outro campo. Encerra com aviso se o endereço novo não serve.
+ */
+function linkDoCorpo($body, $atual = null) {
+    if (!array_key_exists('link', $body)) return $atual;
+    if ($atual !== null && trim((string)$body['link']) === trim((string)$atual)) return $atual;
+    $l = linkWeb($body['link']);
+    if ($l === null) { echo json_encode(['error'=>'O link precisa começar com http:// ou https://'], JSON_UNESCAPED_UNICODE); exit; }
+    return $l === '' ? null : $l;
 }
 
 // ── HELPER: verifica acesso ao evento ────────────────────────
@@ -236,7 +249,9 @@ if ($action === 'list_projections') {
         $rows = $db->fetchAll("SELECT event_id, payload,
                                       TIMESTAMPDIFF(MINUTE, updated_at, NOW()) AS idade
                                FROM projection_cache");
+        $liberados = $isAdmin ? null : Auth::visibleEventIds($db);   // null = todos
         foreach ($rows as $r) {
+            if ($liberados !== null && !in_array((int)$r['event_id'], $liberados, true)) continue;
             $p = json_decode($r['payload'], true);
             if (!$p || empty($p['success'])) continue;
             // manda só o que o card precisa — o payload completo é grande
@@ -260,27 +275,28 @@ if ($action === 'list_projections') {
 }
 
 if ($action === 'list_events') {
+    $hoje = date('Y-m-d');   // dia de Brasília; o relógio do banco pode estar em outro fuso
     // Auto-encerra eventos cuja data já passou — só se ainda estiver 'active'
     $db->execute(
-        "UPDATE events SET status='finished' WHERE status='active' AND date_event IS NOT NULL AND date_event < CURDATE()",
-        []
+        "UPDATE events SET status='finished' WHERE status='active' AND date_event IS NOT NULL AND date_event < ?",
+        [$hoje]
     );
 
     if ($role === 'admin') {
         // Admin vê todos os eventos
         $events = $db->fetchAll("SELECT * FROM events
-            ORDER BY (date_event IS NULL), (date_event < CURDATE()),
-                     CASE WHEN date_event >= CURDATE() THEN date_event END ASC,
-                     CASE WHEN date_event <  CURDATE() THEN date_event END DESC");
+            ORDER BY (date_event IS NULL), (date_event < ?),
+                     CASE WHEN date_event >= ? THEN date_event END ASC,
+                     CASE WHEN date_event <  ? THEN date_event END DESC", [$hoje, $hoje, $hoje]);
     } else {
         // Todos os outros (chefe, financeiro, marketing, user) veem só os liberados
         $events = $db->fetchAll(
             "SELECT e.* FROM events e
              JOIN event_user_access ea ON ea.event_id = e.id
              WHERE ea.user_id = ?
-             ORDER BY (e.date_event IS NULL), (e.date_event < CURDATE()),
-                      CASE WHEN e.date_event >= CURDATE() THEN e.date_event END ASC,
-                      CASE WHEN e.date_event <  CURDATE() THEN e.date_event END DESC", [$uid]
+             ORDER BY (e.date_event IS NULL), (e.date_event < ?),
+                      CASE WHEN e.date_event >= ? THEN e.date_event END ASC,
+                      CASE WHEN e.date_event <  ? THEN e.date_event END DESC", [$uid, $hoje, $hoje, $hoje]
         );
     }
     $OPORT = oportunidadesPorEvento($db, array_column($events, 'id'));
@@ -305,12 +321,12 @@ if ($action === 'list_events') {
                 "SELECT id, title AS name, due_date AS lot_date, lot_price AS price
                  FROM event_tasks
                  WHERE event_id=? AND category IN ('lote','sem_taxa') AND status != 'concluido'
-                   AND due_date >= CURDATE() ORDER BY due_date ASC LIMIT 1", [$ev['id']]);
+                   AND due_date >= ? ORDER BY due_date ASC LIMIT 1", [$ev['id'], $hoje]);
         } catch (Exception $e) {
             try {
                 $ev['next_lot'] = $db->fetch(
-                    "SELECT * FROM event_lots WHERE event_id=? AND lot_date >= CURDATE()
-                     ORDER BY lot_date ASC LIMIT 1", [$ev['id']]);
+                    "SELECT * FROM event_lots WHERE event_id=? AND lot_date >= ?
+                     ORDER BY lot_date ASC LIMIT 1", [$ev['id'], $hoje]);
             } catch (Exception $e2) { $ev['next_lot'] = null; }
         }
     }
@@ -450,7 +466,7 @@ if ($action === 'update_event') {
         }
     } catch (Exception $e) {
         error_log("events.php: " . $e->getMessage());
-        $aviso = 'Não foi possível trocar as contas de anúncios; o vínculo anterior foi mantido.';
+        $aviso = 'Não deu para confirmar a troca das contas de anúncios: recarregue a página e confira.';
     }
 
     // Atualiza acessos
@@ -509,6 +525,7 @@ if ($action === 'create_task') {
 
     $title = trim($body['title'] ?? '');
     if (!$title) { echo json_encode(['error'=>'Título obrigatório']); exit; }
+    $link = linkDoCorpo($body);
 
     $assignedTo = !empty($body['assigned_to']) ? intval($body['assigned_to']) : null;
     $category   = $body['category'] ?? 'outro';
@@ -520,7 +537,7 @@ if ($action === 'create_task') {
         [$eventId, $title, $category, $assignedTo, $body['status'] ?? 'pendente',
          $body['priority'] ?? ($isLot ? 'alta' : 'media'), $body['due_date'] ?? null,
          ($body['lot_price'] ?? '') !== '' ? $body['lot_price'] : null,
-         $body['notes'] ?? '', $body['link'] ?? null, $uid]
+         $body['notes'] ?? '', $link, $uid]
         );
     } catch (Exception $e) {
         echo json_encode(['error' => 'Banco desatualizado: rode a migração 2026-09-03_tarefas_unificadas.sql no phpMyAdmin.']);
@@ -552,6 +569,7 @@ if ($action === 'update_task') {
     $oldStatus = $task['status'];
     $newStatus = $body['status'] ?? $oldStatus;
     $assignedTo = isset($body['assigned_to']) ? (intval($body['assigned_to']) ?: null) : $task['assigned_to'];
+    $link       = linkDoCorpo($body, $task['link']);
 
     $db->execute(
         "UPDATE event_tasks SET title=?, category=?, assigned_to=?, status=?, priority=?, due_date=?,
@@ -562,7 +580,7 @@ if ($action === 'update_task') {
          $body['priority'] ?? $task['priority'], array_key_exists('due_date', $body) ? ($body['due_date'] ?: null) : $task['due_date'],
          array_key_exists('lot_price', $body) ? ($body['lot_price'] !== '' ? $body['lot_price'] : null) : $task['lot_price'],
          $body['notes'] ?? $task['notes'],
-         array_key_exists('link', $body) ? ($body['link'] ?: null) : $task['link'],
+         $link,
          $newStatus, $id]
     );
 
@@ -596,10 +614,11 @@ if ($action === 'create_material') {
 
     $name = trim($body['name'] ?? '');
     if (!$name) { echo json_encode(['error'=>'Nome obrigatório']); exit; }
+    $link = linkDoCorpo($body);
 
     $matId = $db->insert(
         "INSERT INTO event_materials (event_id, name, link, due_date, status, created_by) VALUES (?,?,?,?,?,?)",
-        [$eventId, $name, $body['link']??'', $body['due_date']??null, $body['status']??'pendente', $uid]
+        [$eventId, $name, $link ?? '', $body['due_date']??null, $body['status']??'pendente', $uid]
     );
     $mat = $db->fetch("SELECT * FROM event_materials WHERE id=?", [$matId]);
     echo json_encode(['success'=>true,'material'=>$mat], JSON_UNESCAPED_UNICODE);
@@ -610,9 +629,10 @@ if ($action === 'update_material') {
     $id  = intval($body['id'] ?? 0);
     $mat = $db->fetch("SELECT * FROM event_materials WHERE id=?", [$id]);
     if (!$mat || !hasAccess($db, $mat['event_id'], $uid, $isAdmin)) { echo json_encode(['error'=>'Sem acesso']); exit; }
+    $link = isset($body['link']) ? (linkDoCorpo($body, $mat['link']) ?? '') : $mat['link'];
     $db->execute(
         "UPDATE event_materials SET name=?, link=?, due_date=?, status=? WHERE id=?",
-        [$body['name']??$mat['name'], $body['link']??$mat['link'], $body['due_date']??$mat['due_date'], $body['status']??$mat['status'], $id]
+        [$body['name']??$mat['name'], $link, $body['due_date']??$mat['due_date'], $body['status']??$mat['status'], $id]
     );
     echo json_encode(['success'=>true], JSON_UNESCAPED_UNICODE);
     exit;
@@ -694,7 +714,7 @@ if ($action === 'check_lot_alerts') {
              FROM event_tasks t
              JOIN events e ON e.id = t.event_id
              WHERE t.category IN ('lote','sem_taxa') AND t.status != 'concluido'
-               AND t.due_date = DATE_ADD(CURDATE(), INTERVAL 2 DAY)"
+               AND t.due_date = ?", [date('Y-m-d', strtotime('+2 days'))]
         );
     } catch (Exception $e) { $lots = []; }
     foreach ($lots as $lot) {

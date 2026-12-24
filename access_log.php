@@ -20,12 +20,12 @@ $eventTypes = [
     'login'       => ['Entrou',           'var(--gr, #34d399)'],
     'login_auto'  => ['Entrou (lembrar)', 'var(--mt2)'],
     'logout'      => ['Saiu',             'var(--mt)'],
-    'login_falha' => ['Senha errada',     '#f87171'],
-    'bloqueado'   => ['Bloqueado',        '#f87171'],
+    'login_falha' => ['Senha errada',     'var(--rd)'],
+    'bloqueado'   => ['Bloqueado',        'var(--rd)'],
     'pagina'      => ['Abriu página',     'var(--ac)'],
 ];
 $pageNames = [
-    'index.php' => 'Dashboard', 'events.php' => 'Eventos', 'event.php' => 'Evento',
+    'index.php' => 'Início', 'events.php' => 'Eventos', 'event.php' => 'Evento',
     'transactions.php' => 'Transações', 'paid_transactions.php' => 'Transações pagas',
     'conversions.php' => 'Conversões', 'marketing.php' => 'Criativos', 'accounts.php' => 'Contas',
     'resumos.php' => 'Resumos', 'settings.php' => 'Configurações', 'report_tokens.php' => 'Relatórios',
@@ -33,6 +33,9 @@ $pageNames = [
     'tiktok_import.php' => 'Importar TikTok', 'push_settings.php' => 'Notif. Push',
     'push_test.php' => 'Teste Push', 'cron_status.php' => 'Status dos crons',
     'access_log.php' => 'Log de acessos', 'users.php' => 'Usuários', 'companies.php' => 'Empresas',
+    'vendas-do-dia.php' => 'Vendas do dia', 'refunds.php' => 'Reembolsos', 'refund_receipt.php' => 'Comprovante de reembolso',
+    'clientes.php' => 'Negócios locais', 'cliente.php' => 'Negócio local', 'relatorio_local.php' => 'Relatório mensal',
+    'nova-demanda.php' => 'Demandas', 'estudio.php' => 'Estúdio', 'trajetoria.php' => 'Trajetória',
 ];
 function prettyPage($p, $pageNames) {
     if (!$p) return '—';
@@ -97,7 +100,7 @@ function qs($over = []) {
 .log-row { display:grid;grid-template-columns:150px 110px 1fr 130px 150px;gap:10px;align-items:center;
            font-size:12px;padding:7px 0;border-bottom:1px solid var(--bd) }
 .log-row .mut { color:var(--mt);font-size:11px }
-@media (max-width:820px){ .log-row{grid-template-columns:1fr 1fr;row-gap:2px} .log-row .hide-m{display:none} }
+@media (max-width:820px){ .log-row{grid-template-columns:1fr 1fr;row-gap:2px} .log-row .hide-m,.log-cab{display:none} }
 </style>
 </head>
 <body>
@@ -135,7 +138,7 @@ function qs($over = []) {
         </span>
         <span style="color:var(--mt);font-size:11px;text-align:right">
           <?= $u['logins'] ?> login<?= $u['logins'] != 1 ? 's' : '' ?> · <?= $u['paginas'] ?> páginas
-          <?php if ($u['falhas'] > 0): ?><span style="color:#f87171"> · <?= $u['falhas'] ?> falha<?= $u['falhas'] != 1 ? 's' : '' ?></span><?php endif; ?>
+          <?php if ($u['falhas'] > 0): ?><span style="color:var(--rd)"> · <?= $u['falhas'] ?> falha<?= $u['falhas'] != 1 ? 's' : '' ?></span><?php endif; ?>
           <br><?= date('d/m H:i', strtotime($u['ultimo'])) ?>
         </span>
       </div>
@@ -160,7 +163,7 @@ function qs($over = []) {
       <div style="max-height:220px;overflow:auto">
       <?php foreach ($ipsPorUser as $ipu): ?>
       <div style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;padding:3px 0">
-        <span><b><?= htmlspecialchars($ipu['username']) ?></b> <span style="color:var(--mt);font-family:'JetBrains Mono',monospace"><?= htmlspecialchars($ipu['ip']) ?></span></span>
+        <span style="min-width:0;overflow-wrap:anywhere"><b><?= htmlspecialchars($ipu['username']) ?></b> <span style="color:var(--mt);font-family:'JetBrains Mono',monospace"><?= htmlspecialchars($ipu['ip']) ?></span></span>
         <span style="color:var(--mt);white-space:nowrap"><?= $ipu['n'] ?>x · <?= date('d/m', strtotime($ipu['ultimo'])) ?></span>
       </div>
       <?php endforeach; ?>
@@ -190,7 +193,7 @@ function qs($over = []) {
       </form>
     </div>
 
-    <div class="log-row" style="font-weight:700;color:var(--mt);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em">
+    <div class="log-row log-cab" style="font-weight:700;color:var(--mt);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em">
       <span>Quando</span><span>Usuário</span><span>Ação</span><span class="hide-m">IP</span><span class="hide-m">Dispositivo</span>
     </div>
     <?php foreach ($rows as $r):

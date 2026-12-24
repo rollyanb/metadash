@@ -4,6 +4,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/dinheiro.php';
 
 Auth::requireLogin();
 $db      = Database::getInstance();
@@ -24,11 +25,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
             $nome  = trim($_POST['name'] ?? '');
             $contas = array_values(array_filter(array_map('trim', $_POST['accounts'] ?? [])));
             if ($nome === '') throw new Exception('Informe o nome do cliente.');
+            $valorDe = function ($campo, $rotulo) {
+                if (trim($_POST[$campo] ?? '') === '') return null;
+                $v = lerDinheiro($_POST[$campo]);
+                if ($v === null) throw new Exception("Valor de {$rotulo} inválido. Use, por exemplo, 1.500,00.");
+                return $v;
+            };
 
             $dados = [
                 $nome, trim($_POST['segment'] ?? '') ?: null, $_POST['icon'] ?? '🏪',
-                ($_POST['monthly_budget'] ?? '') !== '' ? (float)str_replace(',', '.', $_POST['monthly_budget']) : null,
-                ($_POST['monthly_fee'] ?? '') !== ''    ? (float)str_replace(',', '.', $_POST['monthly_fee'])    : null,
+                $valorDe('monthly_budget', 'verba'), $valorDe('monthly_fee', 'fee'),
                 trim($_POST['whatsapp'] ?? '') ?: null,
                 $_POST['status'] ?? 'active',
             ];
@@ -191,17 +197,18 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
 .mini .l { font-size:10px; color:var(--mt); text-transform:uppercase; letter-spacing:.04em }
 .mini .v { font-size:14px; font-weight:700; margin-top:1px }
 .delta { font-size:11px; font-weight:600 }
-.up { color:var(--gn,#34d399) } .down { color:#f87171 } .flat { color:var(--mt) }
+.up { color:var(--gn,#34d399) } .down { color:var(--rd) } .flat { color:var(--mt) }
 .barra { height:6px; background:var(--s2); border-radius:4px; overflow:hidden; margin-top:9px }
 .barra span { display:block; height:100% }
 .aviso { padding:12px 15px; border-radius:11px; margin-bottom:16px; font-size:14px }
-.aviso.ok { background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.35); color:#34d399 }
-.aviso.erro { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.35); color:#f87171 }
+.aviso.ok { background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.35); color:var(--gn) }
+.aviso.erro { background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.35); color:var(--rd) }
 .modal-bg { display:none; position:fixed; inset:0; background:rgba(0,0,0,.8); z-index:999; align-items:center; justify-content:center; padding:20px }
 .modal-bg.open { display:flex }
 .modal-box { background:var(--sf); border:1px solid var(--bd); border-radius:15px; max-width:560px; width:100%; max-height:88vh; overflow:auto; padding:22px }
 .campo { margin-bottom:13px } .campo label { display:block; font-size:11px; color:var(--mt); margin-bottom:4px; font-weight:600 }
-.duas { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.duas { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+@media(max-width:600px){ .duas { grid-template-columns:minmax(0,1fr); gap:0 } .campo > input, .campo > select { width:100% } }
 .lista-contas { max-height:170px; overflow:auto; border:1px solid var(--bd); border-radius:9px; padding:6px 8px }
 </style>
 </head>
@@ -213,7 +220,7 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px">
     <div>
       <h1 class="page-title">🏪 Negócios locais</h1>
-      <p class="page-sub">Clientes recorrentes · <?= htmlspecialchars($per['rotulo']) ?><?= $per['parcial'] ? ' (parcial)' : '' ?><?php if (!$per['vazio']): ?> · <?= lrBr($per['de']) ?> a <?= lrBr($per['ate']) ?> vs <?= lrBr($per['ant_de']) ?> a <?= lrBr($per['ant_ate']) ?><?php endif; ?></p>
+      <p class="page-sub" style="margin-bottom:12px">Clientes recorrentes · <?= htmlspecialchars($per['rotulo']) ?><?= $per['parcial'] ? ' (parcial)' : '' ?><?php if (!$per['vazio']): ?> · <?= lrBr($per['de']) ?> a <?= lrBr($per['ate']) ?> vs <?= lrBr($per['ant_de']) ?> a <?= lrBr($per['ant_ate']) ?><?php endif; ?></p>
       <?= lrFormPeriodo($per) ?>
     </div>
     <?php if ($isAdmin): ?>
@@ -244,7 +251,7 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
           <div class="cli-nome"><?= htmlspecialchars($c['name']) ?></div>
           <div class="cli-seg">
             <?= htmlspecialchars($c['segment'] ?: 'negócio local') ?>
-            <?= $contas ? ' · ' . count($contas) . ' conta' . (count($contas) > 1 ? 's' : '') : ' · <span style="color:#f87171">sem conta vinculada</span>' ?>
+            <?= $contas ? ' · ' . count($contas) . ' conta' . (count($contas) > 1 ? 's' : '') : ' · <span style="color:var(--rd)">sem conta vinculada</span>' ?>
             <?= $pausado ? ' · <span style="color:var(--yw)">pausado</span>' : '' ?>
           </div>
         </div>
@@ -254,7 +261,7 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
             "monthly_budget" => $c["monthly_budget"], "monthly_fee" => $c["monthly_fee"],
             "whatsapp" => $c["whatsapp"], "status" => $c["status"], "page_id" => $paginas[$c["id"]] ?? "",
             "accounts" => array_column($contas, "account_id"),
-        ], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
+        ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) ?>)'
                 style="background:none;border:none;color:var(--mt);cursor:pointer;font-size:14px" title="Editar">✏️</button>
         <?php endif; ?>
       </div>
@@ -294,14 +301,14 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
         <div><div class="l">CPM</div><div class="v"><?= empty($m['tem']) ? '—' : $brl($m['cpm']) ?></div></div>
         <div>
           <div class="l">Frequência</div>
-          <div class="v" style="color:<?= $freq >= 3.5 ? '#f87171' : ($freq >= 2.5 ? 'var(--yw)' : 'inherit') ?>">
+          <div class="v" style="color:<?= $freq >= 3.5 ? 'var(--rd)' : ($freq >= 2.5 ? 'var(--yw)' : 'inherit') ?>">
             <?= $freq > 0 ? number_format($freq, 1, ',', '.') . 'x' : '—' ?>
           </div>
         </div>
       </div>
 
       <?php if ($freq >= 3.5): ?>
-      <div style="margin-top:10px;font-size:11px;color:#f87171">
+      <div style="margin-top:10px;font-size:11px;color:var(--rd)">
         ⚠️ Frequência alta — o mesmo público está vendo demais. Vale renovar criativo ou ampliar o raio.
       </div>
       <?php endif; ?>
@@ -312,7 +319,7 @@ $num = function ($v) { return number_format((float)$v, 0, ',', '.'); };
           <span>Verba do mês</span>
           <span><?= $brl($m['spend'] ?? 0) ?> / <?= $brl($c['monthly_budget']) ?></span>
         </div>
-        <div class="barra"><span style="width:<?= $pctVerba ?>%;background:<?= $pctVerba >= 95 ? '#f87171' : ($pctVerba >= 75 ? 'var(--yw)' : 'var(--ac)') ?>"></span></div>
+        <div class="barra"><span style="width:<?= $pctVerba ?>%;background:<?= $pctVerba >= 95 ? 'var(--rd)' : ($pctVerba >= 75 ? 'var(--yw)' : 'var(--ac)') ?>"></span></div>
       </div>
       <?php endif; ?>
 

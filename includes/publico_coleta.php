@@ -17,7 +17,7 @@ function publicoPedeMeta(string $versao, string $token): callable {
         curl_close($ch);
         usleep(400000);
         $r = $raw !== false ? json_decode($raw, true) : null;
-        if (!$r || isset($r['error'])) throw new RuntimeException($r['error']['message'] ?? ($errC ?: 'resposta inválida da Meta'));
+        if (!$r || isset($r['error'])) throw new RuntimeException(str_replace($token, '***', $r['error']['message'] ?? ($errC ?: 'resposta inválida da Meta')));
         return $r;
     };
 }
@@ -197,7 +197,8 @@ function publicoGravar($db, int $eventId, array $acumulado): int {
         }
         $pdo->commit();
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        // se o banco já desfez, ou a conexão caiu, desfazer também falha; o motivo que interessa é o primeiro
+        try { if ($pdo->inTransaction()) $pdo->rollBack(); } catch (Throwable $outro) {}
         throw new RuntimeException($e->getMessage());
     }
     return $n;

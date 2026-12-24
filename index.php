@@ -125,8 +125,8 @@ function deltaBadge($cur, $prev, $dir = 1, $scale = 1.0) {
     if (abs($pct) < 0.5) return '<span style="font-size:10px;color:var(--mt);font-weight:600;margin-left:4px">=</span>';
     $up = $pct > 0;
     if ($dir === 0)      $color = 'var(--mt)';
-    elseif ($dir === 1)  $color = $up ? 'var(--gr, #34d399)' : '#f87171';
-    else                 $color = $up ? '#f87171' : 'var(--gr, #34d399)';
+    elseif ($dir === 1)  $color = $up ? 'var(--gr, #34d399)' : 'var(--rd)';
+    else                 $color = $up ? 'var(--rd)' : 'var(--gr, #34d399)';
     $arrow = $up ? '▲' : '▼';
     $txt = (abs($pct) >= 100 ? number_format(abs($pct), 0, ',', '.') : number_format(abs($pct), 1, ',', '.')) . '%';
     return '<span style="font-size:10px;font-weight:700;margin-left:4px;color:' . $color . '" title="vs período anterior">' . $arrow . ' ' . $txt . '</span>';
@@ -261,15 +261,15 @@ $alerts = [];
 try {
     // Cron parado (>75 min sem sync) — só admin, que é quem resolve
     if ($isAdmin) {
-        $ls = $db->fetch("SELECT MAX(created_at) m FROM sync_log");
-        if ($ls && $ls['m'] && (time() - strtotime($ls['m'])) > 75 * 60) {
-            $alerts[] = ['w', '⏱️ Sincronização parada desde ' . date('d/m H:i', strtotime($ls['m'])) . ' — verifique os crons em cron_status.php'];
+        $ls = $db->fetch("SELECT TIMESTAMPDIFF(MINUTE, MAX(created_at), NOW()) AS minutos FROM sync_log");   // horas do banco contra o relógio do banco
+        if ($ls && $ls['minutos'] !== null && (int)$ls['minutos'] > 75) {
+            $alerts[] = ['w', 'Sincronização parada desde ' . date('d/m H:i', time() - (int)$ls['minutos'] * 60) . ' — verifique os crons em cron_status.php'];
         }
         // Cobranças recusadas nas últimas 48h
         $rf = $db->fetch("SELECT COUNT(*) c, COALESCE(SUM(total),0) v FROM paid_transactions
-                          WHERE status = 'Falha' AND paid_at > NOW() - INTERVAL 2 DAY");
+                          WHERE status = 'Falha' AND paid_at > ?", [date('Y-m-d H:i:s', strtotime('-2 days'))]);
         if ($rf && $rf['c'] > 0) {
-            $alerts[] = ['r', '💳 ' . $rf['c'] . ' cobrança' . ($rf['c'] > 1 ? 's' : '') . ' recusada' . ($rf['c'] > 1 ? 's' : '') . ' nas últimas 48h (R$ ' . number_format($rf['v'], 2, ',', '.') . ') — confira o cartão'];
+            $alerts[] = ['r', $rf['c'] . ' cobrança' . ($rf['c'] > 1 ? 's' : '') . ' recusada' . ($rf['c'] > 1 ? 's' : '') . ' nas últimas 48h (R$ ' . number_format($rf['v'], 2, ',', '.') . ') — confira o cartão'];
         }
     }
     // Conta que gastava e zerou hoje (média 7d > R$50/dia, hoje = 0) — respeita permissões
@@ -283,7 +283,7 @@ try {
         array_merge([date('Y-m-d', strtotime('-7 days')), date('Y-m-d', strtotime('-1 day')), $today], $accountParams));
     if ($zeroRows && date('G') >= 10) { // antes das 10h dá falso positivo
         $names = implode(', ', array_slice(array_column($zeroRows, 'account_name'), 0, 3));
-        $alerts[] = ['w', '🚫 Gasto zerado hoje em conta que vinha ativa: ' . $names . (count($zeroRows) > 3 ? '…' : '')];
+        $alerts[] = ['w', 'Gasto zerado hoje em conta que vinha ativa: ' . $names . (count($zeroRows) > 3 ? '…' : '')];
     }
 } catch (Exception $e) {}
 
@@ -307,7 +307,7 @@ if ($isAdmin) {
         $falhas = $db->fetch("SELECT COUNT(*) c FROM access_log
                               WHERE event IN ('login_falha','bloqueado') AND created_at > NOW() - INTERVAL 24 HOUR");
         if ($falhas && $falhas['c'] >= 5) {
-            $alerts[] = ['w', '🔐 ' . $falhas['c'] . ' tentativas de login falhas nas últimas 24h — veja o log de acessos abaixo'];
+            $alerts[] = ['w', $falhas['c'] . ' tentativas de login falhas nas últimas 24h — veja o log de acessos abaixo'];
         }
     } catch (Exception $e) {}
 }
@@ -323,10 +323,10 @@ function fmtN($v) { return number_format(floatval($v), 0, ',', '.'); }
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MetaDash — Dashboard</title>
+<title>MetaDash — Início</title>
 <?php echoThemeAssets(''); ?>
 <style>
-.totals-section-label { font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mt);font-weight:600;margin-bottom:14px; }
+.totals-section-label { font-size:10.5px;color:var(--mt);font-weight:600;margin-bottom:14px; }
 .page-actions { display:flex;gap:8px;align-items:center;flex:none; }
 .spinner { display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
@@ -353,13 +353,13 @@ require __DIR__ . '/includes/sidebar.php';
 <main class="main">
 
   <!-- Page header -->
-  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:24px;flex-wrap:wrap;">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px;flex-wrap:wrap;">
     <div>
       <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
         <h1 class="page-title" style="margin:0">Visão geral</h1>
         <div class="seg">
-          <a href="?v=eventos" class="seg-item <?= $view === 'eventos' ? 'on' : '' ?>">🎪 Eventos</a>
-          <a href="?v=contas&p=<?= $period ?>" class="seg-item <?= $view === 'contas' ? 'on' : '' ?>">📊 Contas</a>
+          <a href="?v=eventos" class="seg-item <?= $view === 'eventos' ? 'on' : '' ?>">Eventos</a>
+          <a href="?v=contas&p=<?= $period ?>" class="seg-item <?= $view === 'contas' ? 'on' : '' ?>">Contas</a>
         </div>
       </div>
       <p class="page-sub"><?= $view === 'eventos'
@@ -390,7 +390,7 @@ require __DIR__ . '/includes/sidebar.php';
   <?php endif; ?>
 
   <?php foreach ($alerts as $al): ?>
-  <div class="alert" style="<?= $al[0] === 'r' ? 'background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25);color:#f87171' : 'background:rgba(245,166,35,.08);border:1px solid rgba(245,166,35,.2);color:var(--yw)' ?>">
+  <div class="alert" style="<?= $al[0] === 'r' ? 'background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25);color:var(--rd)' : 'background:rgba(245,166,35,.08);border:1px solid rgba(245,166,35,.2);color:var(--yw)' ?>">
     <?= $al[1] ?>
   </div>
   <?php endforeach; ?>
@@ -400,7 +400,6 @@ require __DIR__ . '/includes/sidebar.php';
   <?php if ($view === 'eventos'): ?>
   <?php if (empty($eventCards)): ?>
   <div style="text-align:center;padding:60px 20px;color:var(--mt2);">
-    <div style="font-size:30px;margin-bottom:10px">🎪</div>
     <div style="font-size:14px;">Nenhum evento ativo<?= $isAdmin ? '' : ' liberado pra você' ?>.</div>
     <div style="margin-top:6px;font-size:12px;color:var(--mt);">Crie eventos na tela <a href="events.php" style="color:var(--ac)">Eventos</a><?= $isAdmin ? '' : ' ou peça acesso ao admin' ?>.</div>
   </div>
@@ -422,8 +421,8 @@ require __DIR__ . '/includes/sidebar.php';
           $runway = ['dias' => $diasVerba, 'data' => date('d/m', strtotime("+{$diasVerba} days")),
                      'antes' => $diasVerba < $daysLeft];
       }
-      $dCor = $daysLeft <= 7 ? '#f87171' : ($daysLeft <= 14 ? 'var(--yw)' : 'var(--mt2)');
-      $barCor = $pct >= 95 ? '#f87171' : ($pct >= 75 ? 'var(--yw)' : 'var(--ac)');
+      $dCor = $daysLeft <= 7 ? 'var(--rd)' : ($daysLeft <= 14 ? 'var(--yw)' : 'var(--mt2)');
+      $barCor = $pct >= 95 ? 'var(--rd)' : ($pct >= 75 ? 'var(--yw)' : 'var(--ac)');
       // sparkline
       $serie = array_column($sparkEventos[(int)$ev['id']] ?? [], 'spend', 'date');
       $spark = mdSpark($serie, 'var(--ac)', 'Gasto por dia nos últimos 14 dias', date('Y-m-d', strtotime('-13 days')), date('Y-m-d'));
@@ -435,11 +434,11 @@ require __DIR__ . '/includes/sidebar.php';
           <div class="card-name"><?= htmlspecialchars($ev['name']) ?></div>
           <div class="card-acct"><?= htmlspecialchars($ev['account_name'] ?? $ev['account_id']) ?></div>
         </div>
-        <span style="font-size:12px;font-weight:800;color:<?= $dCor ?>;white-space:nowrap">
+        <span style="font-size:12px;font-weight:600;color:<?= $dCor ?>;white-space:nowrap">
           <?= $daysLeft > 0 ? "faltam {$daysLeft}d" : ($daysLeft === 0 ? 'É HOJE' : abs($daysLeft) . 'd atrás') ?>
         </span>
       </div>
-      <div style="font-size:11px;color:var(--mt);margin:-4px 0 8px">📅 <?= date('d/m/Y', strtotime($ev['date_event'])) ?> · campanha desde <?= date('d/m', strtotime($ev['date_campaign_start'] ?: $ev['created_at'])) ?></div>
+      <div style="font-size:11px;color:var(--mt);margin:-4px 0 8px"><?= date('d/m/Y', strtotime($ev['date_event'])) ?> · campanha desde <?= date('d/m', strtotime($ev['date_campaign_start'] ?: $ev['created_at'])) ?></div>
 
       <?php if (!$c['has_campaigns']): ?>
       <div style="font-size:12px;color:var(--mt);padding:8px 0">Nenhuma campanha vinculada — vincule na aba Campanhas do evento.</div>
@@ -454,10 +453,10 @@ require __DIR__ . '/includes/sidebar.php';
         <div style="height:100%;width:<?= $pct ?>%;background:<?= $barCor ?>"></div>
       </div>
       <?php if ($runway): ?>
-      <div style="font-size:11px;margin-bottom:10px;color:<?= $runway['antes'] && $daysLeft > 0 ? '#f87171' : 'var(--gr, #34d399)' ?>">
+      <div style="font-size:11px;margin-bottom:10px;color:<?= $runway['antes'] && $daysLeft > 0 ? 'var(--rd)' : 'var(--gr, #34d399)' ?>">
         <?= $runway['antes'] && $daysLeft > 0
-            ? '⚠️ No ritmo atual a verba acaba ~' . $runway['data'] . ' (' . max(0, $daysLeft - $runway['dias']) . 'd antes do evento)'
-            : '✅ No ritmo atual a verba cobre até o evento' ?>
+            ? 'No ritmo atual a verba acaba ~' . $runway['data'] . ' (' . max(0, $daysLeft - $runway['dias']) . 'd antes do evento)'
+            : 'No ritmo atual a verba cobre até o evento' ?>
       </div>
       <?php endif; ?>
       <?php endif; ?>
@@ -482,18 +481,18 @@ require __DIR__ . '/includes/sidebar.php';
 
       <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:10px">
         <div>
-          <div style="font-size:10px;color:var(--mt);text-transform:uppercase;letter-spacing:.05em">Últimos 7 dias</div>
-          <div style="font-size:12px;font-weight:700">R$ <?= number_format($c['last7'],0,',','.') ?><?= deltaBadge($c['last7'], $c['prev7'], 0, 1.0) ?></div>
+          <div style="font-size:10px;color:var(--mt)">Últimos 7 dias</div>
+          <div style="font-size:12px;font-weight:600">R$ <?= number_format($c['last7'],0,',','.') ?><?= deltaBadge($c['last7'], $c['prev7'], 0, 1.0) ?></div>
         </div>
         <?= $spark ?>
       </div>
 
       <?php if ($c['paid'] !== null && $c['paid'] > 0): ?>
       <div style="font-size:11px;color:var(--mt);margin-top:8px;border-top:1px solid var(--bd);padding-top:8px">
-        💳 Pago: <b style="color:var(--tx)">R$ <?= number_format($c['paid'],0,',','.') ?></b>
+        Pago: <b style="color:var(--tx)">R$ <?= number_format($c['paid'],0,',','.') ?></b>
         · Veiculado: R$ <?= number_format($c['spend'],0,',','.') ?>
         <?php if ($gap !== null && $gap > 500 && $c['spend'] > 0 && $gap / $c['spend'] > 0.15): ?>
-        <span style="color:var(--yw);font-weight:600"> · ⚠️ R$ <?= number_format($gap,0,',','.') ?> ainda não cobrado</span>
+        <span style="color:var(--yw);font-weight:600"> · R$ <?= number_format($gap,0,',','.') ?> ainda não cobrado</span>
         <?php endif; ?>
       </div>
       <?php endif; ?>
@@ -695,7 +694,7 @@ require __DIR__ . '/includes/sidebar.php';
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
 
     <div class="card">
-      <div style="font-size:12px;font-weight:700;margin-bottom:10px">🟢 Online agora / logins por usuário (7 dias)</div>
+      <div style="font-size:12px;font-weight:600;margin-bottom:10px">Online agora / logins por usuário (7 dias)</div>
       <?php if ($accessOnline): ?>
       <div style="margin-bottom:12px">
         <?php foreach ($accessOnline as $on): ?>
@@ -720,20 +719,20 @@ require __DIR__ . '/includes/sidebar.php';
     </div>
 
     <div class="card">
-      <div style="font-size:12px;font-weight:700;margin-bottom:10px">🕘 Últimos acessos</div>
+      <div style="font-size:12px;font-weight:600;margin-bottom:10px">Últimos acessos</div>
       <div style="max-height:280px;overflow:auto">
         <?php
         $evMap = [
           'login'       => ['Entrou',            'var(--gr, #34d399)'],
           'login_auto'  => ['Entrou (lembrar)',  'var(--mt2)'],
           'logout'      => ['Saiu',              'var(--mt)'],
-          'login_falha' => ['Senha errada',      '#f87171'],
-          'bloqueado'   => ['Bloqueado',         '#f87171'],
+          'login_falha' => ['Senha errada',      'var(--rd)'],
+          'bloqueado'   => ['Bloqueado',         'var(--rd)'],
         ];
         foreach ($accessRows as $ar):
           $lbl = $evMap[$ar['event']] ?? [$ar['event'], 'var(--mt)'];
           $ua = (string)$ar['user_agent'];
-          $dev = preg_match('/(iPhone|iPad|Android|Mobile)/i', $ua) ? '📱' : '💻';
+          $dev = preg_match('/(iPhone|iPad|Android|Mobile)/i', $ua) ? 'Celular' : 'Computador';
         ?>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;padding:5px 0;border-bottom:1px solid var(--bd)">
           <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
@@ -767,20 +766,20 @@ async function runSync() {
   var btn = document.getElementById('syncBtn');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Sincronizando...';
-  showToast('⏳ Sincronizando contas...', 15000);
+  showToast('Sincronizando contas...', 15000);
   try {
     var res  = await fetch('api/sync.php', { method: 'POST' });
     var data = await res.json();
     if (data.success) {
-      showToast('✅ ' + data.message);
+      showToast(data.message);
       setTimeout(function(){ location.reload(); }, 1400);
     } else {
-      showToast('❌ ' + (data.message || 'Erro na sincronização'));
+      showToast((data.message || 'Erro na sincronização'));
       btn.disabled = false;
       btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12.5 6.5a5 5 0 1 0 .3 2.5"/><path d="M12.8 3v3.5h-3.5"/></svg> Sincronizar';
     }
   } catch(e) {
-    showToast('❌ Erro de conexão');
+    showToast('Erro de conexão');
     btn.disabled = false;
   }
 }

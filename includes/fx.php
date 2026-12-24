@@ -13,6 +13,7 @@
 //   3. cotação buscada na API pública (e salva)
 //   4. última cotação conhecida
 //   5. valor de segurança embutido
+require_once __DIR__ . '/logger.php';
 
 class FX {
 

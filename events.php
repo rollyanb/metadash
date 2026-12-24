@@ -31,7 +31,7 @@ body.privado .sensivel:hover { filter: blur(3px); }
   background:none;color:var(--mt2);cursor:pointer;font-size:15px;transition:all .15s;
 }
 .btn-privado:hover { background:var(--s2);color:var(--tx); }
-body.privado .btn-privado { background:rgba(232,114,90,.12);border-color:rgba(232,114,90,.4);color:#e8725a; }
+body.privado .btn-privado { background:rgba(232,114,90,.12);border-color:rgba(232,114,90,.4);color:var(--cot); }
 
 .page-title{font-size:22px;font-weight:700;margin-bottom:4px}
 .page-sub{font-size:13px;color:var(--mt2);margin-bottom:22px}
@@ -41,7 +41,7 @@ body.privado .btn-privado { background:rgba(232,114,90,.12);border-color:rgba(23
 .ev-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
 .filter-tabs{display:flex;gap:8px;flex-wrap:wrap}
 .ftab{padding:9px 16px;min-height:40px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-family:'Inter',sans-serif;font-size:13px;font-weight:600;cursor:pointer}
-.ftab.active{background:var(--ac);border-color:var(--ac);color:#fff}
+.ftab.active{background:var(--acf);border-color:var(--acf);color:#fff}
 .ev-search{flex:1;min-width:180px;max-width:340px;margin-left:auto}
 .ev-search input{width:100%;min-height:42px;border-radius:99px !important;background:var(--sf) !important;padding:8px 16px !important}
 
@@ -100,7 +100,8 @@ html.theme-dark .ev-open{color:#8aa6ff}
 .form-group input,.form-group select,.form-group textarea{width:100%;padding:9px 12px;background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-family:'Inter',sans-serif;font-size:13px;outline:none;transition:border-color .2s}
 .form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--ac)}
 .form-group textarea{min-height:72px;resize:vertical}
-.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.form-group input{min-width:0}
+@media(max-width:600px){.form-row{grid-template-columns:minmax(0,1fr);gap:0}}
 .modal-actions{display:flex;gap:8px;margin-top:18px;justify-content:flex-end}
 .user-checkboxes{display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto;padding:4px 0}
 .user-cb{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--s2);border-radius:7px;cursor:pointer;font-size:13px}
@@ -274,7 +275,7 @@ function marcarProjFalha(e) {
   var card = document.querySelector('[data-event-id="'+e.id+'"]');
   var slot = card ? card.querySelector('.ev-overflow-slot') : null;
   if (!slot) return;
-  slot.innerHTML = '<span style="font-size:10px;color:#f87171;cursor:help" title="'+msg.replace(/"/g,'')+'">⚠ projeção indisponível</span>';
+  slot.innerHTML = '<span style="font-size:10px;color:var(--rd);cursor:help" title="'+msg.replace(/"/g,'')+'">⚠ projeção indisponível</span>';
 }
 
 function buildOverflowBadgeHtml(p) {
@@ -466,7 +467,7 @@ async function duplicateEvent(id,name){
 }
 function closeModal(id){document.getElementById(id).classList.remove('open');}
 function fmtN(n){return parseFloat(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 
 document.addEventListener('DOMContentLoaded',function(){
   var btn=document.getElementById('btnCreateEvent');

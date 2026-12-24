@@ -1,26 +1,27 @@
 <?php
 // includes/report_theme.php
-// Paleta única dos relatórios (PDF e HTML). Cada cor tem UMA função.
+// Cores dos relatórios em tela (o PDF usa os mesmos nomes, com os tons de ReportPdf::CORES). Cada cor tem UMA função.
 
 const REPORT_COLORS = [
-    'brand'   => '#16285C', // azul escuro: capa e faixas
-    'accent'  => '#2F5BEA', // azul do painel: títulos e destaques de marca
-    'gold'    => '#B8935A', // dourado: apenas acabamento (filetes, numeração)
-    'paper'   => '#FAF6EF', // fundo creme
-    'card'    => '#FFFFFF',
-    'line'    => '#E9E2D5',
-    'soft'    => '#F3EEE4',
-    'ink'     => '#172033', // números e texto principal (inclui gasto)
-    'muted'   => '#667085', // explicações
-    'spend'   => '#475467', // grafite: barras de investimento
-    'revenue' => '#17754F', // verde: SOMENTE faturamento e saldo positivo
-    'alert'   => '#B4442E', // vermelho: SOMENTE saldo negativo ou orçamento estourando
+    'accent'  => '#2F5BEA', // azul do painel: faixa do alto, botões e filetes
+    'spend'   => '#2F5BEA', // barras de investimento: o mesmo azul
+    'revenue' => '#17754F', // verde: SOMENTE faturamento, entradas e resultado positivo
+    'alert'   => '#B4442E', // vermelho: SOMENTE notícia ruim (saldo ou ROI negativo, orçamento no limite, maior queda, aviso)
+    'ink'     => '#121829', // números e texto
+    'muted'   => '#5B6478', // explicações
+    'line'    => '#E3E7F0',
+    'soft'    => '#F6F7F9', // quadros
+    'fundo'   => '#EEF0F4', // atrás da página
 ];
 
 const REPORT_COLOR_LEGEND = [
-    ['spend',   'Grafite',  'Investimento (barras de gasto) e números neutros'],
+    ['accent',  'Azul',     'Investimento e leads por dia, etapas do funil e orçamento dentro do limite'],
     ['revenue', 'Verde',    'Faturamento e saldo positivo'],
-    ['alert',   'Vermelho', 'Apenas saldo negativo ou orçamento no limite'],
-    ['accent',  'Azul',     'Títulos, orçamento dentro do limite e leads por dia'],
-    ['gold',    'Dourado',  'Acabamento; não indica resultado'],
+    ['alert',   'Vermelho', 'Saldo negativo, orçamento no limite e, no funil, onde a contagem mais cai'],
+];
+
+const FINANCE_COLOR_LEGEND = [
+    ['accent',  'Azul',     'A parte de cada categoria nas despesas'],
+    ['revenue', 'Verde',    'Entradas'],
+    ['alert',   'Vermelho', 'Prejuízo'],
 ];

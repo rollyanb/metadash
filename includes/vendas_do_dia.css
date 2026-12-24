@@ -11,7 +11,7 @@ body{font-family:Lato,system-ui,sans-serif;background:#eef0f4;color:#121829;font
 .dias a{display:grid;place-items:center;min-height:44px;border:1px solid #dde1ea;border-radius:10px;font-size:13px;font-weight:700;color:#3d4659;text-decoration:none}.dias a.on{background:#121829;border-color:#121829;color:#fff}
 .fil{display:grid;grid-template-columns:1fr;gap:8px;padding:12px 16px 0}
 .fil label{font-size:12px;font-weight:700;color:#5b6478;display:block;margin-bottom:4px}
-.fil .s{min-height:46px;border:1px solid #dde1ea;border-radius:10px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14px}.fil .s::after{content:"▾";color:#5b6478}
+.fil .s{min-height:46px;border:1px solid #dde1ea;border-radius:10px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14px}
 .kp{display:flex;flex-wrap:wrap;gap:1px;background:#e6e9f0;border-bottom:1px solid #e6e9f0;margin-top:14px}
 .kp>div{flex:1 1 calc(50% - 1px);min-width:0;background:#fff;padding:16px 20px}.kp span{font-size:13px;font-weight:700;color:#5b6478}.kp b{display:block;font-size:23px;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}.kp small{display:block;font-size:12px;color:#5b6478}
 .sec{padding:28px 16px 0}.sec h2{font-size:22px;font-weight:900;padding:0 4px}.sec>p{color:#5b6478;font-size:14px;padding:4px 4px 0}
@@ -24,10 +24,12 @@ body{font-family:Lato,system-ui,sans-serif;background:#eef0f4;color:#121829;font
 .duo{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}.duo .box{margin-top:14px}
 .pe{padding:26px 40px 34px}}
 
-.fil select,.dias input{font:inherit;color:inherit}.fil .s{width:100%;background:#fff;appearance:none;-webkit-appearance:none}
+.fil select,.dias input{font:inherit;color:inherit}.fil .s{width:100%;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;padding-right:38px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235b6478' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center/12px 8px}
 .dias input{min-height:44px;border:1px solid #dde1ea;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700;background:#fff;width:100%;min-width:0}.dias input.on{background:#121829;color:#fff}
 .hero .voltar{color:#fff;text-decoration:none;font-size:12px;font-weight:700}
 .falta{background:#f6f7f9;border:1px dashed #c3c9d6;border-radius:18px;padding:18px 16px;margin-top:14px;color:#3d4659;font-size:14px}.falta b{display:block;font-size:15px;color:#121829;margin-bottom:2px}
 .kp b.sd{font-size:15px;color:#5b6478;white-space:normal}
 .cmp.igual,.cmp.menos{color:#5b6478}.cmp.menos{color:#b4442e}
 a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c9a13b;outline-offset:2px}
+/* celular e tablet: letra de 16px (o iPhone dá zoom em campo menor que isso); a data ocupa as duas colunas que sobram */
+@media(max-width:899px){.fil .s,.dias input{font-size:16px}.dias form{grid-column:span 2}}

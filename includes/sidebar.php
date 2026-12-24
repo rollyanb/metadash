@@ -11,7 +11,9 @@ $isMarketing = ($role === 'marketing');
 $isAdminOrChefe = in_array($role, ['admin','chefe']);
 
 $themeLabel = (getTheme() === 'dark') ? 'Modo Claro' : 'Modo Escuro';
-$themeIcon  = (getTheme() === 'dark') ? '☀️' : '🌙';
+$themeIcon  = (getTheme() === 'dark') 
+    ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+    : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 
 // Contagem de notificações não lidas
 $notifCount = 0;
@@ -72,7 +74,7 @@ $paginaAtual = (basename(dirname($scriptAtual)) === 'admin' ? 'admin/' : '') . b
     <span>Meta<span style="color:var(--ac)">Dash</span></span>
   </div>
   <!-- SINO MOBILE -->
-  <button type="button" id="notif-btn-mobile" onclick="openNotifPanel()"
+  <button type="button" id="notif-btn-mobile" onclick="openNotifPanel()" title="Notificações" aria-label="Notificações"
           style="background:none;border:none;color:var(--tx);cursor:pointer;padding:8px;border-radius:8px;position:relative;margin-left:auto">
     <?= $icBell ?>
     <span id="notif-badge-mobile" style="display:none;position:absolute;top:4px;right:4px;background:var(--rd);color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:1px 4px;min-width:16px;text-align:center"></span>
@@ -89,7 +91,7 @@ $paginaAtual = (basename(dirname($scriptAtual)) === 'admin' ? 'admin/' : '') . b
     </div>
     <!-- SINO DESKTOP -->
     <button type="button" id="notif-btn-desk" onclick="openNotifPanel()"
-            title="Notificações"
+            title="Notificações" aria-label="Notificações"
             style="background:none;border:none;color:var(--mt2);cursor:pointer;padding:6px;border-radius:8px;position:relative;transition:color .15s;flex-shrink:0">
       <?= $icBell ?>
       <span id="notif-badge" style="display:<?= $notifCount > 0 ? 'flex' : 'none' ?>;position:absolute;top:2px;right:2px;background:var(--rd);color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:1px 4px;min-width:16px;align-items:center;justify-content:center">
@@ -101,7 +103,7 @@ $paginaAtual = (basename(dirname($scriptAtual)) === 'admin' ? 'admin/' : '') . b
   <div class="nav-section">Menu</div>
 
   <?php if (!$isFinanc): ?>
-  <?= navItem('Dashboard',    $sidebarBase.'index.php',       $icDash,   $currentPage==='index') ?>
+  <?= navItem('Início',       $sidebarBase.'index.php',       $icDash,   $currentPage==='index') ?>
   <?= navItem('Vendas do dia', $sidebarBase.'vendas-do-dia.php', $icTrans, $currentPage==='vendas_do_dia') ?>
   <?php endif; ?>
 
@@ -175,7 +177,7 @@ $paginaAtual = (basename(dirname($scriptAtual)) === 'admin' ? 'admin/' : '') . b
 <style>
 .grp-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
 .grp-tabs a{padding:9px 16px;min-height:40px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);font-size:13px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center}
-.grp-tabs a.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.grp-tabs a.on{background:var(--acf);border-color:var(--acf);color:#fff}
 body > .grp-tabs{display:none}
 </style>
 <script>document.addEventListener('DOMContentLoaded',function(){var t=document.getElementById('grpTabs'),m=document.querySelector('.main');if(t&&m)m.insertBefore(t,m.firstChild);});</script>
@@ -184,7 +186,7 @@ body > .grp-tabs{display:none}
 <!-- PAINEL DE NOTIFICAÇÕES -->
 <div id="notifPanel" style="display:none;position:fixed;top:0;right:0;width:340px;max-width:100vw;height:100vh;background:var(--sf);border-left:1px solid var(--bd);z-index:900;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s">
   <div style="padding:16px 18px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
-    <div style="font-size:14px;font-weight:700;color:var(--tx)">🔔 Notificações</div>
+    <div style="font-size:14px;font-weight:700;color:var(--tx)">Notificações</div>
     <div style="display:flex;gap:8px;align-items:center">
       <button type="button" onclick="markAllRead()" style="background:none;border:none;font-size:11px;color:var(--mt2);cursor:pointer;padding:4px 8px;border-radius:6px;transition:color .15s" title="Marcar tudo como lido">✓ Tudo lido</button>
       <button type="button" onclick="closeNotifPanel()" style="background:none;border:none;color:var(--mt);cursor:pointer;font-size:16px;padding:4px 8px;border-radius:6px;line-height:1">✕</button>
@@ -267,7 +269,7 @@ async function mdEnablePush() {
       sessionStorage.setItem('pushActivated', '1');
       btn.style.display = 'none';
     } else if (Notification.permission === 'denied') {
-      btn.querySelector('span').textContent = '🚫 Bloqueado — libere nas configurações';
+      btn.querySelector('span').textContent = 'Bloqueado. Libere nas configurações';
       btn.disabled = false;
     } else {
       btn.querySelector('span').textContent = 'Ativar notificações';
@@ -367,6 +369,6 @@ function updateBadge(count) {
   });
 }
 
-function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function escAttr(s){ return String(s||'').replace(/'/g,"\\'"); }
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function escAttr(s){ return esc(String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
 </script>

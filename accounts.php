@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/theme.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/funil.php';
 require_once __DIR__ . '/includes/funil_view.php';
+require_once __DIR__ . '/includes/cartao.php';
 
 Auth::requireLogin();
 
@@ -114,8 +115,8 @@ foreach ($accounts as $a) if ((string)$a['account_id'] === (string)($_GET['conta
   font-weight: 700;
   margin-bottom: 10px;
 }
-.plat-meta   { background: rgba(24,119,242,.12); color: #1877f2; }
-.plat-tiktok { background: rgba(0,196,204,.12);  color: #00c4cc; }
+.plat-meta   { background: rgba(24,119,242,.12); color: var(--pmeta); }
+.plat-tiktok { background: rgba(0,196,204,.12);  color: var(--ptt); }
 
 /* CARTÃO */
 .card-badge {
@@ -127,7 +128,7 @@ foreach ($accounts as $a) if ((string)$a['account_id'] === (string)($_GET['conta
   border-radius: 7px;
   padding: 5px 10px;
   font-size: 12px;
-  color: #e8725a;
+  color: var(--cot);
   margin-bottom: 14px;
   font-weight: 500;
 }
@@ -225,8 +226,8 @@ foreach ($accounts as $a) if ((string)$a['account_id'] === (string)($_GET['conta
              title="<?= htmlspecialchars($acc['status']) ?>"></div>
       </div>
 
-      <?php if (!empty($acc['card_display'])): ?>
-      <div class="card-badge">💳 <?= htmlspecialchars($acc['card_display']) ?></div>
+      <?php if (temCartao($acc['card_display'])): ?>
+      <div class="card-badge"><?= htmlspecialchars(formaPagamento($acc['card_display'])) ?></div>
       <?php else: ?>
       <div style="font-size:12px;color:var(--mt);margin-bottom:14px">Cartão não identificado</div>
       <?php endif; ?>

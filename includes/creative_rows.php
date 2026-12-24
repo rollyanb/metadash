@@ -49,8 +49,8 @@ function gravarDiaDoAnuncio($db, $accountId, array $linha): void {
     $ctr = isset($linha['ctr']) ? 'VALUES(ctr)' : 'ctr';
     $db->execute(
         "INSERT INTO ad_creative_snapshots
-            (ad_id,account_id,snapshot_date,spend_original,currency,impressions,reach,clicks,ctr,spend,engagement,video_views,leads,purchases,revenue,roas,checkout)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            (ad_id,account_id,snapshot_date,spend_original,currency,impressions,reach,clicks,ctr,spend,engagement,video_views,leads,purchases,revenue,roas,checkout,synced_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())
          ON DUPLICATE KEY UPDATE
             impressions=VALUES(impressions),reach={$alcance},clicks=VALUES(clicks),
             ctr={$ctr},spend=VALUES(spend),spend_original=VALUES(spend_original),currency=VALUES(currency),engagement=VALUES(engagement),

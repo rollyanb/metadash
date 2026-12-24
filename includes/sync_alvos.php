@@ -68,6 +68,14 @@ function registrarContasDeCriativos($db, array $ids) {
     foreach ($contas as $c) $db->execute("INSERT INTO creative_sync_accounts (account_id) VALUES (?)", [$c['account_id']]);
 }
 
+const CRIATIVOS_A_CADA_MINUTOS = 3 * 24 * 60;
+
+/** A coleta de criativos roda a cada 3 dias por conta. $minutos vem do relógio do banco; null = nunca coletou. Devolve [coletar, motivo de pular]. */
+function precisaColetarCriativos($minutos, $forcar = false) {
+    if ($forcar || $minutos === null || (int)$minutos > CRIATIVOS_A_CADA_MINUTOS) return [true, ''];
+    return [false, 'sync há ' . round((int)$minutos / 60, 1) . 'h'];
+}
+
 /**
  * Contas do sync de conversões: ativas, com pagamento pendente e todas as de
  * eventos em andamento (essas primeiro, para não ficarem de fora se o tempo acabar).
@@ -81,4 +89,22 @@ function contasParaConversoes($db, $hoje = null) {
     $doEvento = []; $outras = [];
     foreach ($contas as $c) { if (in_array($c['account_id'], $ids, true)) $doEvento[] = $c; else $outras[] = $c; }
     return array_merge($doEvento, $outras);
+}
+
+/**
+ * Anota que as conversões por campanha desta conta foram lidas por inteiro. A Meta não manda linha de quem não teve veiculação nem venda:
+ * sem esta anotação, "não houve" e "não coletado" ficam iguais.
+ */
+function anotarContaEmDia($db, string $conta): void {
+    $db->execute('REPLACE INTO system_settings (`key`, `value`) VALUES (?, ?)', ['conv_ok_' . $conta, date('Y-m-d H:i:s')]);
+}
+
+/** Destas contas, as que foram lidas por inteiro de $desde em diante. */
+function contasEmDia($db, array $contas, string $desde): array {
+    if (!$contas) return [];
+    try {
+        $r = $db->fetchAll('SELECT `key` AS k FROM system_settings WHERE `value` >= ? AND `key` IN (' . implode(',', array_fill(0, count($contas), '?')) . ')',
+            array_merge([$desde], array_map(function ($c) { return 'conv_ok_' . $c; }, $contas)));
+    } catch (Exception $e) { return []; }              // sem prova, vale como não coletada
+    return array_map(function ($l) { return substr($l['k'], 8); }, $r);
 }

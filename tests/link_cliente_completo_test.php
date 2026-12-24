@@ -26,6 +26,12 @@ $html = renderClientReportHtml($d, [], 'tudo', '#'); $t = $texto($html);
 vale('vendas: funil com maior perda marcada', strpos($html, 'class="et g"') !== false && strpos($html, 'class="garg"') !== false);
 vale('vendas: compras, ROAS, impostos e fases', strpos($t, 'Quem comprou') !== false && strpos($t, 'ROAS') !== false && strpos($t, 'Total com impostos') !== false && strpos($t, 'Fases das campanhas') !== false);
 vale('vendas: PDF', strncmp(renderClientReportPdf($d), '%PDF', 4) === 0);
+$uf = evLinkCorte(['São Paulo (state)' => ['purchases' => 9], 'Federal District' => ['purchases' => 4], 'Bahia' => ['purchases' => 2]], 'region', 'purchases');
+vale('estado em português, sem "(state)"', array_column($uf, 0) === ['São Paulo', 'Distrito Federal', 'Bahia']);
+// valor do maior dia: perto da ponta o texto cresce para dentro do gráfico, senão corta no celular
+$lado = function ($pico) { $p = []; for ($i = 0; $i < 65; $i++) $p[date('Y-m-d', strtotime("2026-10-01 +$i day"))] = $i === $pico ? 9 : 1;
+    preg_match('/ class="(p[^"]*)"/', evLinkColunas('Vendas por dia', $p), $m); return $m[1] ?? ''; };
+vale('maior dia no começo, no meio e no fim', [$lado(0), $lado(3), $lado(32), $lado(62), $lado(64)] === ['p ini', 'p ini', 'p', 'p fim', 'p fim']);
 
 // uma campanha com gasto e sem entrega: os totais não saem pela metade
 $b = lcBanco('vendas'); $b->execute("DELETE FROM campaign_snapshots WHERE campaign_id='c2'");

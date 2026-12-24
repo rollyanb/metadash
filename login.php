@@ -9,8 +9,8 @@ if (Auth::isLoggedIn()) {
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = trim($_POST['username'] ?? '');
-    $password = trim($_POST['password'] ?? '');
+    $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    $password = is_string($_POST['password'] ?? null) ? trim($_POST['password']) : '';
     $remember = !empty($_POST['remember']);
 
     $lockMin = $username !== '' ? Auth::loginLockedMinutes($username) : 0;

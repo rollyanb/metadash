@@ -262,7 +262,7 @@ function lrPaginasExtra(array $d): array {
                   'curtidas_pagina' => ['curtiram a página', '']] as $k => $r) if (($g[$k] ?? 0) > 0) $n[] = [lrInt($g[$k]), $r[0], $r[1]];
         $soma = $g['reacoes'] + $g['comentarios'] + $g['envios'] + $g['salvos'];
         if (($d['interacoes'] ?? null) !== null && abs($soma - $d['interacoes']) > $d['interacoes'] * 0.01) $n = [];   // não bate com a página 2
-        if ($n) $el[] = ['tipo' => 'numeros', 'nome' => 'O que as pessoas fizeram no anúncio', 'itens' => $n,
+        if ($n) $el[] = ['tipo' => 'numeros', 'nome' => 'O que as pessoas fizeram no anúncio', 'itens' => $n, 'colunas' => max(4, count($n)),
                          'rodape' => ($g['engajamento'] ?? 0) > 0 ? lrInt($g['engajamento']) . ' interações ao todo, contando quem parou para ver o vídeo.' : ''];
         $n = [];
         foreach (['msg2' => 'trocaram 2 mensagens ou mais', 'msg3' => 'trocaram 3 ou mais', 'msg5' => 'trocaram 5 ou mais'] as $k => $r)
@@ -313,18 +313,40 @@ function lrPaginasExtra(array $d): array {
     return $pags;
 }
 
+/** Quanto o elemento ocupa até o último texto. O que não cabe abre outra página, em vez de sair em cima do rodapé. */
+function lrAlturaExtra(LocalReportPdf $pdf, array $e): float {
+    $h = !empty($e['nome']) && $e['tipo'] !== 'colunas' ? (empty($e['leigo']) ? 10 : 17) : 0;
+    if ($e['tipo'] === 'barras') return $h + 7 + 7.6 * count($e['itens']) + (!empty($e['rodape']) ? 6 : 0);
+    if ($e['tipo'] === 'campanhas') return $h + 21 * count($e['itens']);
+    if ($e['tipo'] === 'colunas') return 80;
+    $cols = $e['colunas'] ?? 4;
+    foreach (array_chunk($e['itens'], $cols) as $linha) {
+        $w = (184 - 4 * ($cols - 1)) / $cols; $fim = 19;
+        foreach ($linha as $it) {
+            $yy = 17 + 4 * count($pdf->lines($it[1], $w, 'bold', $cols > 4 ? 8 : 9));
+            if ($it[2] !== '') $yy += .5 + 3.6 * count($pdf->lines($it[2], $w, '', 8));
+            $fim = max($fim, $yy);
+        }
+        $h += $fim + 3;
+    }
+    return $h - 3 + (!empty($e['rodape']) ? 5 : 0);
+}
+
 /** Desenha as páginas novas com as mesmas peças das duas primeiras. */
 function lrDesenharExtra(LocalReportPdf $pdf, array $paginas, string $cabecalho): void {
     $A = LocalReportPdf::AZUL; $T = LocalReportPdf::TINTA; $C = LocalReportPdf::CINZA; $F = LocalReportPdf::FUNDO; $L = LocalReportPdf::LINHA;
     foreach ($paginas as $titulo => $pag) {
         list($sub, $elementos) = $pag;
-        $pdf->AddPage();
-        $pdf->marca(13, 12, $A, '#FFFFFF', $T);
-        $pdf->fit(97, 17, 100, $cabecalho, '', 9, $C, 'R');
-        $pdf->rule(13, 23, 184, $L);
-        $pdf->at(13, 37.5, $titulo, 'bold', 21, $T);
-        $pdf->at(13, 47, $sub, '', 10.5, $C);
-        $y = 53;
+        $nova = function ($titulo, $sub) use ($pdf, $cabecalho, $A, $T, $C, $L) {
+            $pdf->AddPage();
+            $pdf->marca(13, 12, $A, '#FFFFFF', $T);
+            $pdf->fit(97, 17, 100, $cabecalho, '', 9, $C, 'R');
+            $pdf->rule(13, 23, 184, $L);
+            $pdf->at(13, 37.5, $titulo, 'bold', 21, $T);
+            $pdf->at(13, 47, $sub, '', 10.5, $C);
+            return 53;
+        };
+        $y = $nova($titulo, $sub);
         $quadros = array_values(array_filter($elementos, function ($e) { return $e['tipo'] === 'quadro'; }));
         foreach (array_chunk($quadros, 2) as $par) {
             $alt = 20 + 6.6 * max(array_map(function ($e) { return count($e['itens']); }, $par));
@@ -345,6 +367,7 @@ function lrDesenharExtra(LocalReportPdf $pdf, array $paginas, string $cabecalho)
         }
         foreach ($elementos as $e) {
             if ($e['tipo'] === 'quadro') continue;
+            if ($y + lrAlturaExtra($pdf, $e) > 284) $y = $nova($titulo . ' (continuação)', $sub);
             if (!empty($e['nome']) && $e['tipo'] !== 'colunas') {
                 $pdf->at(13, $y + 6, $e['nome'], 'bold', 13, $T); $y += 10;
                 if (!empty($e['leigo'])) { $pdf->at(13, $y + 2.5, $e['leigo'], '', 9.5, $C); $y += 7; }

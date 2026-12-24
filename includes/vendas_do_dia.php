@@ -4,6 +4,8 @@
 // o mesmo valor que o resto do painel usa; imposto e câmbio não são recontados aqui).
 // O que não é guardado (hora da venda, venda por venda, origem) aparece como "ainda não coletado", nunca como zero.
 
+require_once __DIR__ . '/sync_alvos.php';
+
 function vddH($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function vddMoney($v): string { return 'R$ ' . number_format((float)$v, 2, ',', '.'); }
 function vddInt($v): string { return number_format((float)$v, 0, ',', '.'); }
@@ -77,8 +79,11 @@ function vddDados($db, string $dia, array $acesso, ?int $evento = null, ?string 
         }
     }
     uasort($por, function ($a, $b) { return [$b['valor'], $b['vendas']] <=> [$a['valor'], $a['vendas']]; });
-    // coleta parcial: conta que tinha dado no dia anterior e ainda não tem neste dia
-    $faltando = $tot['hoje']['coletado'] ? array_values(array_diff_key($contasDia['ontem'], $contasDia['hoje'])) : [];
+    // coleta parcial: conta que tinha dado no dia anterior e ainda não tem neste dia, a não ser que a coleta mais recente a tenha lido
+    // por inteiro (então não houve veiculação nem venda). Uma rodada passa de 10 minutos e vem a cada 30: uma hora cobre a mesma rodada.
+    $faltando = $tot['hoje']['coletado'] ? array_diff_key($contasDia['ontem'], $contasDia['hoje']) : [];
+    if ($faltando && $atualizado) $faltando = array_diff_key($faltando, array_flip(contasEmDia($db, array_map('strval', array_keys($faltando)), date('Y-m-d H:i:s', strtotime($atualizado) - 3600))));
+    $faltando = array_values($faltando);
     return ['dia' => $dia, 'ontem' => $ontem, 'total' => $tot['hoje'], 'anterior' => $tot['ontem'], 'eventos' => array_values($por),
         'atualizado' => $atualizado, 'faltando' => $faltando, 'opcoes' => ['eventos' => $opEventos, 'contas' => $opContas], 'evento' => $evento, 'conta' => $conta];
 }
