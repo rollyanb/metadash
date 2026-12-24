@@ -2576,10 +2576,22 @@ async function syncCallApi(url, body) {
   var text = await r.text();
   try { return JSON.parse(text); } catch(e) {
     if (r.status === 502 || r.status === 503 || r.status === 504) {
-      return {success:false, http_status:r.status, message:'Servidor temporariamente ocupado (HTTP '+r.status+'). A página vai tentar novamente.'};
+      return {success:false, http_status:r.status, message:'Servidor temporariamente ocupado (HTTP '+r.status+')'};
     }
     throw new Error('Resposta inválida do servidor (HTTP '+r.status+').');
   }
+}
+
+// Junta a falta da resposta às anteriores (motivo → períodos). Janelas vizinhas, da mais nova para a mais antiga, viram um período só.
+function anotarFaltaCriativos(faltou, r) {
+  var motivo = r.message || 'erro sem detalhe', periodos = faltou[motivo] = faltou[motivo] || [];
+  if (r.requested_since) {
+    var ultimo = periodos[periodos.length - 1], seguinte = new Date(r.requested_until + 'T12:00:00Z');
+    seguinte.setUTCDate(seguinte.getUTCDate() + 1);
+    if (ultimo && ultimo[0] <= seguinte.toISOString().slice(0, 10)) ultimo[0] = r.requested_since;
+    else periodos.push([r.requested_since, r.requested_until]);
+  }
+  if (r.parou) faltou[r.parou] = [];
 }
 
 async function syncEventCreatives() {
@@ -2591,7 +2603,7 @@ async function syncEventCreatives() {
   if (statusEl) statusEl.style.display = 'block';
   function setStatus(msg) { if (statusEl) statusEl.textContent = msg; }
 
-  var totAds = 0, totDyn = 0, totSnap = 0, falhas = [], totAssetsMsg = '';
+  var totAds = 0, totDyn = 0, totSnap = 0, falhas = [], totAssetsMsg = '', contasParadas = {};
   try {
     var scope = await syncCallApi('api/sync_creatives.php', {action:'get_event_scope', event_id:EVENT_ID});
     if (!scope.success) throw new Error(scope.message || 'Não foi possível carregar as campanhas vinculadas.');
@@ -2602,57 +2614,62 @@ async function syncEventCreatives() {
       var campaign = campaigns[ci];
       var accountId = campaign.account_id;
       var campaignId = campaign.campaign_id;
-      var pref = '[' + (ci+1) + '/' + campaigns.length + '] ' + (campaign.campaign_name || campaignId) + ' · ';
+      var nome = campaign.campaign_name || campaignId;
+      var pref = '[' + (ci+1) + '/' + campaigns.length + '] ' + nome + ' · ';
+      if (contasParadas[accountId]) { falhas.push(nome + ' — não pedida, a conta parou antes dela'); continue; }
       setStatus('⏳ ' + pref + 'baixando anúncios desta campanha...');
 
       // Fase 1: anúncios (paginado)
-      var adsCursor = null, adsTotal = 0, dynTotal = 0, adsRetries = 0, abortou = false;
-      do {
+      var adsCursor = null, adsTotal = 0, dynTotal = 0, adsRetries = 0;
+      while (true) {
         var body = {action:'sync_one', phase:'ads', event_id:EVENT_ID, campaign_id:campaignId, account_id: accountId};
         if (adsCursor) body.cursor = adsCursor;
         var r = await syncCallApi('api/sync_creatives.php', body);
         if (!r.success) {
           adsRetries++;
           if (adsRetries <= 3) { setStatus('⏳ ' + pref + 'anúncios: falhou, tentando de novo ('+adsRetries+'/3)...'); await new Promise(function(res){setTimeout(res,2000*adsRetries);}); continue; }
-          falhas.push((campaign.campaign_name || campaignId) + ' — anúncios: ' + (r.message || 'erro sem detalhe'));
-          setStatus('❌ ' + pref + 'falhou ao buscar anúncios: '+(r.message||'erro')); abortou = true; break;
+          falhas.push(nome + ' — anúncios: ' + (r.message || 'erro sem detalhe'));
+          break;   // os números não dependem da lista de anúncios
         }
         adsRetries = 0;
         adsTotal += (r.saved||0); dynTotal += (r.dynamic||0);
         adsCursor = r.has_more ? r.next_cursor : null;
         setStatus('⏳ ' + pref + 'anúncios desta campanha: '+adsTotal+' até agora...');
+        if (!adsCursor) break;
         await new Promise(function(res){setTimeout(res,300);});
-      } while (adsCursor);
-      if (abortou) continue;
+      }
 
-      // Fase 2: snapshots diários (paginado)
-      var snapCursor = null, snapTotal = 0, snapRetries = 0, snapFailed = false;
-      do {
+      // Fase 2: snapshots diários (paginado). O período que falha não impede os outros: next_cursor diz de onde seguir, também na falha.
+      var snapCursor = null, snapTotal = 0, snapRetries = 0, faltou = {};
+      while (true) {
         var body2 = {action:'sync_one', phase:'snapshots', event_id:EVENT_ID, campaign_id:campaignId, account_id: accountId};
         if (snapCursor) body2.cursor = snapCursor;
         var r2 = await syncCallApi('api/sync_creatives.php', body2);
-        if (!r2.success) {
+        if (!r2.success && !('next_cursor' in r2)) {   // o servidor não respondeu
           snapRetries++;
           if (snapRetries <= 3) { setStatus('⏳ ' + pref + 'snapshots: falhou, tentando de novo ('+snapRetries+'/3)...'); await new Promise(function(res){setTimeout(res,2000*snapRetries);}); continue; }
-          var snapError = r2.message || 'erro sem detalhe';
-          if (r2.requested_since || r2.requested_until) snapError += ' (período enviado: ' + (r2.requested_since || '?') + ' a ' + (r2.requested_until || '?') + ')';
-          falhas.push((campaign.campaign_name || campaignId) + ' — snapshots: ' + snapError);
-          setStatus('❌ ' + pref + 'falhou nos snapshots: '+(r2.message||'erro')); snapFailed = true; break;
+          r2.parou = 'o resto dos dias não foi pedido';
         }
         snapRetries = 0;
+        if (!r2.success) anotarFaltaCriativos(faltou, r2);
+        if (r2.parar) contasParadas[accountId] = true;
         snapTotal += (r2.saved||0);
-        snapCursor = r2.has_more ? r2.next_cursor : null;
+        snapCursor = r2.next_cursor;
         setStatus('⏳ ' + pref + 'snapshots: '+snapTotal+' até agora...');
+        if (!snapCursor) break;
         await new Promise(function(res){setTimeout(res,300);});
-      } while (snapCursor);
+      }
       totAds += adsTotal; totDyn += dynTotal; totSnap += snapTotal;
-      if (snapFailed) continue;
+      var motivos = Object.keys(faltou).map(function (m) {
+        return m + (faltou[m].length ? ' (' + faltou[m].map(function (p) { return fmtDataBR(p[0]) + ' a ' + fmtDataBR(p[1]); }).join(', ') + ')' : '');
+      });
+      if (motivos.length) falhas.push(nome + ' — snapshots: ' + motivos.join('; '));
     }
 
     // Assets são complementares. Busca apenas os anúncios das campanhas do evento.
     try {
       var dinR = await syncCallApi('api/sync_creatives.php', {action:'list_dynamic', event_id:EVENT_ID});
-      var dins = (dinR && dinR.ads) ? dinR.ads : [];
+      var dins = ((dinR && dinR.ads) || []).filter(function (a) { return !contasParadas[a.account_id]; });
       var assetsOk = 0, ultimoMotivo = '';
       for (var di = 0; di < dins.length; di++) {
         var ad = dins[di];
